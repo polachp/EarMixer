@@ -791,3 +791,17 @@ Not changed: headsets the guided check learned. They are only listened to, never
 Known limit: if the receiver never answers again although Windows still lists the output, that output counts as off until the receiver answers or the app is restarted.
 
 Checked: the engine's and the watcher's tests on a made-up receiver, that Windows takes the listener, `check.ps1` and the journeys, `headset-off-lost` among them. **Not checked:** a real headset switched off or unplugged, a real sleep, and how fast the sound really moves.
+
+## Sound starts with the app, not with its window (2026-12-28, issue #119)
+
+The engine got its plan from the page, so nothing played through the EQ and the mixer until the page had loaded and listed the devices: 4 to 11 s at a PC start by upstream's log, not measured here.
+
+Ported from upstream (noxire-dev/freeseries `f7a8c96`): the shell keeps the last plan, EQ on / off and Loud in `last.json` (`app/src-tauri/src/resume.rs`) and plays it at once. The page's own settings stay the truth and correct it when the page is up. The page no longer sends "stop" while it doesn't know the devices yet, and asks for them again every 5 s if the first listing failed.
+
+Ours:
+- **The Output's volume and mute are in the file** and are set before the plan, so nothing opens at full volume. A file without a volume is not used. Mute and Stop are written at once, everything else 0.3 s after the last change.
+- A new headphone correction of the output that plays is noted too. The page sends it without a plan, and upstream's file would have kept the old one.
+
+Not covered: the microphone still starts with the page, and so does putting apps back on their channels. A headset that is switched off counts as on until its receiver has answered, so the first moment may go to it.
+
+Checked: tests that the volume, EQ and Loud are set when the output opens, that mute and Stop are written at once, and that a broken file or one without a volume plays nothing; `check.ps1` and the journeys, `start-plays-on` among them. **Not checked:** a real PC start, how much sooner the sound comes, and the installed app.
