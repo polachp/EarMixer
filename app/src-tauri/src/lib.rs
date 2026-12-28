@@ -181,7 +181,7 @@ fn make_default(app: tauri::AppHandle) -> Result<(), String> {
     let ours = virtual_devices();
     let main = main_virtual_device(&ours).ok_or("the EarShotMixer audio device isn't installed")?;
     handback(&app)?
-        .claim(&main, &ours.into_iter().map(|d| d.id).collect::<Vec<_>>())
+        .claim(&main, &ids(ours))
         .inspect_err(|e| log::warn!("couldn't make EarShotMixer the Windows default: {e}"))
 }
 
@@ -189,7 +189,7 @@ fn make_default(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command(async)]
 fn install_device(app: tauri::AppHandle, setup: State<Box<dyn Setup>>) -> Result<Vec<String>, String> {
     // Before the install: Windows may move its default to a new device by itself.
-    handback(&app)?.remember(&virtual_devices().into_iter().map(|d| d.id).collect::<Vec<_>>());
+    handback(&app)?.remember(&ids(virtual_devices()));
     setup.install_device()
 }
 
@@ -500,11 +500,11 @@ fn mic_apply(mic: &std::sync::Arc<MicShared>, generation: u64) {
             });
         }
     };
+    mic.alive.store(true, Relaxed); // before the start: a session that dies right away clears it, and that has to stand
     match freeseries::mic::start(&from, &into, monitor.as_deref(), mic.settings.clone(), Box::new(retry.clone())) {
         Ok(session) => {
             s.session = Some(session);
             s.error = None;
-            mic.alive.store(true, Relaxed);
         }
         Err(e) => {
             // AUDCLNT_E_DEVICE_INVALIDATED, "element not found": the device under its saved id is gone.
@@ -682,6 +682,17 @@ fn virtual_devices() -> Vec<DeviceInfo> {
     Wasapi.outputs().unwrap_or_default().into_iter().filter(|d| d.name.to_lowercase().contains("fxsound")).collect()
 }
 
+/// Every playback device, once: ours, and what can be listened on without us (no virtual device, no end of the mic cable).
+/// `None`: the list couldn't be had, which is not the same as there being none.
+fn listed() -> Option<(Vec<DeviceInfo>, Vec<String>)> {
+    let (ours, rest): (Vec<DeviceInfo>, Vec<DeviceInfo>) = Wasapi.outputs().ok()?.into_iter().partition(|d| d.name.to_lowercase().contains("fxsound"));
+    Some((ours, rest.into_iter().filter(|d| !d.name.to_lowercase().contains("vb-audio virtual cable")).map(|d| d.id).collect()))
+}
+
+fn ids(devices: Vec<DeviceInfo>) -> Vec<String> {
+    devices.into_iter().map(|d| d.id).collect()
+}
+
 /// The playback ends of VB-CABLE: what goes in there comes out as a microphone, not as sound.
 fn cables() -> Vec<String> {
     Wasapi.outputs().unwrap_or_default().into_iter().filter(|d| d.name.to_lowercase().contains("vb-audio virtual cable")).map(|d| d.id).collect()
@@ -702,6 +713,24 @@ fn handback(app: &tauri::AppHandle) -> Result<WindowsHandback, String> {
 /// How long a failure may last before it is more than a hiccup: the default is handed back, the
 /// tray says so, and Windows shows one notification.
 const HICCUP: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How often moving the Windows default is tried again while it isn't finished.
+const HANDBACK_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Set on the way out: `follow_engine` must not take back what `let_go` hands back.
+static LEAVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// On the way out there is nobody to try again later, so a few times now. Not for long: Windows gives a shutdown 5 s, and
+/// the watchdog must not take the default from an app that was started again.
+fn hand_back_now(handback: &WindowsHandback) {
+    for _ in 0..3 {
+        if listed().is_some_and(|(ours, others)| handback.away(&ids(ours), &others)) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    log::warn!("Windows may still play into EarShotMixer: its default output couldn't be handed back");
+}
 
 /// One thing that can fail (the output, the mic), followed over time. Failures were found by friends
 /// in Discord calls or in the log (2026-11-20: the mic retried a missing headset 1411 times in 47
@@ -750,6 +779,7 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
         let _watch = freeseries::watch::devices(app.state::<App>().engine.looker()).map_err(|e| log::warn!("Windows doesn't say when outputs change ({e}): noticed within two seconds instead"));
         let handback = WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(state_file) };
         let mut playing_on: Option<String> = None;
+        let mut unfinished: Option<std::time::Instant> = None; // the default isn't where it belongs yet, last tried then
         let (mut output, mut better, mut mic) = (Failing::default(), Failing::default(), Failing::default());
         let mut tooltip = String::new();
         loop {
@@ -768,20 +798,26 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
                 Status::Reconnecting { .. } if output_problem.is_some() => None,
                 Status::Reconnecting { .. } => playing_on.clone(), // a hiccup, not an absence
             };
-            if installed && target != playing_on {
-                let ours = virtual_devices();
-                match &target {
-                    Some(output) => {
-                        handback.running(output, main_virtual_device(&ours).as_deref());
+            let changed = target != playing_on;
+            if installed && !LEAVING.load(std::sync::atomic::Ordering::Relaxed) && (changed || unfinished.is_some_and(|tried| now.duration_since(tried) >= HANDBACK_RETRY)) {
+                let done = match (&target, listed()) {
+                    (_, None) => false,
+                    (Some(output), Some((ours, others))) => {
+                        let done = handback.running(output, main_virtual_device(&ours).as_deref(), &others);
                         if freeseries::default_output::calls_off_cable(&handback.defaults, &cables()) {
                             log::info!("the Windows device for calls was the mic cable: calls play where everything else does now");
                         }
+                        done
                     }
-                    None => {
+                    (None, Some((ours, others))) => {
                         release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
-                        handback.away(&ours.into_iter().map(|d| d.id).collect::<Vec<_>>());
+                        handback.away(&ids(ours), &others)
                     }
+                };
+                if !done && (changed || unfinished.is_none()) {
+                    log::warn!("the Windows default output isn't where it belongs yet (tried again every {} s, said once)", HANDBACK_RETRY.as_secs());
                 }
+                unfinished = (!done).then_some(now);
             }
             playing_on = target;
 
@@ -809,8 +845,7 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
 /// `--watchdog <pid> <state file>`: waits for the app to be gone, then makes sure Windows isn't left playing into our device.
 fn watchdog(pid: &str, state_file: &str) {
     freeseries::default_output::wait_for_exit(pid.parse().unwrap_or(0));
-    let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
-    WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(state_file.into()) }.away(&ours);
+    hand_back_now(&WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(state_file.into()) });
     release_apps(&WindowsRouting);
 }
 
@@ -820,7 +855,7 @@ fn watchdog(pid: &str, state_file: &str) {
 /// where they belong and puts them back when EarShotMixer runs again. The same goes for Stop, an
 /// engine that stays down, and a crash (the watchdog).
 fn release_apps(routing: &dyn AppRouting) {
-    let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
+    let ours = ids(virtual_devices());
     match freeseries::routing::release(routing, &ours) {
         Ok(released) if !released.is_empty() => log::info!("audio stopped: handed back to the Windows default: {}", released.join(", ")),
         Ok(_) => {}
@@ -833,15 +868,22 @@ const TRAY: &str = "main";
 /// Ends the app. The tray icon has no menu, so this is behind a button in Settings.
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
-    release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
+    app.exit(0); // `let_go` follows
+}
+
+/// The app is about to end (Quit, Windows signing out or shutting down): the Windows default, the apps and the headset's
+/// dial go back to where they were. The default first: at a shutdown there may be no time for the rest, and a PC that
+/// comes up with our device as its default is silent until somebody starts us.
+fn let_go(app: &tauri::AppHandle) {
+    LEAVING.store(true, std::sync::atomic::Ordering::Relaxed);
+    // A development build leaves the default and the apps alone: they belong to the installed app.
     if !cfg!(debug_assertions) {
-        if let Ok(handback) = handback(&app) {
-            let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
-            handback.away(&ours);
+        if let Ok(handback) = handback(app) {
+            hand_back_now(&handback);
         }
+        release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
     }
     app.state::<Headset>().stop(); // gives the dial back to the hardware
-    app.exit(0);
 }
 
 fn tray(app: &tauri::App) -> tauri::Result<()> {
@@ -1072,8 +1114,14 @@ pub fn run() {
             (quick::WIDGET, WindowEvent::Moved(to)) => quick::widget_moved(window.app_handle(), *to),
             _ => {}
         })
-        .run(context)
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            // Quit ends up here, and so does Windows signing out or shutting down.
+            if let tauri::RunEvent::Exit = event {
+                let_go(app);
+            }
+        });
 }
 
 #[cfg(test)]

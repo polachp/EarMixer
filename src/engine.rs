@@ -901,12 +901,13 @@ mod tests {
     fn retries_failed_opens_and_reopens_lost_sessions() {
         let fake = Fake::default();
         fake.off.lock().unwrap().insert("monitor".into()); // only the headset is usable
-        fake.results.lock().unwrap().push_back(Err("device busy".into()));
+        fake.results.lock().unwrap().extend((0..1000).map(|_| Err("device busy".into()))); // until it was seen
         let engine = Engine::start_with(fake.clone(), fake.clone(), FAST);
         let opened = || fake.opened.lock().unwrap().len();
 
         engine.set_plan(Some(plan()));
         wait_for("reconnecting", || engine.status() == Status::Reconnecting { error: "headset: device busy".into() });
+        fake.results.lock().unwrap().clear();
         wait_for("running after retry", || engine.status() == running("headset"));
         assert_eq!(opened(), 1);
 
