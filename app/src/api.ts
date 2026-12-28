@@ -548,6 +548,7 @@ export function mockEngine(): EngineApi {
     snapshot: async () => follow(),
     setPlan: async (plan) => {
       (window as any).plan = plan; // what the engine would get, for the journeys
+      ((window as any).plans ??= []).push(plan); // and all of them since the page loaded
       outputs = plan?.outputs.map((o) => o.id) ?? [];
       follow();
     },

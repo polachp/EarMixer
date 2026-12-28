@@ -3,6 +3,7 @@ mod autostart;
 mod handback;
 mod legacy;
 mod quick;
+mod resume;
 mod setup;
 
 use autostart::{Autostart, TaskScheduler};
@@ -115,19 +116,24 @@ fn snapshot(app: State<App>) -> Snapshot {
 
 /// The virtual device plus the user's outputs in order of preference. `None` stops audio.
 #[tauri::command]
-fn set_plan(app: State<App>, plan: Option<Plan>) {
-    app.engine.set_plan(plan);
+fn set_plan(app: State<App>, keeper: State<resume::Keeper>, plan: Option<Plan>) {
+    app.engine.set_plan(plan.clone());
+    keeper.note(|last| last.plan = plan);
 }
 
 /// Live EQ edit for whichever output is playing.
 #[tauri::command]
-fn set_preset(app: State<App>, preset: Preset) {
-    app.engine.set_preset(preset);
+fn set_preset(app: State<App>, keeper: State<resume::Keeper>, preset: Preset) {
+    app.engine.set_preset(preset.clone());
+    if let Status::Running { output } = app.engine.status() {
+        keeper.note(move |last| last.correct(&output, preset));
+    }
 }
 
 #[tauri::command]
-fn set_bypass(app: State<App>, bypass: bool) {
+fn set_bypass(app: State<App>, keeper: State<resume::Keeper>, bypass: bool) {
     app.engine.dsp.set_bypass(bypass);
+    keeper.note(move |last| last.bypass = bypass);
 }
 
 /// Turns the analyser tap on while the equalizer is on screen.
@@ -544,14 +550,16 @@ fn set_mic_volume(mic: State<Mic>, db: f32) {
 
 /// Presets play without their headroom cut; a limiter keeps the peaks in.
 #[tauri::command]
-fn set_loud(app: State<App>, loud: bool) {
+fn set_loud(app: State<App>, keeper: State<resume::Keeper>, loud: bool) {
     app.engine.dsp.set_loud(loud);
+    keeper.note(move |last| last.loud = loud);
 }
 
 /// The volume of the whole mix, linear, 0 (muted) to 1. Windows' own volume is left alone.
 #[tauri::command]
-fn set_output_volume(app: State<App>, volume: f32) {
+fn set_output_volume(app: State<App>, keeper: State<resume::Keeper>, volume: f32) {
     app.engine.dsp.set_volume(volume);
+    keeper.note(move |last| last.volume = volume);
 }
 
 #[tauri::command]
@@ -858,6 +866,7 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 const HANDBACK_FILE: &str = "handback.json";
+const RESUME_FILE: &str = "last.json";
 
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
@@ -1022,6 +1031,16 @@ pub fn run() {
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
             follow_engine(app.handle().clone(), data.join(HANDBACK_FILE));
+            let store = resume::FileStore(data.join(RESUME_FILE));
+            // Not in a development build: its page starts stopped, next to the installed app.
+            if !cfg!(debug_assertions) {
+                let last = resume::Store::load(&store);
+                if last.plan.is_some() {
+                    log::info!("playing what played last, the window isn't up yet");
+                    last.play(&app.state::<App>().engine);
+                }
+            }
+            app.manage(resume::Keeper::start(store, resume::PAUSE));
             let resources = app.path().resource_dir()?.join("resources");
             let bridge = std::sync::Arc::new(UiBridge::default());
             let _ = bridge.app.set(app.handle().clone());

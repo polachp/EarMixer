@@ -342,7 +342,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   // Off the first output or the first mic, or the mic failing: Windows may have re-detected the device under a new
   // id, which only a fresh list shows. Looked for every 5 s until it is back, not only on a change
   // of error (2026-11-16 council: the first error came before the new id was listed, then none).
-  const searching = (running && !!ordered[0] && activeNow !== ordered[0].id) || (mic.on && (!!micStatus.error || (autoSwitch && micInUse !== (mic.chosen ?? mic.list[0]?.id))));
+  const listed = devices.length > 0;
+  const searching = (running && (!listed || (!!ordered[0] && activeNow !== ordered[0].id))) || (mic.on && (!!micStatus.error || (autoSwitch && micInUse !== (mic.chosen ?? mic.list[0]?.id))));
   const relist = useCallback(() => {
     engine.listOutputs().then((d) => setDevices(unchanged(d)), () => {});
     p.mic.listMics().then((m) => setMics(unchanged(m)), () => {});
@@ -363,11 +364,13 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(look);
   }, [listing, relist]);
   const idle = planned.filter((o) => o.id !== activeNow).map((o) => o.correction?.preset);
-  const shape = running && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${planned.map((o) => o.id).join("|")}|${JSON.stringify(idle)}` : null;
+  // At a start the shell plays what played last before this page is up. That goes on until the devices are known.
+  const shape = running && listed && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${planned.map((o) => o.id).join("|")}|${JSON.stringify(idle)}` : null;
+  const nothing = !shape && (!running || listed);
   useEffect(() => {
     const now = latest.current;
-    engine.setPlan(shape ? { channels: now.plannedChannels, outputs: now.planned.map((o) => ({ id: o.id, preset: o.correction?.preset ?? FLAT })) } : null);
-  }, [engine, shape]);
+    if (shape || nothing) void engine.setPlan(shape ? { channels: now.plannedChannels, outputs: now.planned.map((o) => ({ id: o.id, preset: o.correction?.preset ?? FLAT })) } : null);
+  }, [engine, shape, nothing]);
 
   // Windows keeps an app pinned to a channel's device whether EarShotMixer runs or not, and without the
   // engine that device is a dead end. So quitting hands every app back to the Windows default
