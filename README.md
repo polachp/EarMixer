@@ -24,7 +24,7 @@ Game, Media and Chat each have their own volume; you add Media and Chat when you
 
 ## Easier on the ears in long sessions
 
-- **Loudness equalization**, a switch on each channel: "Soften loud sounds" turns explosions and shouting down, and Boost brings quiet sounds up.
+- **Loudness equalization**, a compressor on each channel, with its own switch: "Soften loud sounds" turns explosions and shouting down, and Boost brings quiet sounds up.
 - **A limiter on the whole mix** is always on. When a boosted preset or several channels together would go over full scale, it turns the peaks down instead of letting them clip.
 - **Chat can be cleaned too**: remove the fan or keyboard noise in your friends' voices.
 - **The Late night preset** adds bass and treble for listening at low volume.
@@ -35,7 +35,7 @@ With quiet sounds easier to hear, you can listen at a lower volume. That part is
 
 ![The Mic page: noise removal, pitch and Tune to my voice](docs/images/mic.png)
 
-Remove background noise, change your pitch, and let "Tune to my voice" set the levels from four short takes. Discord and games then use a virtual microphone called EarShotMixer Mic.
+Remove background noise and change your pitch. The mic has the same compressor as the channels, so your voice stays at a more even level, and "Tune to my voice" sets it from four short takes. Discord and games then use a virtual microphone called EarShotMixer Mic.
 
 ## Know your headset
 
@@ -64,8 +64,6 @@ You need Windows 11 (x64).
 3. For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) (donationware) and restart Windows.
 
 If you use spatial sound, turn it on for the EarShotMixer device and off for your headphones.
-
-This page describes the current source. Version 0.3.0 does not yet have the Output volume, the second headset plugin, Detect headset features, the quick controls, settings export or the update check. To get them now, [build from source](docs/development.md).
 
 ## More
 
