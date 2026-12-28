@@ -746,3 +746,19 @@ Ours: a sample from an app that is no number becomes silence before anything els
 **Ear test results from before are off** in the treble: they say the ears or the headset are weaker there than they are, most at 10 kHz. Neither they nor presets saved from them are corrected, and the app does not say so. The test has to be taken again.
 
 Checked: `check.ps1` with tests for each of these, on made-up sound. **Not checked:** by ear, and the ear test on a headset.
+
+## The meters slow down behind another window (2026-12-28, issue #114)
+
+The Mixer's meters, the EQ analyser and the check for a mix over full scale asked for every frame of the monitor, also while a game covered the window: WebView2 calls a covered window visible. Without the focus they now run about 10 times a second (`app/src/paint.ts`), on one beat so that they share a frame, and ask the engine for levels only that often. The Mic page asks for the mic level 10 times a second instead of 20, but keeps 20 while the voice setup measures. The focus brings the full rate back at once. Bars fall by the time that passed, so they fall as fast at either rate. The quick controls (tray flyout and desktop widget) have no meters and no such loop, so nothing changed there.
+
+Measured in headless Chrome, built app, mock backend, 5 s a page, window without the focus:
+
+| Page | Frames asked for, before and after | Frames drawn | Main thread |
+|---|---|---|---|
+| Mixer | 152 to 10 a second | 19 to 10 | 2.7 % to 1.2 % |
+| EQ | 151 to 10 | 28 to 10 | 3.0 % to 0.5 % |
+| Mic | 153 to 10 | 44 to 20 | 6.0 % to 3.1 % |
+
+With the focus nothing changed measurably. The new UI in a real WebView2 window (same `wry` version and browser arguments, mock backend): 151 frames a second with the focus, 10 with another window focused, 152 when it came back, 10 minimised.
+
+Checked: `check.ps1` and the journeys, `unfocused` among them. **Not checked:** the installed app, a real game over the window, the GPU load and any effect on a game's frame rate.

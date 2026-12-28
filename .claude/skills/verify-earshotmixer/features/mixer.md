@@ -12,6 +12,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 - `reset-channel` (on a channel's page): the compressor's Reset is there only while a number is changed, and nothing moves when it appears; from the keyboard it puts the numbers back, leaves the compressor on and Chat's alone, and hands the focus to the switch.
 - `loudness-channel` (on a channel's page): "Loudness equalization (compressor)". Soften loud sounds moves Sensitivity and Ratio together, a hand-set Ratio reads "Custom" with "Advanced (changed)", Reset puts it back; the "i" opens on hover, on a click (the switch stays) and from the keyboard, and its numbers follow Boost.
 - `chat-noise` (on Chat's page): "Remove background noise" sits between the EQ and the compressor, Off by default, survives a reload, a preset, Flat and EQ off, reaches the plan as `noiseRemoval` on Chat only, is not on Game or Media, reads Off and is disabled at `?chat44` (the Chat device at 44.1 kHz), and a double-click puts it back to Off.
+- `unfocused` (issue #114): without the focus the meters and the EQ page's analyser ask for about 10 frames a second, and for all of them again once it is back. The driver gives every page the focus, so the journey overrides `document.hasFocus`.
 - `mixer-move` moves an app to another channel.
 - `mixer-keep` remembers where the app was.
 
