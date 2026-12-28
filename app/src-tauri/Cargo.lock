@@ -1190,7 +1190,7 @@ dependencies = [
 
 [[package]]
 name = "freeseries"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cpal",
  "hidapi",
@@ -1203,7 +1203,7 @@ dependencies = [
 
 [[package]]
 name = "freeseries-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "freeseries",
  "log",

@@ -902,3 +902,9 @@ cargo run --release --example soak -- <EarShotMixer#> <output#> 600            #
 - The four runs with pauses each have 8 to 10 short silences with the same lengths in the same order, on the speakers and not at the input: one Windows sound in a pause, not a gap. The phase jumps in the long tones last 0.3 s each and are probably the same sound. A gap under such a sound would not have been seen.
 - **An hour without a gap proves little.** The owner's log has a second that ran dry about every four hours, so an hour each can't tell the versions apart at that rate. It rules out only something much worse.
 - Not measured: the headset switched on, a real game, the app itself.
+
+## Release 0.4.0, and the README names the compressor (2026-12-28, issue #127)
+
+"Loudness equalization" is a compressor, on every channel and on the mic; the README now says so. Its note about what 0.3.0 doesn't have is gone, because 0.4.0 has it. The release is made like the first one: the tag `v0.4.0` on the merge, the installer GitHub Actions builds from that commit, and its SHA-256. It is not code-signed.
+
+**Not checked:** the update from an installed 0.3.0, a PC that never had EarShotMixer, and "Check for updates" against a real newer release. What the entries above list as unproven on hardware is unproven in 0.4.0 as well.
