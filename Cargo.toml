@@ -18,3 +18,7 @@ windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_System_Com
 
 [dev-dependencies]
 wasapi = "0.24.0"
+
+# `wasapi.rs` simulates playback in its tests: 28 s without this, on every check.
+[profile.test]
+opt-level = 1
