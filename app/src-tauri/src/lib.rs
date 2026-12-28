@@ -10,6 +10,7 @@ use autostart::{Autostart, TaskScheduler};
 use setup::{ScriptSetup, Setup};
 use freeseries::headset::{Headset, Usb};
 use freeseries::learned::{self, Learned};
+use freeseries::default_output::{DefaultOutput, ROLES};
 use freeseries::engine::{AudioBackend, DeviceInfo, Engine, Plan, Status};
 use freeseries::eq::Preset;
 use freeseries::routing::{AppRouting, AudioApp, Icon, WindowsRouting};
@@ -185,12 +186,22 @@ fn make_default(app: tauri::AppHandle) -> Result<(), String> {
         .inspect_err(|e| log::warn!("couldn't make EarShotMixer the Windows default: {e}"))
 }
 
-/// Installs the virtual audio device. Shows a UAC prompt; blocks until setup is done.
+/// Installs the virtual audio device, and VB-CABLE with `cable`. Shows one UAC prompt; blocks until setup is done.
 #[tauri::command(async)]
-fn install_device(app: tauri::AppHandle, setup: State<Box<dyn Setup>>) -> Result<Vec<String>, String> {
+fn install_device(app: tauri::AppHandle, setup: State<Box<dyn Setup>>, cable: bool) -> Result<Vec<String>, String> {
     // Before the install: Windows may move its default to a new device by itself.
-    handback(&app)?.remember(&ids(virtual_devices()));
-    setup.install_device()
+    let handback = handback(&app)?;
+    handback.remember(&ids(virtual_devices()));
+    let before = ROLES.map(|role| (role, handback.defaults.get(role)));
+    let done = setup.install_device(cable);
+    freeseries::default_output::back_off_cable(&handback.defaults, &before, &cables());
+    done
+}
+
+/// Setup's "Restart now", after VB-CABLE. Without /f: an app with unsaved work can still hold it up.
+#[tauri::command]
+fn restart_windows() -> Result<(), String> {
+    std::process::Command::new("shutdown.exe").args(["/r", "/t", "0"]).creation_flags(0x0800_0000).spawn().map(drop).map_err(|e| format!("Couldn't restart Windows: {e}"))
 }
 
 /// Names the virtual device's endpoint "EarShotMixer". No prompt.
@@ -1021,6 +1032,7 @@ pub fn run() {
             default_output,
             make_default,
             install_device,
+            restart_windows,
             name_device,
             add_channel_device,
             audio_apps,
@@ -1102,7 +1114,7 @@ pub fn run() {
             let _ = bridge.app.set(app.handle().clone());
             app.manage(bridge);
             app.manage(Box::new(WindowsRouting) as Box<dyn AppRouting>);
-            app.manage(Box::new(ScriptSetup { script: resources.join("setup.ps1"), package: resources.join("fxvad") }) as Box<dyn Setup>);
+            app.manage(Box::new(ScriptSetup { script: resources.join("setup.ps1"), package: resources.join("fxvad"), cable: resources.join("vbcable").join("VBCABLE_Driver_Pack46.zip") }) as Box<dyn Setup>);
             tray(app)?;
             // The window is created hidden; a boot launch leaves it that way, webview included,
             // or it paints for the life of the app without ever being on screen.

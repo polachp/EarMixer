@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, Snapshot, StartupApi, Status } from "./api";
-import { unchanged } from "./api";
+import { CABLE_FAILED, unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, peakDb, totalGainDb } from "./eqmath";
 import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullWords, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
@@ -2094,7 +2094,7 @@ export function Settings(p: {
       <p className="hint">
         Quit first (above, under Closing and quitting): Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
         stays until you remove it too: in Device Manager, under Sound, video and game controllers, uninstall each “FxSound Audio Enhancer”. That is the driver behind
-        the EarShotMixer device and its channels.
+        the EarShotMixer device and its channels. VB-CABLE, the virtual microphone, stays as well: it has an entry of its own under Installed apps, “VBCABLE, The Virtual Audio Cable”.
       </p>
 
       <h2>Log</h2>
@@ -2155,7 +2155,43 @@ export function Settings(p: {
   );
 }
 
-export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOutputs: boolean; onRefresh(): void; onDone(): void }) {
+/** VB-Audio's terms: whose VB-CABLE is, where it comes from, that it is donationware, and a way to donate. */
+const CableCredit = (p: { onSite(): void }) => (
+  <p className="hint">
+    VB-CABLE is made by <strong>VB-Audio Software</strong>, www.vb-cable.com. VB-CABLE is donationware: free to use, all participations are welcome.{" "}
+    <button className="link" onClick={p.onSite}>
+      Donate
+    </button>
+  </p>
+);
+
+/** VB-CABLE is installed, and Windows hasn't restarted since. Only the user restarts it. */
+function CableRestart(p: { onRestart(): Promise<void> }) {
+  const [error, setError] = useState<string>();
+  return (
+    <p className="notice" role="status">
+      <span>{error ?? "VB-CABLE is installed. Restart Windows to finish; the microphone is ready after that."}</span>
+      <button className="link" onClick={() => p.onRestart().catch((e) => setError(String(e)))}>
+        Restart now
+      </button>
+    </p>
+  );
+}
+
+export function Setup(p: {
+  setup: SetupApi;
+  detected: Device | undefined;
+  hasCable: boolean;
+  /** VB-CABLE is installed and waits for a restart of Windows. */
+  cableWaits: boolean;
+  onCableInstalled(): void;
+  onCableSite(): void;
+  hasOutputs: boolean;
+  onRefresh(): void;
+  onDone(): void;
+}) {
+  const [withCable, setWithCable] = useState(true);
+  const [cableError, setCableError] = useState<string>();
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState<string>();
   const [defaultId, setDefaultId] = useState<string | null>(null);
@@ -2170,14 +2206,21 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
 
   const installed = p.detected !== undefined;
   const isDefault = installed && defaultId === p.detected!.id;
+  const offerCable = !p.hasCable && !p.cableWaits;
   const install = () => {
+    const cable = offerCable && (installed || withCable);
     setInstalling(true);
     setError(undefined);
+    setCableError(undefined);
     p.setup
-      .installDevice()
+      .installDevice(cable)
       .then(
-        async () => {
-          await p.setup.makeDefault().catch(() => {}); // refused: the second step says what to do
+        async (lines) => {
+          const failed = lines.find((line) => line.startsWith(CABLE_FAILED));
+          if (failed) setCableError(failed.slice(CABLE_FAILED.length));
+          else if (cable) p.onCableInstalled();
+          // Only VB-CABLE was missing: what Windows plays to is the user's by now.
+          if (!installed) await p.setup.makeDefault().catch(() => {}); // refused: the second step says what to do
           await p.setup.defaultOutput().then(setDefaultId, () => {});
           p.onRefresh();
         },
@@ -2216,11 +2259,41 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
               Your apps play into this device, and EarShotMixer passes the sound on to your headphones with your EQ applied. It's a driver signed
               by Microsoft, so Windows will ask for permission once.
             </p>
-            {installed ? (
-              <p className="step-state">Installed as {p.detected!.name}</p>
-            ) : (
-              <button className="button button-primary" onClick={install} disabled={installing}>
-                {installing ? "Waiting for Windows…" : "Install"}
+            {installed && <p className="step-state">Installed as {p.detected!.name}</p>}
+            {offerCable && (
+              <>
+                {installed ? (
+                  <h4>The virtual microphone (VB-CABLE) is missing</h4>
+                ) : (
+                  <ul className="group">
+                    <li>
+                      <label className="row">
+                        <span className="row-title">Also install the virtual microphone (VB-CABLE)</span>
+                        <input type="checkbox" role="switch" className="switch" checked={withCable} disabled={installing} onChange={(e) => setWithCable(e.target.checked)} />
+                      </label>
+                    </li>
+                  </ul>
+                )}
+                <p className="hint">
+                  <strong>Important if you talk in Discord, Teams or games.</strong> They hear you through this cable. Without it these don't work: background noise removal on your mic, Pitch, the mic's
+                  Loudness equalization (compressor), Mic volume, Mic EQ, Test mic and Tune to my voice. The mixer and the EQ for what you hear work without it.
+                </p>
+                <p className="hint">Windows has to restart once afterwards. You choose when.</p>
+              </>
+            )}
+            {p.cableWaits && <CableRestart onRestart={p.setup.restartWindows} />}
+            {(offerCable || p.cableWaits) && <CableCredit onSite={p.onCableSite} />}
+            {cableError && (
+              <p className="notice" role="alert">
+                <span>VB-CABLE wasn't installed: {cableError} Everything except the microphone works without it.</span>
+                <button className="link" onClick={p.onCableSite}>
+                  Get it from VB-Audio
+                </button>
+              </p>
+            )}
+            {(!installed || offerCable) && (
+              <button className={`button${installed ? "" : " button-primary"}`} onClick={install} disabled={installing}>
+                {installing ? "Waiting for Windows…" : !installed ? "Install" : cableError ? "Try VB-CABLE again" : "Install VB-CABLE"}
               </button>
             )}
             {error && <p className="notice">{error}</p>}
@@ -3597,6 +3670,10 @@ export function Mic(p: {
   onMic(mic: SavedMic): void;
   onRefresh(): void;
   onCableSite(): void;
+  /** VB-CABLE is installed and waits for a restart of Windows. */
+  cableWaits: boolean;
+  onRestart(): Promise<void>;
+  onSetup(): void;
   /** The outgoing voice, for the Mic EQ's analyser. */
   spectrum: (() => Promise<number[] | null>) | null;
   onAnalysing(on: boolean): void;
@@ -3637,18 +3714,25 @@ export function Mic(p: {
       <div className="page">
         <h2>Virtual microphone</h2>
         <p className="hint">
-          EarShotMixer cleans up your microphone and hands the result to Discord, Teams and your games as a microphone of its own. That needs a virtual audio cable: VB-CABLE, by VB-Audio Software,
-          from www.vb-cable.com. VB-CABLE is donationware; all participations are welcome.
+          EarShotMixer cleans up your microphone and hands the result to Discord, Teams and your games as a microphone of its own. That needs a virtual audio cable, VB-CABLE. EarShotMixer brings it
+          along; Setup installs it.
         </p>
-        <div className="actions">
-          <button className="button button-primary" onClick={p.onCableSite}>
-            Get VB-CABLE
-          </button>
-          <button className="button" onClick={() => (setChecked(true), p.onRefresh())}>
-            Check again
-          </button>
-        </div>
-        <p className="hint hint-below" role="status">{checked ? "Not there yet. After installing it, Windows has to restart before it shows up." : "Install it, restart Windows, then come back here."}</p>
+        <CableCredit onSite={p.onCableSite} />
+        {p.cableWaits ? (
+          <CableRestart onRestart={p.onRestart} />
+        ) : (
+          <>
+            <div className="actions">
+              <button className="button button-primary" onClick={p.onSetup}>
+                Install it in Setup
+              </button>
+              <button className="button" onClick={() => (setChecked(true), p.onRefresh())}>
+                Check again
+              </button>
+            </div>
+            <p className="hint hint-below" role="status">{checked ? "Not there yet. After installing it, Windows has to restart before it shows up." : "Install it, restart Windows, then come back here."}</p>
+          </>
+        )}
       </div>
     );
   }
@@ -3771,7 +3855,7 @@ export function Mic(p: {
           onSetUp: () => setSettingUp(true),
         }}
       />
-      <p className="hint">The virtual microphone is VB-CABLE by VB-Audio Software, www.vb-cable.com. VB-CABLE is donationware; all participations are welcome.</p>
+      <CableCredit onSite={p.onCableSite} />
     </div>
   );
 }

@@ -71,9 +71,16 @@ export interface WindowApi {
   onHidden(callback: () => void): Promise<() => void>;
 }
 
+/** How setup.ps1 starts the line that says why VB-CABLE wasn't installed. */
+export const CABLE_FAILED = "VB-CABLE failed: ";
+
 export interface SetupApi {
-  /** Installs the virtual audio device. Windows asks for permission first; rejects with a readable reason. */
-  installDevice(): Promise<string[]>;
+  /**
+   * Installs the virtual audio device, and VB-CABLE too with `cable`, both under one Windows prompt. What is there already is left alone.
+   * Rejects with a readable reason. VB-CABLE going wrong doesn't reject: it is a line that starts with `CABLE_FAILED`.
+   */
+  installDevice(cable: boolean): Promise<string[]>;
+  restartWindows(): Promise<void>;
   /** Names the device's endpoint "EarShotMixer". No prompt. */
   nameDevice(): Promise<string[]>;
   /** Installs the virtual device for that channel. Windows asks for permission. */
@@ -362,7 +369,8 @@ export async function tauriEngine(): Promise<EngineApi> {
 export async function tauriSetup(): Promise<SetupApi> {
   const { invoke } = await import("@tauri-apps/api/core");
   return {
-    installDevice: () => invoke("install_device"),
+    installDevice: (cable) => invoke("install_device", { cable }),
+    restartWindows: () => invoke("restart_windows"),
     nameDevice: () => invoke("name_device"),
     addChannelDevice: (channel) => invoke("add_channel_device", { channel }),
     openSoundSettings: () => invoke("open_sound_settings"),
@@ -480,11 +488,13 @@ const preview = { installed: !location.search.includes("fresh"), isDefault: !loc
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const mockSetup = (): SetupApi => ({
-  installDevice: async () => {
+  // The cable never shows up here: on a real PC that takes a restart. `?cablefail`: its setup goes wrong.
+  installDevice: async (cable) => {
     await wait(1400);
     preview.installed = true;
-    return ["driver installed", "endpoint: 'Speakers' -> 'EarShotMixer'"];
+    return ["driver installed", ...(cable ? [location.search.includes("cablefail") ? `${CABLE_FAILED}its setup ended (code 1) without adding the device.` : "VB-CABLE: installed (setup ended with code 0)"] : []), "endpoint: 'Speakers' -> 'EarShotMixer'"];
   },
+  restartWindows: async () => void (document.body.dataset.restart = "yes"), // for the journeys
   nameDevice: async () => ["endpoint: 'Speakers' -> 'EarShotMixer'"],
   addChannelDevice: async (channel) => {
     await wait(1400);

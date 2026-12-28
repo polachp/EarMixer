@@ -519,7 +519,8 @@ export const journeys = {
     "click section[aria-label=\"Mic test\"] button::Test mic", "see section[aria-label=\"Mic test\"] button::Stop testing", "go /", "click button.nav::Mic", "see section[aria-label=\"Mic test\"] button::Test mic",
     "click input[aria-label=\"Mic on\"]", "see section[aria-label=\"Mic test\"] button:disabled::Test mic", "see section[aria-label=\"Mic test\"] small::Switch the mic on first", "shot mic-test-off"],
   "mic-test-nooutput": ["go /", "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see section[aria-label=\"Mic test\"] button:disabled::Test mic", "see section[aria-label=\"Mic test\"] small::Add your headphones in Devices first", "shot mic-test-nooutput"],
-  "mic-nocable": ["go /?nocable", "click button.nav::Mic", "see button::Get VB-CABLE", "gone .toolbar-switch", "shot mic-nocable"],
+  "mic-nocable": ["go /?nocable", "click button.nav::Mic", "see button::Install it in Setup", "see .hint::www.vb-cable.com", "see button::Donate", "gone .toolbar-switch", "shot mic-nocable",
+    "click button::Install it in Setup", "see .step button::Install VB-CABLE"],
   // Issue #22: "Soften loud sounds" moves Sensitivity and Ratio together; a hand-set pair reads "Custom" and Advanced says "(changed)"; Reset puts all back.
   // The "i" opens on hover, on a click (without switching the card) and from the keyboard, and its numbers follow the sliders.
   "loudness-channel": ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "hover .effect .info-button", "see .info-tip::Turns down loud sounds", "see .info-tip output::0 dB", "hover .effect-head b", "gone .info-tip",
@@ -631,6 +632,15 @@ export const journeys = {
     "click .step button::Install", "see .step-state::Installed as", "see .step .notice::Windows didn't change the default output", "shot setup-refused",
     "click .step .notice button.link::Open Sound settings", "see .step-state::Windows is playing into EarShotMixer", "gone .step .notice",
     "go /?fresh", "click .step button::Install", "see .step-state::Windows is playing into EarShotMixer", "gone .step .notice", "see .step button.button-primary::Open Devices", "shot setup-default"],
+  // Issue #104: VB-CABLE comes with step 1, can be left out, and going wrong leaves the rest of Setup working.
+  "setup-cable": ["go /?fresh&nocable", "see .step .hint::Important if you talk", "see .step .hint::www.vb-cable.com", "see .step button::Donate", "shot setup-cable-fresh",
+    "click .step button::Install", "see .step button:disabled::Waiting for Windows", "see .step .notice::Restart Windows to finish", "see .step-state::Installed as", "see .step-state::Windows is playing into EarShotMixer", "gone .step input[role=switch]", "gone .step button::Install VB-CABLE", "gone body[data-restart]", "shot setup-cable-installed",
+    "click button.nav::Mic", "see .notice::Restart Windows to finish", "gone button::Install it in Setup", "shot mic-cable-waits",
+    "click .notice button::Restart now", "see body[data-restart=yes]",
+    "go /?fresh&nocable", "click .step input[role=switch]", "click .step button::Install", "see .step h4::is missing", "gone .step .notice", "shot setup-cable-skipped",
+    "click .step button::Install VB-CABLE", "see .step .notice::Restart Windows to finish",
+    "go /?fresh&nocable&cablefail", "click .step button::Install", "see .step .notice::VB-CABLE wasn't installed", "see .step button::Get it from VB-Audio", "see .step button::Try VB-CABLE again", "see .step-state::Windows is playing into EarShotMixer", "see .step button.button-primary::Open Devices", "shot setup-cable-failed",
+    "go /?fresh", "see .step button::Install", "gone .step input[role=switch]"],
   // The tray icon has no menu, so Settings is the one place to quit: it has to be in sight without scrolling.
   quit: ["go /", "click button.nav::Settings", "inview button::Quit EarShotMixer", "shot quit", "click button::Quit EarShotMixer", "see body[data-quit=yes]"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.

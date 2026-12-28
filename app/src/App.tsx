@@ -206,6 +206,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     if (was >= 0 && moved[was].id !== chosenOutput) setChosenOutput(moved[was].id);
   }, [devices]); // eslint-disable-line react-hooks/exhaustive-deps
   const cable = devices.find(isCableInput);
+  /** Setup installed VB-CABLE while the app runs: Windows has to restart before the mic can use it. */
+  const [cableWaits, setCableWaits] = useState(false);
   // A cable still under VB-Audio's names gets ours: "EarShotMixer Mic" to pick, "EarShotMixer Mic Feed - do not pick" the other end.
   // Devices named while the app was FreeSeries get today's names too (issue #21), and so do channels a reboot put back to "Speakers". No prompt either way.
   const unnamed = [...devices.filter((d) => (isCableInput(d) && isCableUnnamed(d)) || (isVirtualDevice(d) && isOldName(d.name))), ...lostNames(devices)].map((d) => d.name).join("|");
@@ -1221,6 +1223,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
           <Setup
             setup={p.setup}
             detected={findVirtualDevice(devices)}
+            hasCable={!!cable}
+            cableWaits={cableWaits}
+            onCableInstalled={() => setCableWaits(true)}
+            onCableSite={p.mic.openCableSite}
             hasOutputs={outputs.length > 0}
             onRefresh={() => engine.listOutputs().then(setDevices)}
             onDone={() => setView("devices")}
@@ -1256,6 +1262,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               p.mic.listMics().then(setMics, () => {});
             }}
             onCableSite={p.mic.openCableSite}
+            cableWaits={cableWaits}
+            onRestart={p.setup.restartWindows}
+            onSetup={() => setView("setup")}
             spectrum={micSpectrum}
             onAnalysing={setMicAnalysing}
           />

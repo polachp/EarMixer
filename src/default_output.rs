@@ -66,6 +66,19 @@ pub fn calls_off_cable(defaults: &dyn DefaultOutput, cable: &[String]) -> bool {
     defaults.get(Role::Communications).as_ref().is_some_and(is_cable) && defaults.set(Role::Communications, &normal).is_ok()
 }
 
+/// VB-CABLE was just installed. Every role Windows moved to it by itself goes back to what it was in `before`:
+/// nobody hears what plays into the mic's feed.
+pub fn back_off_cable(defaults: &dyn DefaultOutput, before: &[(Role, Option<String>)], cable: &[String]) {
+    let on_cable = |id: &Option<String>| id.as_ref().is_some_and(|id| cable.contains(id));
+    // Decide first, move second, as in `hand_back`.
+    let taken: Vec<_> = before.iter().filter(|(role, was)| on_cable(&defaults.get(*role)) && !on_cable(was)).collect();
+    for (role, was) in taken {
+        if let Some(was) = was {
+            let _ = defaults.set(*role, was);
+        }
+    }
+}
+
 pub struct WindowsDefaults;
 
 const DEVICE_ID_PREFIX: &str = "wasapi:"; // how cpal spells a device id; Windows' own id follows
@@ -176,6 +189,14 @@ mod tests {
         assert_eq!(refuge("monitor", &there).as_deref(), Some("monitor"));
         assert_eq!(refuge("headset", &there).as_deref(), Some("speakers"), "the headset is what went away");
         assert_eq!(refuge("headset", &[]), None);
+    }
+
+    #[test]
+    fn a_default_the_new_cable_took_goes_back() {
+        let windows = Fake(RefCell::new(HashMap::from([("console", "cable".into()), ("multimedia", "cable".into()), ("communications", "headset".into())])));
+        let before = [(Role::Console, Some("speakers".into())), (Role::Multimedia, Some("speakers".into())), (Role::Communications, Some("monitor".into()))];
+        back_off_cable(&windows, &before, &["cable".into()]);
+        assert_eq!(ROLES.map(|r| windows.get(r).unwrap()), ["speakers", "speakers", "headset"], "only what the cable took");
     }
 
     #[test]
