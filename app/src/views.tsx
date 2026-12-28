@@ -18,6 +18,7 @@ import type { Correction, Fader, NamedPreset, Saved, SavedChannel, SavedMic, Sav
 import type { ScreenMode, ScreenSettings } from "./screen";
 import { eqIsWhy, holdLevels } from "./headroom";
 import type { LevelsNow } from "./headroom";
+import { paintLoop } from "./paint";
 import { shortcutOf } from "./hotkeys";
 import type { Hotkey } from "./hotkeys";
 
@@ -2444,7 +2445,6 @@ export function Mixer(p: {
   }, [p.apps]);
 
   // Meters move 20 times a second, so they are painted straight onto their elements, outside React.
-  // Driven by animation frames: they stop by themselves while the window sits in the tray.
   const meters = useRef(new Map<string, HTMLElement>());
   const playing = p.output?.playing ?? false;
   useEffect(() => {
@@ -2458,32 +2458,23 @@ export function Mixer(p: {
       return;
     }
     const shown = new Map<string, number>();
-    let frame = 0;
-    let last = 0;
-    let waiting = false;
     let live = true;
-    const loop = (now: number) => {
-      frame = requestAnimationFrame(loop);
-      if (waiting || now - last < 50) return;
-      last = now;
-      waiting = true;
+    const stop = paintLoop(50, (steps) =>
       p.levels()
         .then((levels) => {
           if (!live) return;
           for (const [key, bar] of meters.current) {
             const db = Math.max(METER_FLOOR_DB, 20 * Math.log10(Math.max(levels[key] ?? 0, 1e-6)));
-            const held = Math.max(db, (shown.get(key) ?? METER_FLOOR_DB) - 2.2); // rises at once, falls ~44 dB/s
+            const held = Math.max(db, (shown.get(key) ?? METER_FLOOR_DB) - 2.2 * steps); // rises at once, falls ~44 dB/s
             shown.set(key, held);
             bar.style.clipPath = `inset(${(held / METER_FLOOR_DB) * 100}% 0 0 0)`; // hide the part of the scale above the level
             bar.classList.toggle("is-hot", held > -1);
           }
-        }, () => {})
-        .finally(() => (waiting = false));
-    };
-    frame = requestAnimationFrame(loop);
+        }, () => {}),
+    );
     return () => {
       live = false;
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, [p.levels, playing]);
   const meter = (key: string) => (
@@ -3252,15 +3243,8 @@ function useMixOver(mix: Parameters<typeof Equalizer>[0]["mix"], wanted: boolean
     if (!active || !levels || !channel) return;
     const settled = performance.now() + 200;
     let held: LevelsNow = {};
-    let last = 0;
-    let waiting = false;
     let live = true;
-    // Driven by animation frames like the Mixer's meters: it stops by itself while the window sits in the tray.
-    const loop = (now: number) => {
-      frame = requestAnimationFrame(loop);
-      if (waiting || now - last < 50) return;
-      last = now;
-      waiting = true;
+    const stop = paintLoop(50, () =>
       levels()
         .then((read) => {
           const at = performance.now();
@@ -3271,13 +3255,11 @@ function useMixOver(mix: Parameters<typeof Equalizer>[0]["mix"], wanted: boolean
             const next = overNow(old, read.unlimited, at);
             return next === old ? old : next && { ...next, eq: old?.db === next.db ? old.eq : eq };
           });
-        }, () => {})
-        .finally(() => (waiting = false));
-    };
-    let frame = requestAnimationFrame(loop);
+        }, () => {}),
+    );
     return () => {
       live = false;
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, [active, levels, channel, settings]);
   return over;
@@ -3594,16 +3576,18 @@ export function Mic(p: {
   const outputTap = useRef<((peak: number) => void) | null>(null);
   useEffect(() => {
     if (!running) return void setPeak(0);
-    const poll = setInterval(
-      () =>
-        p.level().then((v) => {
-          outputTap.current?.(v);
-          setPeak((held) => Math.max(v, held * 0.8));
-          const now = performance.now();
-          if (now >= settled.current) setOver((held) => overNow(held, v, now));
-        }, () => {}),
-      50,
-    );
+    let tick = 0;
+    const poll = setInterval(() => {
+      // Half as often without the focus, like the other meters, but not while the voice setup is measuring.
+      const slow = !document.hasFocus() && !outputTap.current;
+      if (slow && tick++ % 2) return;
+      p.level().then((v) => {
+        outputTap.current?.(v);
+        setPeak((held) => Math.max(v, held * (slow ? 0.64 : 0.8)));
+        const now = performance.now();
+        if (now >= settled.current) setOver((held) => overNow(held, v, now));
+      }, () => {});
+    }, 50);
     return () => clearInterval(poll);
   }, [p.level, running]);
   // A new setting or mic makes the old peak meaningless; readings from before it are still on their way for a moment.
