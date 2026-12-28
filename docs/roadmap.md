@@ -848,3 +848,38 @@ By idea from upstream (noxire-dev/freeseries `34c4bf1`, `e424db9`), onto `app/sr
 **Not taken** from upstream: meters that move by `transform` in place of `clip-path`. Upstream measured 4 to 5 ms of painting a second for it.
 
 Checked: `npm run check`, `check.ps1`, and the journeys, five new ones among them. **Not measured:** CPU and GPU, before or after. **Not checked:** the minimised window in a real WebView2, how it looks when it comes back, and the installed app.
+
+## One lead of 22 ms in place of two margins of 32 (2026-12-28, issue #125, simulation only)
+
+Playback kept 12 ms in each channel's queue and 20 ms in the output's buffer, and they didn't help each other: a late packet ran the queue dry, and silence was written while the output still held 10 ms or more. Ported from upstream (noxire-dev/freeseries `0be4f1e`, `0e9798a`): `Playback` in `src/wasapi.rs` keeps 22 ms over both together. It writes what every channel that is going has ready, deepens by 10 ms up to 52 when it ran out, and takes 10 back after a quiet minute. The output's buffer has room for 60 ms; room is not delay.
+
+`src/playsim.rs` runs that very code, and a copy of the loop it replaces, against made-up clocks. 11 simulated hours a row, the same clocks for each column. Delay, and holes in the sound:
+
+| Case | Two margins (before) | One lead, 22 ms | One lead, 32 ms |
+|---|---|---|---|
+| calm | 47.1 ms, 0 | 35.0 ms, 0 | 45.0 ms, 0 |
+| 1 packet a minute 5 to 20 ms late | 49.8 ms, 202 | 39.5 ms, 191 | 45.3 ms, 6 |
+| 6 packets a minute 5 to 20 ms late | 53.9 ms, 466 | 43.6 ms, 237 | 46.3 ms, 28 |
+| 1 wake a minute 10 to 28 ms late | 47.3 ms, 704 | 42.2 ms, 476 | 46.2 ms, 80 |
+| **6 wakes a minute 10 to 16 ms late** | 47.1 ms, **0** | 39.9 ms, **142** | 45.0 ms, 0 |
+| 180 late wakes a minute | 82.1 ms, 120598 | 59.7 ms, 804 | 61.1 ms, 682 |
+| 44.1 kHz output | 50.8 ms, 0 | 39.0 ms, 0 | 47.0 ms, 0 |
+| both channels start from silence | 47.7 ms, 0 | 38.2 ms, 3 | 48.2 ms, 0 |
+
+- **What gets worse at 22 ms:** a wake 10 to 16 ms late never made a hole before; now about 1 in 28 does, 8 ms long. In the owner's log of 24 to 28 December 7 seconds had such a wake as their worst, against 18 seconds in which playback ran dry with the two margins.
+- **32 ms** (`LEAD_SPARE_MS` 12) has no more holes than before in any row and far fewer in most, but takes only about 2 ms off. 27 ms has about as many holes as 22, only shorter.
+- An output that refuses the bigger buffer keeps two periods and the 12 ms, about 45 ms.
+- Neither helps against wakes 60 ms late and more, 21 of the 40 late seconds in that log.
+
+The warning about a late wake now starts at 30 ms and not at 20, because that is when the output is empty, and leaves out gaps over 5 s (sleep). So its count can't be compared with older logs.
+
+**Only differences between columns mean anything, and nothing here ran on hardware.** To measure on real devices, on this branch and on the commit before it, with EarShotMixer quit first (Settings, Quit):
+
+```
+cargo run --release                                                  # lists the devices with their numbers, plays nothing
+cargo run --release -- run <EarShotMixer#> <output#>                 # the engine, in a window of its own; plays what arrives
+cargo run --release --example latency -- <EarShotMixer#> <output#> 40 render   # 44 s of quiet white noise, peaks at -30 dBFS
+cargo run --release --example soak -- <EarShotMixer#> <output#> 600            # 10 minutes of a quiet 1130 Hz tone at -26 dBFS
+```
+
+`latency` three times per output and version; the difference between the versions counts. `soak` not right after `latency`. Check the device names they print. Then a day of listening, with the log's "playback ran dry" lines counted.
