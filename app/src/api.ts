@@ -105,6 +105,8 @@ export interface InfoApi {
 /** What a headset says about itself beyond audio. Fields it can't report stay null. */
 export interface HeadsetState {
   model: string | null;
+  /** The app is talking to it. A model without this was off when its receiver stopped answering (a USB error, sleep). */
+  connected: boolean;
   online: boolean | null;
   /** 0 to 1. */
   battery: number | null;
@@ -636,6 +638,7 @@ export const mockHeadset = (): HeadsetApi => {
   const charging = location.search.includes("charging");
   let state: HeadsetState = {
     model: noPlugin ? null : g535() ? g535Model() : "Arctis Nova Pro Wireless",
+    connected: !noPlugin,
     online: !preview.away,
     battery: charging ? null : Number(location.search.match(/battery=(\d+)/)?.[1] ?? 75) / 100,
     charging: g535() ? charging : null,

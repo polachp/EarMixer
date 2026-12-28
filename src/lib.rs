@@ -13,3 +13,4 @@ pub mod mic;
 pub mod native;
 pub mod probe;
 pub mod wasapi;
+pub mod watch;

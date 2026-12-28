@@ -109,7 +109,10 @@ thread that finds a known headset, asks for its status every 2 s, reads its even
 `State` (online, battery, mic muted, dial) whenever it changes. All USB goes through the
 `HidTransport` / `HidLink` traits (`Usb` is the hidapi one), so the watcher is tested with a toy
 headset and no hardware. `Headset` is also the engine's `Presence`: a headset that says it is
-switched off makes the engine move to the next output. On Quit the dial is handed back to the
+switched off makes the engine move to the next output, at once and not at its next look. When the
+receiver stops answering (a USB error, the PC going to sleep), a headset that was off stays off until
+the receiver says otherwise (`State::connected` is false meanwhile); one that was on becomes unknown,
+which counts as on. On Quit the dial is handed back to the
 hardware before the app leaves.
 
 In the app: state arrives as "headset" events; the ChatMix dial sets the balance between Game

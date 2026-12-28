@@ -417,7 +417,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => void stop.then((unsubscribe) => unsubscribe());
   }, [p.headset]);
   // A headset appeared (or another one): learn what it can do, and send it the user's choices again, since it doesn't report them.
-  const model = headset?.model ?? null;
+  const model = headset?.connected ? headset.model : null;
   const chosen = useRef(headsetSettings);
   chosen.current = headsetSettings;
   useEffect(() => {
