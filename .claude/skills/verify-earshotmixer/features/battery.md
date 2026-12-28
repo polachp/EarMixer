@@ -10,6 +10,7 @@ See the headset's battery wherever its name is, and have the sound and the mic m
 - `headset-off-selected`: switching off, so the headset stays the one in use while it is off: "Headset off" and nothing green, on the same surfaces.
 - `headset-off`: the output and the mic move separately, each only when the headset is ahead in its own list, and neither with switching off, which is one setting for both.
 - `headset-off-mic`: settings from when the mic had a switch of its own, off: the mic moves with the output and comes back.
+- `headset-off-lost` (issue #117): its receiver stops answering while it is off: it stays off, for the sound and the mic, until it says it is on.
 - `battery-plugin`: the plugin page of a headset with nothing to set but its notifications.
 - `battery-alerts`: the levels Windows notifies at, on the plugin page: each once, kept over a restart, one for several passed at once, none when none is ticked, and the Arctis' steps.
 - `battery-told`: one notification at 20 %, not again after a restart until it was charged. For a learned headset: `headset-check` in [headset-check](./headset-check.md).
@@ -20,7 +21,7 @@ See the headset's battery wherever its name is, and have the sound and the mic m
 
 ## Driving it with drive.mjs
 
-- `journeys battery battery-bar headset-off-selected battery-flyout headset-off headset-off-mic battery-plugin battery-alerts battery-told`, and `battery` again with `WIDTH=860 HEIGHT=600`
+- `journeys battery battery-bar headset-off-selected battery-flyout headset-off headset-off-mic headset-off-lost battery-plugin battery-alerts battery-told`, and `battery` again with `WIDTH=860 HEIGHT=600`
 
 ## Gotchas
 

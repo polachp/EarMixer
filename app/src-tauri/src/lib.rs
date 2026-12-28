@@ -739,6 +739,7 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
     }
     std::thread::spawn(move || {
         use tauri_plugin_notification::NotificationExt;
+        let _watch = freeseries::watch::devices(app.state::<App>().engine.looker()).map_err(|e| log::warn!("Windows doesn't say when outputs change ({e}): noticed within two seconds instead"));
         let handback = WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(state_file) };
         let mut playing_on: Option<String> = None;
         let (mut output, mut better, mut mic) = (Failing::default(), Failing::default(), Failing::default());
@@ -876,15 +877,21 @@ pub fn run() {
         (Some(local), Some(roaming)) => legacy::take_over(local.as_ref(), roaming.as_ref(), &legacy::old_identifier(&new_id), &new_id, HANDBACK_FILE),
         _ => Vec::new(),
     };
+    let online = std::sync::Mutex::new(None);
     let headset = Headset::start(Usb, &freeseries::headsets::ALL, move |state| {
         if let Some(app) = to_ui.get() {
             let _ = app.emit("headset", state);
+            // Switched on or off: the audio moves now, not at the engine's next look.
+            if std::mem::replace(&mut *online.lock().unwrap(), state.online) != state.online {
+                app.state::<App>().engine.looker()();
+            }
         }
     });
     let to_ui = events.clone();
     let learned = Learned::new(move || {
         if let Some(app) = to_ui.get() {
             let _ = app.emit("learned", app.state::<Learned>().heard());
+            app.state::<App>().engine.looker()();
         }
     });
     tauri::Builder::default()

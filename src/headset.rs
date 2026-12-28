@@ -108,6 +108,8 @@ pub struct Model {
 pub struct State {
     /// Which headset this is. `None`: none we know is plugged in.
     pub model: Option<&'static str>,
+    /// We are talking to it. With a model and without this, it was off when its receiver stopped answering.
+    pub connected: bool,
     pub online: Option<bool>,
     /// 0 to 1. `None` while charging, for a headset that only knows its voltage.
     pub battery: Option<f32>,
@@ -283,10 +285,16 @@ impl Headset {
                 match transport.open(models) {
                     Some((model, mut link)) => {
                         log::info!("headset: {}", model.name);
+                        let mut left = State::default();
                         if let Err(e) = converse(model, &mut link, &theirs, &publish) {
                             log::info!("headset: {} went away ({e})", model.name);
+                            // A receiver that stops answering (a USB error, the PC going to sleep) is no news about the headset:
+                            // one that was off is off until the receiver says otherwise, however long that takes.
+                            if off_before(model, &theirs) {
+                                left = State { model: Some(model.name), online: Some(false), ..left };
+                            }
                         }
-                        publish(State::default());
+                        publish(left);
                     }
                     None => sleep_unless_stopped(&theirs, POLL),
                 }
@@ -300,7 +308,7 @@ impl Headset {
     }
 
     fn model(&self) -> Result<&'static Model, String> {
-        let name = self.state().model.ok_or("no headset we know is plugged in")?;
+        let name = Some(self.state()).filter(|s| s.connected).and_then(|s| s.model).ok_or("no headset we know is plugged in")?;
         self.models.iter().copied().find(|m| m.name == name).ok_or_else(|| "unknown headset".into())
     }
 
@@ -348,6 +356,12 @@ impl Headset {
     }
 }
 
+/// Whether this headset was off by what it said last.
+fn off_before(model: &Model, shared: &Shared) -> bool {
+    let last = shared.state.lock().unwrap();
+    last.model == Some(model.name) && last.online == Some(false)
+}
+
 fn sleep_unless_stopped(shared: &Shared, how_long: Duration) {
     let until = Instant::now() + how_long;
     while Instant::now() < until && !shared.stop.load(Ordering::Relaxed) {
@@ -376,7 +390,7 @@ fn settled(state: &State, charged: Option<Instant>, settle: Duration) -> State {
 
 /// Talks to one headset until it goes away or we are told to stop.
 fn converse(model: &'static Model, link: &mut impl HidLink, shared: &Shared, publish: &impl Fn(State)) -> Result<(), String> {
-    let mut state = State { model: Some(model.name), ..State::default() };
+    let mut state = State { model: Some(model.name), connected: true, online: off_before(model, shared).then_some(false), ..State::default() };
     let mut dial_is_ours = false;
     let mut dial_said = Instant::now();
     let mut asked: Option<Instant> = None;
@@ -427,8 +441,9 @@ fn converse(model: &'static Model, link: &mut impl HidLink, shared: &Shared, pub
 impl Presence for Headset {
     fn is_on(&self, output: &DeviceInfo) -> bool {
         // Only the output our headset plays on, and only when it said so itself: anything unknown counts as on.
-        let ours = self.model().is_ok_and(|m| output.name.contains(m.output_name));
-        !ours || self.state().online.unwrap_or(true)
+        let state = self.state();
+        let ours = self.models.iter().any(|m| Some(m.name) == state.model && output.name.contains(m.output_name));
+        !ours || state.online.unwrap_or(true)
     }
 }
 
@@ -583,5 +598,70 @@ mod tests {
         assert_eq!(commands.first(), Some(&vec![0x01, 0x00]), "asks for the status first");
         assert_eq!(commands[commands.len() - 2..], [vec![0xAA, 0x00], vec![0x95, 0x00]], "the dial and the display go back to the hardware before we leave");
         assert_eq!(commands.iter().filter(|c| **c == [0xAA, 0x01]).count(), 1);
+    }
+
+    /// Says its messages in turn, and fails once `broken` is set.
+    struct Flaky {
+        says: Vec<[u8; 2]>,
+        broken: Arc<AtomicBool>,
+    }
+    impl HidLink for Flaky {
+        fn write(&mut self, _: &[u8]) -> Result<(), String> {
+            Ok(())
+        }
+        fn feature(&mut self, _: &[u8]) -> Result<(), String> {
+            Ok(())
+        }
+        fn read(&mut self, into: &mut [u8], _: Duration) -> Result<usize, String> {
+            if self.broken.swap(false, Ordering::Relaxed) {
+                return Err("usb hiccup".into());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            if self.says.is_empty() {
+                return Ok(0);
+            }
+            into[..2].copy_from_slice(&self.says.remove(0));
+            Ok(2)
+        }
+    }
+    /// What each look at the USB bus finds, in order: a receiver that says this, or nothing. Nothing from then on.
+    struct Looks(std::vec::IntoIter<Option<Vec<[u8; 2]>>>, Arc<AtomicBool>);
+    impl HidTransport for Looks {
+        type Link = Flaky;
+        fn open(&mut self, models: &'static [&'static Model]) -> Option<(&'static Model, Flaky)> {
+            Some((models[0], Flaky { says: self.0.next()??, broken: self.1.clone() }))
+        }
+    }
+
+    /// The G535 was off, the PC slept seven hours, and on waking the sound went into it (2026-12-26, issue #117).
+    #[test]
+    fn a_headset_that_was_off_stays_off_until_its_receiver_answers_again() {
+        const OFF: [u8; 2] = [0x01, 0];
+        const ON: [u8; 2] = [0x01, 1];
+        const SOMETHING_ELSE: [u8; 2] = [0x77, 0];
+        let broken = Arc::new(AtomicBool::new(false));
+        let looks = Looks(vec![Some(vec![OFF]), None, Some(vec![SOMETHING_ELSE, ON]), Some(vec![])].into_iter(), broken.clone());
+        let (changed, changes) = mpsc::channel();
+        let headset = Headset::start(looks, &TOYS, move |s| drop(changed.send(s.clone())));
+        let output = |name: &str| DeviceInfo { id: "x".into(), name: name.into(), channels: 2, sample_rate: 48000, spatial: false };
+        let (toy, monitor) = (output("Speakers (Toy Headset)"), output("Monitor"));
+        let next = || changes.recv_timeout(Duration::from_secs(6)).expect("a change");
+
+        assert_eq!((next().online, headset.is_on(&toy)), (Some(false), false));
+        broken.store(true, Ordering::Relaxed);
+        let lost = next();
+        assert_eq!((lost.model, lost.connected, lost.online), (Some("Toy"), false, Some(false)));
+        assert!(!headset.is_on(&toy) && headset.is_on(&monitor));
+        assert!(headset.features().is_none() && headset.set("sidetone", 1).is_err(), "nobody there to talk to");
+
+        let back = next();
+        assert_eq!((back.connected, back.activity, back.online), (true, 1, Some(false)), "it said something, but not that it is on");
+        assert_eq!(next().online, Some(true));
+        assert!(headset.is_on(&toy));
+
+        broken.store(true, Ordering::Relaxed);
+        assert_eq!(next(), State::default(), "one that was on when it was lost is unknown, and that counts as on");
+        assert!(headset.is_on(&toy));
+        headset.stop();
     }
 }

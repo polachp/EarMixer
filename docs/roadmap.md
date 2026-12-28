@@ -777,3 +777,17 @@ Left out: the noise upstream adds before RNNoise. It is there because silence co
 Two leftovers of issue #109 on 5.1 and 7.1 outputs: Chat's noise removal played the right side on the speakers that are kept silent now, and the analyser averaged those speakers in and read too low.
 
 Checked: `check.ps1`, with tests on made-up sound; the test that the mic sounds as before with steady settings still has its old hash. **Not checked:** a real mic, how many corrections are left in the log, a call, and a 5.1 or 7.1 output. A change of the strength slider is still one step per frame.
+
+## Device changes at once, and a headset that is off stays off through sleep (2026-12-28, issue #117)
+
+On 26 December the G535 was off and the PC slept from 2:10 to 9:24. On waking the sound went into the G535 for two seconds. Its receiver had stopped answering before the sleep, that made its state unknown, and unknown counts as on.
+
+Now a headset that was off when its receiver stopped answering stays off until the receiver says otherwise. This is in the state itself (`State::connected` is false, `online` stays false), so the engine, the microphone, the sidebar and the tray agree. Upstream (noxire-dev/freeseries `33df561`) remembers it in the engine only and for 10 s, which covers a USB error but not a night. One that was on when it was lost is unknown, as before.
+
+Windows now tells the engine when an audio device comes, goes, or is switched on or off (`src/watch.rs`, upstream `0ce743a`), and a headset that says it was switched on or off does the same. The engine looks 100 ms later. The look every 2 s stays for whatever nobody says.
+
+Not changed: headsets the guided check learned. They are only listened to, never asked, so after a lost connection nobody would say that one is on again. The lists in Devices and Mic still look every 5 s.
+
+Known limit: if the receiver never answers again although Windows still lists the output, that output counts as off until the receiver answers or the app is restarted.
+
+Checked: the engine's and the watcher's tests on a made-up receiver, that Windows takes the listener, `check.ps1` and the journeys, `headset-off-lost` among them. **Not checked:** a real headset switched off or unplugged, a real sleep, and how fast the sound really moves.
