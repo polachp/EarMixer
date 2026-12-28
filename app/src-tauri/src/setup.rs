@@ -10,8 +10,9 @@ use std::process::Command;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub trait Setup: Send + Sync {
-    /// Installs the driver (UAC prompt) and names the endpoint. Returns what was done, line by line.
-    fn install_device(&self) -> Result<Vec<String>, String>;
+    /// Installs the driver (UAC prompt) and names the endpoint. With `cable` the same prompt also installs VB-CABLE;
+    /// that going wrong is a line "VB-CABLE failed: ..." and no error. Returns what was done, line by line.
+    fn install_device(&self, cable: bool) -> Result<Vec<String>, String>;
     /// Names the endpoint of an already installed driver. No prompt.
     fn name_device(&self) -> Result<Vec<String>, String>;
     /// Installs one more instance of the driver (UAC prompt): the virtual device behind another channel.
@@ -22,6 +23,8 @@ pub trait Setup: Send + Sync {
 pub struct ScriptSetup {
     pub script: PathBuf,
     pub package: PathBuf,
+    /// VB-Audio's VB-CABLE package, the zip as they publish it.
+    pub cable: PathBuf,
 }
 
 /// Quotes a value as a PowerShell single-quoted string.
@@ -82,8 +85,10 @@ impl ScriptSetup {
 }
 
 impl Setup for ScriptSetup {
-    fn install_device(&self) -> Result<Vec<String>, String> {
-        self.run(true, &[])
+    fn install_device(&self, cable: bool) -> Result<Vec<String>, String> {
+        let zip = format!("\"{}\"", self.cable.to_string_lossy());
+        let extra = ["-Cable", zip.as_str()];
+        self.run(true, if cable { &extra } else { &[] })
     }
 
     fn name_device(&self) -> Result<Vec<String>, String> {
@@ -124,6 +129,26 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         let report = report.unwrap_or_else(|e| panic!("no report ({e}): {}", String::from_utf8_lossy(&ran.stderr)));
         assert!(report.contains("fxvad.sys"), "it looks for the driver: {report}");
+    }
+
+    /// The shipped zip has to be the one the script knows, and a bad one must not fail the rest. Installs nothing.
+    #[test]
+    fn a_damaged_cable_package_is_refused_and_the_rest_goes_on() {
+        let dir = std::env::temp_dir().join(format!("earshotmixer cable-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let damaged = dir.join("damaged.zip");
+        std::fs::write(&damaged, "not it").unwrap();
+        let report = |cable: &std::path::Path| {
+            let result = dir.join("result.txt");
+            Command::new("powershell.exe").creation_flags(CREATE_NO_WINDOW).args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(resources.join("setup.ps1")).arg("-Pkg").arg(resources.join("fxvad")).arg("-Result").arg(&result).arg("-DryRun").arg("-Cable").arg(cable).output().unwrap();
+            std::fs::read_to_string(&result).unwrap()
+        };
+        let (good, bad) = (report(&resources.join("vbcable/VBCABLE_Driver_Pack46.zip")), report(&damaged));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(good.contains("VB-CABLE: package verified"), "{good}");
+        assert!(bad.contains("VB-CABLE failed: its package is damaged."), "{bad}");
+        assert!(bad.trim_start_matches('\u{feff}').starts_with("OK"), "{bad}");
     }
 
     #[test]

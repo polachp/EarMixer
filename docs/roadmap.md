@@ -908,3 +908,18 @@ cargo run --release --example soak -- <EarShotMixer#> <output#> 600            #
 "Loudness equalization" is a compressor, on every channel and on the mic; the README now says so. Its note about what 0.3.0 doesn't have is gone, because 0.4.0 has it. The release is made like the first one: the tag `v0.4.0` on the merge, the installer GitHub Actions builds from that commit, and its SHA-256. It is not code-signed.
 
 **Not checked:** the update from an installed 0.3.0, a PC that never had EarShotMixer, and "Check for updates" against a real newer release. What the entries above list as unproven on hardware is unproven in 0.4.0 as well.
+
+## Setup brings VB-CABLE along (2026-12-28, issue #104)
+
+Step 1 of Setup has a switch, on by default, that also installs VB-CABLE under the same Windows prompt. It says what doesn't work without the cable, that VB-CABLE is VB-Audio's donationware, and that Windows has to restart; "Restart now" does that only when clicked. Setup offers the cable again later, so someone who skipped it, or who had EarShotMixer before, gets there from the Mic page. `setup.ps1 -Cable` skips a PC that has it, checks the package's SHA-256, runs VB-Audio's setup and looks for the device afterwards. If any of that fails the audio device is still installed and set up, and the page links to VB-Audio's own download.
+
+A default output that VB-CABLE's setup takes for itself goes back to what it was. Otherwise quitting before the first Start would have handed the sound to the cable, where nobody hears it.
+
+Checked: the script's dry run on Windows PowerShell 5.1 with the shipped zip and with a damaged one, the default going back (unit test), and the page in every state on the mock backend.
+
+**Not tested: installing VB-CABLE this way, at all.** The test PC already has it.
+
+- The silent switches `-i -h` come from users' reports. VB-Audio documents none. If they do nothing, VB-CABLE's own window should open and wait to be clicked; after 3 minutes Setup says so and stops waiting.
+- What the setup program's exit codes mean, and whether the device is listed before the restart. Setup takes the listed device as the proof, so it could report a failure that isn't one.
+- Whether VB-CABLE takes the default output or microphone later than two seconds after its setup, or at the restart. A default microphone it takes is not put back.
+- The elevated run from inside the app, "Restart now" on a real PC, and the size of the installer (about 1.3 MB more is expected).

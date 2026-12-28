@@ -7,6 +7,8 @@
 #   -RenameOnly  skip the install, only (re)name the endpoint
 #   -AddInstance install one more instance of the device even though one exists
 #   -Channel     which channel that instance is for: its name is handed out before the others
+#   -Cable       VB-Audio's own VB-CABLE package (the zip, unchanged): also install that, unless it is there.
+#                The report then has one line "VB-CABLE: ..." or "VB-CABLE failed: ...", and a failure leaves the rest as it is.
 #
 # Rollback: pnputil /remove-device "ROOT\MEDIA\000x", then pnputil /delete-driver <oemNN.inf> /uninstall
 param(
@@ -17,17 +19,38 @@ param(
     [switch]$DryRun,
     [switch]$RenameOnly,
     [switch]$AddInstance,
-    [ValidateSet("Media", "Chat")][string]$Channel = "Media"
+    [ValidateSet("Media", "Chat")][string]$Channel = "Media",
+    [string]$Cable
 )
 $ErrorActionPreference = 'Stop'
 # Started from a PowerShell 7 window, the app hands its module folders on, and this PowerShell can't load those.
 $env:PSModulePath = "$PSHOME\Modules"
 # Join-Path in Windows PowerShell 5.1 can't read a path with the \\?\ prefix: a share gets its two backslashes back, a drive just loses the prefix.
-$Pkg, $Result = ($Pkg, $Result) -replace '^\\\\\?\\UNC\\', '\\' -replace '^\\\\\?\\'
+$Pkg, $Result, $Cable = ($Pkg, $Result, $Cable) -replace '^\\\\\?\\UNC\\', '\\' -replace '^\\\\\?\\'
 # The main device comes first: until it is named, nothing else may take its place.
 $Names = @($Names[0], "EarShotMixer $Channel") + @($Names | Select-Object -Skip 1 | Where-Object { $_ -ne "EarShotMixer $Channel" })
 $log = New-Object System.Collections.Generic.List[string]
 function Say([string]$line) { $log.Add($line); Write-Output $line }
+function Install-Cable {
+    # -DryRun checks the package on a PC that has the cable, too.
+    $there = { @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'VBAudioVACWDM' }).Count -gt 0 }
+    if ((& $there) -and -not $DryRun) { return 'already installed' }
+    # Pack46 from download.vb-audio.com, see THIRD-PARTY.md. What runs with admin rights has to be exactly that.
+    if ((Get-FileHash -LiteralPath $Cable -Algorithm SHA256).Hash -ne 'BC44E8974191A5A2427D6C979E2DAB08DBB09925F3F435DFA2F0BA3E45B6EB90') { throw 'its package is damaged.' }
+    if ($DryRun) { return 'package verified, not installed (dry run)' }
+    $dir = Join-Path ([IO.Path]::GetTempPath()) "earshotmixer-vbcable-$([Guid]::NewGuid())"
+    Expand-Archive -LiteralPath $Cable -DestinationPath $dir
+    # shortcut: -i -h (install, no window) come from users' reports, VB-Audio documents no switches and nobody has tried them here. Test on a PC without VB-CABLE before relying on them.
+    # Not started hidden: if the switches do nothing, its window has to be there to click.
+    $setup = Start-Process (Join-Path $dir 'VBCABLE_Setup_x64.exe') -ArgumentList '-i', '-h' -WorkingDirectory $dir -PassThru
+    $null = $setup.Handle # without this, ExitCode stays empty
+    if (-not $setup.WaitForExit(180000)) { throw "its setup is still running after 3 minutes. If its window is open, finish it there." }
+    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    # What its exit codes mean isn't documented: the device being there is what counts.
+    if (-not (& $there)) { throw "its setup ended (code $($setup.ExitCode)) without adding the device." }
+    Start-Sleep -Seconds 2 # as below: the endpoints come a moment later
+    return "installed (setup ended with code $($setup.ExitCode))"
+}
 function Finish([string]$status) {
     # First line is what the app reads; the rest is detail for the log.
     Set-Content -Path $Result -Value (@($status) + $log) -Encoding UTF8
@@ -225,6 +248,10 @@ public static class Endpoint {
         $reboot = [RootDev]::Install((Join-Path $Pkg 'fxvad.inf'), 'Root\FXVAD')
         Say "driver installed (reboot requested: $reboot)"
         Start-Sleep -Seconds 2 # let the audio service publish the new endpoint before naming it
+    }
+
+    if ($Cable -and -not $RenameOnly) {
+        try { Say "VB-CABLE: $(Install-Cable)" } catch { Say "VB-CABLE failed: $($_.Exception.Message)" }
     }
 
     # The rename is a nicety: never let it turn a successful install into a failure.

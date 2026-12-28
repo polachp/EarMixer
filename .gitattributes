@@ -1,4 +1,6 @@
 # The driver package is signed as exact bytes: a line-ending conversion breaks the catalog hash
 # and Windows refuses the install (0xE000024B).
 app/src-tauri/resources/fxvad/* -text
+# VB-Audio's package, shipped exactly as downloaded: setup.ps1 checks its sha256.
+app/src-tauri/resources/vbcable/* -text
 .githooks/* text eol=lf

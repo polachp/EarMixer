@@ -60,8 +60,10 @@ Right-click the tray icon to change output or microphone, or to turn the mic off
 You need Windows 11 (x64).
 
 1. Download the installer from [the latest release](https://github.com/polachp/EarShotMixer/releases/latest). It is not code-signed, so SmartScreen may warn: More info, then Run anyway.
-2. Open EarShotMixer and follow Setup. It installs a virtual audio device, signed by Microsoft, with one admin prompt.
-3. For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) (donationware) and restart Windows.
+2. Open EarShotMixer and follow Setup. Step 1 installs a virtual audio device, signed by Microsoft, and VB-CABLE, with one admin prompt.
+3. Restart Windows when it suits you. The microphone works after that; the mixer and the EQ don't need it.
+
+The microphone runs through VB-CABLE by VB-Audio Software, from [www.vb-cable.com](https://www.vb-cable.com). VB-CABLE is donationware, all participations are welcome: [donate](https://vb-audio.com/Cable/). If you don't want the microphone, switch VB-CABLE off in step 1. If installing it from Setup fails, install it from that page. Version 0.4.0 and older don't bring it along; there, always install it from that page.
 
 If you use spatial sound, turn it on for the EarShotMixer device and off for your headphones.
 

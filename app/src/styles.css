@@ -2243,6 +2243,16 @@ li.row > .row-title:has(> small) {
   margin-top: 12px;
 }
 
+.step .group + .hint,
+.step .notice + :is(.hint, .button) {
+  margin-top: 12px;
+}
+
+.step h4 {
+  margin: 16px 0 6px;
+  font-weight: 600;
+}
+
 .step-mark {
   width: 24px;
   height: 24px;

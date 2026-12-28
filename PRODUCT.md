@@ -37,7 +37,7 @@ Made for gaming and long sessions: the mix is easy to balance and loud sounds ca
 
 - Name: EarShotMixer. Logo mark in `app/src/assets`.
 - Voice: plain, short sentences that say what happens; no marketing tone inside the app.
-- VB-CABLE attribution line on the Mic page stays (donationware terms).
+- VB-CABLE attribution with its Donate link stays in Setup and on the Mic page (donationware terms).
 
 ## Evidence on Hand
 

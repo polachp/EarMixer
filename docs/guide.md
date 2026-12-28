@@ -41,7 +41,7 @@ The virtual device is FxSound's Microsoft-signed driver, unmodified, so there is
 
 Added latency, measured with `examples/latency.rs` in `render` mode: about 35 ms on every route, headset or monitor, on either backend. That mode's reference is the noise itself rather than a loopback, which flatters some routes by about 25 ms. Roughly 25 ms of the 35 is structural: a second pass through shared-mode WASAPI at its 10 ms period, plus the virtual device's own tap. The rest was a 12 ms cushion and the queue. Since then one lead of 22 ms replaces two margins of 32, 6 to 12 ms less, measured on one PC. Opening the output in exclusive mode takes about 31 ms off; that is measured and not shipped, because it locks every other app out of the device. The mic path is about 115 ms, most of it in VB-CABLE.
 
-The virtual devices need Windows' permission: one admin prompt in Setup, and one more when you add the Media or Chat channel.
+The virtual devices need Windows' permission: one admin prompt in Setup, and one more when you add the Media or Chat channel. The prompt in Setup covers VB-CABLE too, unless you switch it off there or it is already installed. The microphone needs it, and Windows has to restart once before it works. EarShotMixer never restarts Windows by itself.
 
 ## Status
 
