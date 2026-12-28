@@ -1,6 +1,6 @@
 ---
 name: EarShotMixer
-description: A free, open-source Sonar alternative for Windows, drawn as a record sleeve for sound.
+description: Free, open-source game audio for Windows, drawn as a record sleeve for sound.
 colors:
   ground: "#111214"
   rail: "#0d0e10"

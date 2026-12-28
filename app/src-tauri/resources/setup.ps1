@@ -20,15 +20,8 @@ param(
     [ValidateSet("Media", "Chat")][string]$Channel = "Media"
 )
 $ErrorActionPreference = 'Stop'
-# The app may hand over verbatim paths (\\?\C:\... or \\?\UNC\server\...), which Windows PowerShell's
-# Join-Path rejects with "the value of argument 'drive' is NULL". Turn them back into ordinary paths.
-function Plain([string]$path) {
-    if ($path.StartsWith('\\?\UNC\')) { return '\\' + $path.Substring(8) }
-    if ($path.StartsWith('\\?\')) { return $path.Substring(4) }
-    return $path
-}
-$Pkg = Plain $Pkg
-$Result = Plain $Result
+# Join-Path in Windows PowerShell 5.1 can't read a path with the \\?\ prefix: a share gets its two backslashes back, a drive just loses the prefix.
+$Pkg, $Result = ($Pkg, $Result) -replace '^\\\\\?\\UNC\\', '\\' -replace '^\\\\\?\\'
 # The main device comes first: until it is named, nothing else may take its place.
 $Names = @($Names[0], "EarShotMixer $Channel") + @($Names | Select-Object -Skip 1 | Where-Object { $_ -ne "EarShotMixer $Channel" })
 $log = New-Object System.Collections.Generic.List[string]

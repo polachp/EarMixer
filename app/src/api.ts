@@ -469,6 +469,10 @@ export async function tauriWindow(): Promise<WindowApi> {
 
 // Browser preview state. `?fresh` previews a PC where nothing is set up yet, `?away` a headset that is switched off, `?micfail` a mic that won't open, `?nodefault` a Windows that won't change its default output.
 const g535 = () => location.search.includes("g535"); // asked each time: a journey plugs it in later
+/** `?g535=sample`: the same headset without a brand and no Arctis beside it, for the README pictures. */
+const sample = () => location.search.includes("g535=sample");
+const g535Model = () => (sample() ? "Wireless Headset" : "Logitech G535");
+const g535Name = () => (sample() ? "Wireless Headset" : "Logitech G535 Gaming Headset");
 const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44"), away: location.search.includes("away"), micfail: location.search.includes("micfail") };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -510,13 +514,13 @@ export function mockEngine(): EngineApi {
       ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "EarShotMixer Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: preview.chat44 ? 44100 : 48000 }] : []),
       ...(g535()
         ? [
-            { id: "wasapi:g535", name: "Headset Earphone (Logitech G535 Gaming Headset)", channels: 2, sampleRate: 48000 },
+            { id: "wasapi:g535", name: `Headset Earphone (${g535Name()})`, channels: 2, sampleRate: 48000 },
             { id: "wasapi:spdif", name: "Realtek Digital Output (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
           ]
         : []),
       { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: true },
       { id: "wasapi:rtk", name: "Speakers (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
-      { id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 },
+      ...(sample() ? [] : [{ id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 }]),
       ...(location.search.includes("x200") ? [{ id: "wasapi:x200", name: "Headset Earphone (Wireless Headset X200)", channels: 2, sampleRate: 48000 }] : []),
       ...(/many|eight/.test(location.search)
         ? [
@@ -625,7 +629,7 @@ export const mockHeadset = (): HeadsetApi => {
   const noPlugin = location.search.includes("noplugin");
   const charging = location.search.includes("charging");
   let state: HeadsetState = {
-    model: noPlugin ? null : g535() ? "Logitech G535" : "Arctis Nova Pro Wireless",
+    model: noPlugin ? null : g535() ? g535Model() : "Arctis Nova Pro Wireless",
     online: !preview.away,
     battery: charging ? null : Number(location.search.match(/battery=(\d+)/)?.[1] ?? 75) / 100,
     charging: g535() ? charging : null,
@@ -648,7 +652,7 @@ export const mockHeadset = (): HeadsetApi => {
   };
   return {
     state: async () => state,
-    features: async () => noPlugin ? null : g535() ? { model: "Logitech G535", dial: false, settings: [], display: null, batterySteps: null } : ({
+    features: async () => noPlugin ? null : g535() ? { model: g535Model(), dial: false, settings: [], display: null, batterySteps: null } : ({
       model: "Arctis Nova Pro Wireless",
       dial: true,
       settings: [
@@ -697,7 +701,7 @@ export const mockCheck = (): CheckApi => {
     return [off ? message(1.1, 0xaa, 0x01) : message(1.6, 0xaa, 0x01, 0x01, 0x4f), { at: 2.3, kind: "mic", silent: off }];
   };
   return {
-    plugins: async () => ["Arctis Nova Pro", "Logitech G535"],
+    plugins: async () => ["Arctis Nova Pro", g535Model()],
     start: async (_output, name, mic) => {
       (window as any).checked = { name, mic }; // what the backend would get, for the journeys
       steps = [];
@@ -894,8 +898,8 @@ export function mockMic(): MicApi {
   return {
     listMics: async () => [
       { id: "mic:cable", name: "EarShotMixer Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
-      ...(g535() ? [{ id: "mic:g535", name: "Headset Microphone (Logitech G535 Gaming Headset)", channels: 1, sampleRate: 48000 }] : []),
-      { id: "mic:arctis", name: "Microphone (7- Arctis Nova Pro Wireless)", channels: 1, sampleRate: 48000 },
+      ...(g535() ? [{ id: "mic:g535", name: `Headset Microphone (${g535Name()})`, channels: 1, sampleRate: 48000 }] : []),
+      ...(sample() ? [] : [{ id: "mic:arctis", name: "Microphone (7- Arctis Nova Pro Wireless)", channels: 1, sampleRate: 48000 }]),
       ...(location.search.includes("x200") ? [{ id: "mic:x200", name: "Headset Microphone (Wireless Headset X200)", channels: 1, sampleRate: 48000 }] : []),
       { id: "mic:rtk", name: "Microphone Array (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       ...(location.search.includes("eight") ? ["Brio 505", "Shure MV7", "Focusrite USB Audio", "AirPods Pro", "WH-1000XM5", "HD Pro Webcam C920"].map((name) => ({ id: `mic:${name}`, name: `Microphone (${name})`, channels: 1, sampleRate: 48000 })) : []),

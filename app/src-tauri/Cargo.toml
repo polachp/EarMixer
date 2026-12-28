@@ -1,7 +1,7 @@
 [package]
 name = "freeseries-app"
 version = "0.3.0"
-description = "EQ for the spatial sound you already own"
+description = "Free, open-source game audio for Windows: a Game / Media / Chat mixer, an EQ per channel, loudness equalization and a clean microphone, for any headset"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 

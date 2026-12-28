@@ -694,3 +694,11 @@ With the headset off, the output moved to the speakers and the mic stayed on the
 Now there is one setting, "Switch outputs and microphones automatically", shown in Devices and in Mic. The output's value is the one that counts; the mic's old one is dropped on load. So whoever had it on for the mic and off for the outputs has it off for both. The two lists and what is picked by hand stay separate.
 
 Checked: `check.ps1` and the journeys on the mock backend, `headset-off-mic` among them, which fails without the change. **Not checked:** the installed app with a real headset switched off and on.
+
+## The presentation names no other brands (2026-12-28, issue #106)
+
+The README, the guide, the package descriptions and the app's hints about spatial sound no longer name other companies' audio software or formats. They talk about gaming, long sessions and holding loud sounds down (loudness equalization, the limiter). They don't say the app protects hearing: loudness at the ear depends on the Windows volume and the headset, and nothing here measures it. The README pictures use a sample headset without a brand (`?g535=sample`). Names stay in `docs/headsets.md`, the headset plugins, the third-party notices and the technical records.
+
+The handling of `\\?\` paths in `setup.ps1` was written anew. Old and new gave the same result in Windows PowerShell 5.1 for drive, share, plain and relative paths.
+
+**Not checked:** a real elevated install with the new lines.

@@ -10,15 +10,15 @@ web
 
 ## Users
 
-People leaving SteelSeries Sonar, found through GitHub: PC gamers with a headset (often an Arctis Nova Pro) who expect a Sonar-style mixer, EQ and clean mic, and who want it free and open source. They open the app between games or calls to switch a sound, drag an app onto a channel, or fix their mic, then close it to the tray; audio keeps running.
+PC gamers with a headset who find it on GitHub, play for hours at a time, and want a mixer, an EQ and a clean mic that are free and open source. They open the app between games or calls to switch a sound, drag an app onto a channel, or fix their mic, then close it to the tray; audio keeps running.
 
 ## Product Purpose
 
-A free, open-source (AGPL) Sonar alternative for Windows. EQ that sits after the user's own Atmos/DTS, a Game/Media/Chat mixer with per-app routing, AutoEq headphone correction, an RNNoise-cleaned virtual mic through VB-CABLE, an Arctis Nova Pro plugin (battery, dial, OLED) and an MCP agent that can tune the sound. Success: a Sonar user switches and does not miss Sonar.
+Free, open-source (AGPL) game audio for Windows. A Game/Media/Chat mixer with per-app routing, an EQ that sits after the user's own spatial sound, loudness equalization per channel and a limiter on the mix, AutoEq headphone correction, an RNNoise-cleaned virtual mic through VB-CABLE, headset plugins (battery, dial, display) and an MCP agent that can tune the sound. Success: a gamer sets it once, hears the game and their friends clearly, and is comfortable through a long session.
 
 ## Positioning
 
-Works alongside the user's own spatial sound (Atmos, DTS, Windows Sonic) instead of replacing it, needs no SteelSeries account or GG, and is open source.
+Made for gaming and long sessions: the mix is easy to balance and loud sounds can be held down. Works alongside the user's own spatial sound instead of replacing it, with any headset, needs no account, and is open source. Never claim that it protects hearing: loudness at the ear depends on the Windows volume and the headset. Presentation texts name no other company's product, except where a device has to be identified.
 
 ## Operating Context
 
@@ -47,5 +47,5 @@ No user counts, testimonials or press. Do not invent any.
 
 1. Audio never waits on the UI: the window can close at any moment and sound keeps going.
 2. State tells the truth: what plays where, what is on, what failed.
-3. Familiar to a Sonar user, without copying Sonar's look or assets.
+3. Familiar to anyone who has used a game audio mixer, without copying another product's look or assets.
 4. Every control explains itself in one line where its effect is not obvious.

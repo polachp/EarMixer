@@ -6,7 +6,7 @@ related_targets: ["app/src/views.tsx","app/src/styles.css","app/src/EqGraph.tsx"
 ---
 
 Scope: the whole EarShotMixer app window (all pages). Mode: Operate.
-Audience: Sonar switchers, gamers with a headset, opening the window briefly between games or calls.
+Audience: gamers with a headset, opening the window briefly between games or calls.
 Task: switch a channel's sound, tune its EQ, route apps, fix the mic, pick outputs.
 Constraints: every existing feature and setting stays; Windows WebView2; own title bar.
 
@@ -16,7 +16,7 @@ THESIS: The app as a record sleeve for sound: matte black, hairline rules, and t
 
 OWN-WORLD: Ground #0b0b0b, hairlines #202020/#2c2c2c, ink #f2f2f2, dim #9a9a9a. Each channel owns one hue everywhere it appears: Game #ff6a3d, Media #3dd6ff, Chat #c3ff3d; Mic uses the Chat hue's sibling. No cards, no shadows, square corners; sections divided by 1px rules. Small tracked caps for labels; Segoe UI Variable, tabular figures; four size steps.
 
-STORY: A Sonar user sees Mixer, then one page per channel (Game, Media, Chat) and Mic, each with the same anatomy: preset picker, EQ, its own controls. Presets live inside the channel page, not on a separate tab. They switch a sound or drag a band and close to tray.
+STORY: A gamer sees Mixer, then one page per channel (Game, Media, Chat) and Mic, each with the same anatomy: preset picker, EQ, its own controls. Presets live inside the channel page, not on a separate tab. They switch a sound or drag a band and close to tray.
 
 FIRST VIEWPORT: Left rail: wordmark with the three channel colour codes, Mixer, the channel pages each with its colour square, Mic, Devices, Plugins; Settings and the playing-on block at the bottom. Main: a 56px bar with the page title, the preset picker and the page's toggles; below it the work area on one 12-column grid with a fixed content width shared by every page.
 
