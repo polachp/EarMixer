@@ -8,6 +8,7 @@ Pick what you listen on and start audio.
 - `start-run` starts audio; the sidebar says "Playing on <device>".
 - `start-restore` comes back playing after a reload.
 - `settings-unreadable` (issue #54): settings that can't be read are copied, a notice stays above every page until it is dismissed, and with no room for a copy nothing is saved over them.
+- `output-stuck` (issue #105): an output that won't open is named on its row in Devices, while another one plays and with nothing else left.
 - `rail-output` switches the output from its icon in the sidebar; the page stays and the icons keep their order.
 - `rail-live` (issue #47): the icon of the output in use is grey before Start and green while it plays; the mic's is green while it is live and grey when it failed.
 - `rail-more` adds six outputs (`?many`), opens "+3", picks one there, then shows the three that only `?many` lists as offline.

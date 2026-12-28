@@ -19,7 +19,8 @@ export interface Plan {
   outputs: { id: string; preset: Preset }[];
 }
 export type Status = { state: "stopped" } | { state: "running"; output: string } | { state: "reconnecting"; error: string };
-export interface Snapshot { status: Status; bypass: boolean }
+/** `refused`: outputs that should be playing and don't work, by id: they don't open, or stop right away. */
+export interface Snapshot { status: Status; bypass: boolean; refused: Record<string, { name: string; error: string }> }
 
 /** A polled value comes back from the backend as a fresh object every call, so React would
  *  re-render for a value that never changed. Use with the updating form of a setter:
@@ -467,7 +468,7 @@ export async function tauriWindow(): Promise<WindowApi> {
   return { minimize: () => void w.minimize(), toggleMaximize: () => void w.toggleMaximize(), close: () => void w.close(), quit: () => void invoke("quit"), onHidden: (callback) => listen("window-hidden", () => callback()) };
 }
 
-// Browser preview state. `?fresh` previews a PC where nothing is set up yet, `?away` a headset that is switched off, `?micfail` a mic that won't open, `?nodefault` a Windows that won't change its default output.
+// Browser preview state. `?fresh` previews a PC where nothing is set up yet, `?away` a headset that is switched off, `?stuck` one that Windows lists and won't open, `?micfail` a mic that won't open, `?nodefault` a Windows that won't change its default output.
 const g535 = () => location.search.includes("g535"); // asked each time: a journey plugs it in later
 const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44"), away: location.search.includes("away"), micfail: location.search.includes("micfail") };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -494,12 +495,17 @@ export const mockSetup = (): SetupApi => ({
 
 /** Browser preview: a fake engine with the devices of a typical setup. */
 export function mockEngine(): EngineApi {
-  let state: Snapshot = { status: { state: "stopped" }, bypass: false };
+  let state: Snapshot = { status: { state: "stopped" }, bypass: false, refused: {} };
   let outputs: string[] = [];
+  const stuck = location.search.includes("stuck");
   // As the engine does: the first output that is on, and a headset that says it is off isn't.
   const follow = () => {
-    const on = outputs.find((id) => !(preview.away && id === (g535() ? "wasapi:g535" : "wasapi:arctis")));
-    state = { ...state, status: on ? { state: "running", output: on } : outputs.length ? { state: "reconnecting", error: "none of your outputs is switched on" } : { state: "stopped" } };
+    const on = outputs.find((id) => !((preview.away || stuck) && id === (g535() ? "wasapi:g535" : "wasapi:arctis")));
+    if (stuck && outputs[0] === "wasapi:arctis") {
+      const [name, error] = ["Headphones (Arctis Nova Pro Wireless)", "The device did not answer. (0x887C003A)"];
+      return (state = { ...state, status: on ? { state: "running", output: on } : { state: "reconnecting", error: `${name}: ${error}` }, refused: { "wasapi:arctis": { name, error } } });
+    }
+    state = { ...state, status: on ? { state: "running", output: on } : outputs.length ? { state: "reconnecting", error: "none of your outputs is switched on" } : { state: "stopped" }, refused: {} };
     return state;
   };
   const kinds: Record<string, Kind> = { PK: "peak", LSC: "lowShelf", LS: "lowShelf", HSC: "highShelf", HS: "highShelf" };

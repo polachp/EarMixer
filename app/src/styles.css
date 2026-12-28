@@ -2043,6 +2043,13 @@ li.row > .row-title:has(> small) {
   font-size: 12px;
 }
 
+.device-problem {
+  overflow: hidden;
+  color: var(--amber);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* All the room left on the line, so its labels can be fitted to it; the button in it is only as wide as they are. */
 .preset-labels {
   position: relative;

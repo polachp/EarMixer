@@ -351,6 +351,11 @@ export const journeys = {
     "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
     "see .voice-setup::Talk normally again", "see section[aria-label=\"Mic volume\"] output::12 dB louder", "key Escape", "gone .voice-setup",
     "see section[aria-label=\"Mic volume\"] output::Normal", "gone section[aria-label=\"Loudness equalization (compressor)\"] output", "see button::Tune to my voice"],
+  // Issue #105: a headset Windows lists and won't open is named on its row, whether something else plays or nothing does.
+  "output-stuck": ["go /?stuck", "click .group-below .row:has([title*=Arctis]) button.link", "click button.link::Add", "click button.button-primary::Start", "see button.status::Playing on", "click button.nav::Devices",
+    "see .row-device:nth-child(1):not(.is-active) .device-problem::Doesn't work now", "see .row-device:nth-child(2).is-active", "gone .row-device:nth-child(2) .device-problem", "shot output-stuck",
+    "click .row-device:nth-child(2) button[aria-label^=Remove]", "see button.status::Reconnecting", "see button.status::The device did not answer", "see .row-device:nth-child(1) .device-problem", "shot output-stuck-alone",
+    "click .row-device:nth-child(1) button[aria-label^=Remove]", "gone .device-problem"],
   // No Stop or Refresh devices: the page finds what is plugged in and out by itself, every 5 s. The mock lists its devices by the URL.
   "device-plugged": [...playing, "click button.nav::Devices", "gone .page button::Stop", "gone .page button::Refresh devices", "gone .group-below .row-title::G535", "shot plug-before",
     "call history.replaceState(null, '', '/?g535')", "wait 5500", "click .group-below button.link::Add", "see .row-device .row-title::G535", "see .row-device:nth-child(3) .status-dot.is-online", "shot plug-in",

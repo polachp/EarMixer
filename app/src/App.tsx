@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
-import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
+import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, Snapshot, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { quickRow, trayPick } from "./tray";
 import type { QuickState } from "./tray";
 import { hotkeysWith } from "./hotkeys";
@@ -151,6 +151,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   /** What became of "Copy the old settings". */
   const [oldCopied, setOldCopied] = useState<"Copied" | "Couldn't copy">();
   const [status, setStatus] = useState<Status>({ state: "stopped" });
+  const [refusedOutputs, setRefusedOutputs] = useState<Snapshot["refused"]>({});
   const [entries, setEntries] = useState<(LogEntry & { time: string })[]>([]);
 
   // Subscribed for the whole life of the app, so the Log page has history whenever it is opened.
@@ -168,7 +169,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       // Nothing to play into yet: this PC hasn't been set up (unless the user picked their own virtual cable).
       if (!findVirtualDevice(found) && !saved.source && !p.imported) setView("setup");
     });
-    const poll = setInterval(() => engine.snapshot().then((s) => setStatus(unchanged(s.status))), 1000);
+    const poll = setInterval(() => engine.snapshot().then((s) => (setStatus(unchanged(s.status)), setRefusedOutputs(unchanged(s.refused)))), 1000);
     return () => clearInterval(poll);
   }, [engine]);
 
@@ -1233,6 +1234,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             headsets={headsets}
             headsetAway={headsetAway}
             status={status}
+            refused={refusedOutputs}
             onSource={setSource}
             onOutputs={(next) => {
               const change = changeOutputs(outputs, next, removed);
