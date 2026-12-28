@@ -1595,7 +1595,7 @@ export function Devices(p: {
             </li>
           </ul>
           <p className="hint hint-below">
-            Everything plays into this device and EarShotMixer passes it on to what you listen on. Turn spatial sound on for it if you use Atmos or DTS.
+            Everything plays into this device and EarShotMixer passes it on to what you listen on. If you use spatial sound, turn it on for this device.
             Quit in Settings gives Windows back the output it had before.
             {extras.length > 0 && ` ${extras.join(" and ")} ${extras.length === 1 ? "is a channel" : "are channels"} for the Mixer, not a default to pick.`}
           </p>
@@ -2245,8 +2245,7 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
           <>
             <p className="hint">
               Add your headphones in Devices, then press Start there. For surround in games, turn spatial sound on for the EarShotMixer device
-              and off for your headphones, so it's only applied once. Dolby Atmos and DTS Headphone:X work if you own them; Windows Sonic
-              for Headphones is built in and free.
+              and off for your headphones, so it's only applied once. Pick any format Windows offers there.
             </p>
             <button className={`button${isDefault && !p.hasOutputs ? " button-primary" : ""}`} onClick={p.onDone} disabled={!installed}>
               Open Devices

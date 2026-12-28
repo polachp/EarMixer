@@ -1,6 +1,6 @@
 # EarShotMixer
 
-A free Sonar alternative for Windows: parametric EQ that sits after the user's own Atmos or DTS, a Game / Media / Chat mixer with per-app routing, AutoEq headphone correction, an RNNoise mic through VB-CABLE, headset plugins (Arctis Nova Pro Wireless, Logitech G535, a guided check for the rest) and a local MCP endpoint an agent can tune the sound through. AGPL-3.0. [README.md](README.md) is the short product page, [docs/guide.md](docs/guide.md) what every part does in detail, [PRODUCT.md](PRODUCT.md) the audience and purpose, [DESIGN.md](DESIGN.md) the look.
+Free game audio for Windows: a parametric EQ that sits after the user's own spatial sound, a Game / Media / Chat mixer with per-app routing, AutoEq headphone correction, an RNNoise mic through VB-CABLE, headset plugins (Arctis Nova Pro Wireless, Logitech G535, a guided check for the rest) and a local MCP endpoint an agent can tune the sound through. AGPL-3.0. [README.md](README.md) is the short product page, [docs/guide.md](docs/guide.md) what every part does in detail, [PRODUCT.md](PRODUCT.md) the audience and purpose, [DESIGN.md](DESIGN.md) the look.
 
 ## The layout
 

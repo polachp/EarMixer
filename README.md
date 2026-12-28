@@ -2,7 +2,9 @@
 
 Free, open-source sound control for Windows gamers: a mixer, an EQ and a clean microphone, for any headset.
 
-It is an alternative to SteelSeries Sonar with no account, no ads and no telemetry. Its EQ runs after Dolby Atmos for Headphones or DTS Headphone:X, so you keep the spatial sound you already have.
+**Do you play for hours and want to go easier on your ears? EarShotMixer helps: hear quiet steps without turning everything up, and have loud blasts turned down.** It only helps if you also keep the listening volume reasonable.
+
+Bring footsteps and your friends forward without raising the rest. No account, no ads, no telemetry. If you use spatial sound in Windows, you keep it: the EQ runs after it.
 
 ![The Mixer: Game, Media and Chat channels, the Balance and the Output](docs/images/mixer.png)
 
@@ -20,6 +22,15 @@ Game, Media and Chat each have their own volume; you add Media and Chat when you
 - **Headphone correction** comes from the AutoEq database: search for your model and pick it.
 - **The ear test** measures roughly how your headset sounds to your own ears and can save the result as a preset.
 
+## Easier on the ears in long sessions
+
+- **Loudness equalization**, a switch on each channel: "Soften loud sounds" turns explosions and shouting down, and Boost brings quiet sounds up.
+- **A limiter on the whole mix** is always on. When a boosted preset or several channels together would go over full scale, it turns the peaks down instead of letting them clip.
+- **Chat can be cleaned too**: remove the fan or keyboard noise in your friends' voices.
+- **The Late night preset** adds bass and treble for listening at low volume.
+
+With quiet sounds easier to hear, you can listen at a lower volume. That part is up to you: how loud it gets in your ears depends on the Windows volume and your headset, and EarShotMixer doesn't measure it.
+
 ## Sound clear on the mic
 
 ![The Mic page: noise removal, pitch and Tune to my voice](docs/images/mic.png)
@@ -30,7 +41,7 @@ Remove background noise, change your pitch, and let "Tune to my voice" set the l
 
 EarShotMixer works with any headset Windows can play to. Put your devices in order, and when one is unplugged the sound moves to the next.
 
-Plugins for the Arctis Nova Pro Wireless and Logitech G535 also show the battery, charging and when the headset is switched off. Windows can notify you at 20, 10 and 5 %. For other headsets, "Detect headset features" checks which of these yours reports; many report only some. The G535 plugin has not been tried on a real G535 yet.
+For [some wireless headsets](docs/headsets.md#supported-headsets) a plugin also shows the battery and when the headset is switched off. Windows can notify you at 20, 10 and 5 %. For the others, "Detect headset features" checks what yours reports; many report only some of it.
 
 ## Switch without opening the app
 
@@ -52,9 +63,9 @@ You need Windows 11 (x64).
 2. Open EarShotMixer and follow Setup. It installs a virtual audio device, signed by Microsoft, with one admin prompt.
 3. For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) (donationware) and restart Windows.
 
-If you use Atmos or DTS, turn it on for the EarShotMixer device and off for your headphones.
+If you use spatial sound, turn it on for the EarShotMixer device and off for your headphones.
 
-This page describes the current source. Version 0.3.0 does not yet have the Output volume, the G535 plugin, Detect headset features, the quick controls, settings export or the update check. To get them now, [build from source](docs/development.md).
+This page describes the current source. Version 0.3.0 does not yet have the Output volume, the second headset plugin, Detect headset features, the quick controls, settings export or the update check. To get them now, [build from source](docs/development.md).
 
 ## More
 
