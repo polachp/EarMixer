@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Band, Kind, Preset } from "./api";
 import { DB_RANGE, F_MAX, F_MIN, bandGainDb, clamp, formatDb, formatHz, frequencies, totalGainDb } from "./eqmath";
+import { paintLoop } from "./paint";
 
 // A log grid the way analysers draw it: every step of the leading digit, decades emphasised.
 const GRID_MINOR = [1, 2, 3, 4].flatMap((decade) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => n * 10 ** decade)).filter((hz) => hz > F_MIN && hz < F_MAX);
@@ -167,7 +168,7 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
   };
 
   // The analyser paints straight onto a canvas, outside React: 30 frames a second must not
-  // re-render the editor. It runs on animation frames, so it stops by itself while the window is hidden.
+  // re-render the editor.
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current!;
@@ -182,10 +183,10 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
     const fill = ctx.createLinearGradient(0, PAD.top, 0, bottom);
     fill.addColorStop(0, "rgb(237 237 238 / 0.10)");
     fill.addColorStop(1, "rgb(237 237 238 / 0.01)");
-    const draw = (levels: number[] | null) => {
+    const draw = (levels: number[] | null, steps: number) => {
       ctx.clearRect(0, 0, size.w, size.h);
       if (!levels) return (held = []);
-      held = levels.map((db, i) => Math.max(db, (held[i] ?? ANALYSER_BOTTOM_DB) - RELEASE_DB));
+      held = levels.map((db, i) => Math.max(db, (held[i] ?? ANALYSER_BOTTOM_DB) - RELEASE_DB * steps));
       const points = held.map((db, i) => {
         const hz = F_MIN * (F_MAX / F_MIN) ** ((i + 0.5) / held.length);
         const shown = clamp(db + TILT_DB_PER_OCTAVE * Math.log2(hz / 1000), ANALYSER_BOTTOM_DB, ANALYSER_TOP_DB);
@@ -216,23 +217,11 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
       ctx.restore();
     };
 
-    let frame = 0;
-    let last = 0;
-    let waiting = false;
     let live = true;
-    const loop = (now: number) => {
-      frame = requestAnimationFrame(loop);
-      if (waiting || now - last < FRAME_MS) return;
-      last = now;
-      waiting = true;
-      spectrum()
-        .then((levels) => live && draw(levels), () => live && draw(null))
-        .finally(() => (waiting = false));
-    };
-    frame = requestAnimationFrame(loop);
+    const stop = paintLoop(FRAME_MS, (steps) => spectrum().then((levels) => void (live && draw(levels, steps)), () => void (live && draw(null, steps))));
     return () => {
       live = false;
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, [spectrum, size]);
 

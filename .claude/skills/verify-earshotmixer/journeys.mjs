@@ -71,6 +71,11 @@ const agentState = [`call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, m
   Object.assign(document.body.dataset, { headsets: state.headsets.map((h) => h.name + ": " + h.status).join(), level: state.level.split(":")[0], warning: String(state.warning) });
 })`];
 
+// The frames the meters ask for in a second, on <body>: "few" is 5 to 12, "many" is more than 25.
+const FRAMES = "call (async () => { const real = window.realFrame ??= requestAnimationFrame; const at = new Set(); window.requestAnimationFrame = (f) => real((now) => (at.add(now), f(now))); await new Promise((r) => setTimeout(r, 300)); at.clear(); await new Promise((r) => setTimeout(r, 1000)); window.requestAnimationFrame = real; const n = at.size; document.body.dataset.frames = n > 25 ? 'many' : n >= 5 && n <= 12 ? 'few' : `odd: ${n}`; })()";
+const unfocus = "call document.hasFocus = () => false";
+const refocus = "call delete document.hasFocus, window.dispatchEvent(new Event('focus'))";
+
 export const journeys = {
   // Issue #41: a headset without a table. The check learns on and off, offers it, and the output then moves with it, also after a restart.
   "headset-check": [...checking(), "shot check-offer", "click .hint button.link::Detect its features", "see h2.toolbar-title::Check Wireless Headset X200", "shot check-start",
@@ -136,6 +141,9 @@ export const journeys = {
     "go /", "see button.nav::Footsteps"],
   "eq-off": [...playing, "click button.nav::Everything", "click button[role=radio]::EQ off", "see button.status::Playing, EQ off",
     "see button.nav::EQ off", "shot eq-off", "click button[role=radio]::EQ on", "see button.status::Playing on"],
+  // Another window has the focus: the meters and the analyser go on, slowly, and at full rate as soon as it comes back.
+  unfocused: [...playing, "click button.nav::Mixer", "see .meter-bar", FRAMES, "see body[data-frames=many]", unfocus, FRAMES, "see body[data-frames=few]", "shot unfocused-mixer", refocus, FRAMES, "see body[data-frames=many]",
+    unfocus, "click button.nav::Everything", "see .analyser", "wait 300", FRAMES, "see body[data-frames=few]", "shot unfocused-eq", refocus, FRAMES, "see body[data-frames=many]"],
   mixer: [...playing, "click button::Add Media channel", "see section[aria-label=\"Media channel\"]",
     "click li.app[aria-label^=\"Spotify\"]", "key ArrowRight", "see li.app[aria-label^=\"Spotify, in Media\"]", "shot mixer-moved",
     // ?media: the mock forgets the added device on reload; the app's own assignment must survive.
