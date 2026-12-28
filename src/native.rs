@@ -459,12 +459,8 @@ unsafe fn drain(c: &mut Capture, dsp: &Dsp, out_ch: usize, now_ms: u64, wake_gap
         }
         c.dsp.reduction.feed(&[c.compressor.process(&mut c.scratch)]); // before the EQ, so a bass boost doesn't set it off
         let before_eq = peak_of(&c.scratch);
-        if !dsp.bypassed() {
-            if c.eq.is_loud() != dsp.loud() {
-                c.eq.set_loud(dsp.loud());
-            }
-            c.eq.process(&mut c.scratch);
-        }
+        c.eq.follow(!dsp.bypassed(), dsp.loud());
+        c.eq.process(&mut c.scratch);
         if analysing {
             c.dsp.tap(true, &c.scratch, out_ch, rate);
         }

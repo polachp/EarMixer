@@ -729,3 +729,20 @@ Ported from upstream (noxire-dev/freeseries `889bdcc`, and the `native.rs` parts
 Ours: the warning about a late wake now says how long the thread's own work took in the longest wake of that second. If that is small, the delay came from outside.
 
 Checked: `check.ps1`; how often a volume is read, the callback, the freeing, the channel layouts and the ramp have tests that open no device. **Not measured:** context switches, CPU and memory growth after the change. **Not checked on hardware:** any of it: the volume keys and mute through the callback, a silent output, a device at 44.1 kHz, mono, 5.1 and 7.1.
+
+## The EQ changes without a click, and the ear test's treble is as loud as it says (2026-12-28, issue #111)
+
+Measured before, without a device: loading a preset with as many bands handed each filter the old one's memory, and in an extreme case (one band at 8 kHz to one at 40 Hz) a tone that peaked at 0.43 jumped to 18.9. Adding a band made a step of 0.19 between two samples, where the tone has 0.004. One NaN sample from an app left the channel's EQ giving NaN for ever. And the ear test played 10 kHz about 2.3 dB too quietly at 48 kHz, because it scaled the noise by the textbook bandwidth and not by what the filter lets through.
+
+Ported from upstream (noxire-dev/freeseries `59aea92` and `575f9e8`, `eq.rs` and `probe.rs`):
+- Every change of a curve fades over 10 ms: another preset, a dragged band, Loud, EQ off and on. This is so in the channels, in the output's correction and in the mic's EQ.
+- A filter keeps its memory only if it has the same type and its frequency moved by less than half. Otherwise it starts from nothing.
+- The EQ forgets a NaN at the end of the packet. Silence into filters that have settled is not computed.
+- A frequency above half the sample rate or a width of 0 stays in bounds. An import skips a filter whose frequency is missing, 0 or no number.
+- The ear test's bands are scaled by what their filter lets through.
+
+Ours: a sample from an app that is no number becomes silence before anything else sees it (`fit`), because the noise removal and the compressor remember it too.
+
+**Ear test results from before are off** in the treble: they say the ears or the headset are weaker there than they are, most at 10 kHz. Neither they nor presets saved from them are corrected, and the app does not say so. The test has to be taken again.
+
+Checked: `check.ps1` with tests for each of these, on made-up sound. **Not checked:** by ear, and the ear test on a headset.

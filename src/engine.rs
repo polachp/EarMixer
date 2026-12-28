@@ -229,13 +229,14 @@ pub(crate) fn apply_gain(samples: &mut [f32], frame: usize, heard: &mut f32, gai
 }
 
 /// One captured frame on an output with `out_ch` channels. Left and right stay left and right: a 5.1 or 7.1 output keeps
-/// quiet on the speakers there is nothing for, and a mono one (a headset in a call) gets both sides.
+/// quiet on the speakers there is nothing for, and a mono one (a headset in a call) gets both sides. A sample that is
+/// no number is silence: every stage behind this one remembers what it heard.
 pub(crate) fn fit(frame: &[f32], out_ch: usize) -> impl Iterator<Item = f32> + '_ {
     (0..out_ch).map(move |ch| match frame {
         [one] => if ch < 2 { *one } else { 0.0 },
         [left, right, ..] if out_ch == 1 => (left + right) / 2.0,
         _ => frame.get(ch).copied().unwrap_or(0.0),
-    })
+    }).map(|x| if x.is_finite() { x } else { 0.0 })
 }
 
 /// The channel the audio backends run noise removal on (`ChannelDsp::noise_removal`): the voices
@@ -362,12 +363,8 @@ impl Dsp {
         if let Some(preset) = self.eq.take_changed() {
             master.retune(&preset);
         }
-        if !self.bypassed() {
-            if master.is_loud() != self.loud() {
-                master.set_loud(self.loud());
-            }
-            master.process(data);
-        }
+        master.follow(!self.bypassed(), self.loud());
+        master.process(data);
         self.unlimited.feed(data);
         limit(data);
     }
@@ -792,6 +789,7 @@ mod tests {
         assert_eq!(on(&[0.25, -0.5], 1), [-0.125]);
         assert_eq!(on(&[0.25, -0.5], 2), [0.25, -0.5]);
         assert_eq!(on(&[0.25], 2), [0.25, 0.25]);
+        assert_eq!(on(&[f32::NAN, f32::INFINITY], 2), [0.0, 0.0], "what an app broke stays out");
     }
 
     #[test]
@@ -824,6 +822,7 @@ mod tests {
         assert!((out - crate::eq::CEILING).abs() < 1e-4 && (mixed, unlimited) == (1.8, 1.8), "off: no EQ, still limited: {out} {mixed} {unlimited}");
         let (out, mixed, unlimited) = play(false, 0.8);
         assert!((out - crate::eq::CEILING).abs() < 1e-4 && mixed == 0.8 && (unlimited - 1.596).abs() < 0.01, "on: {out} {mixed} {unlimited}");
+        play(true, 0.5); // the EQ fades out over this packet
         assert_eq!(play(true, 0.5).0, 0.5, "under the ceiling nothing is touched");
     }
     use std::collections::{HashSet, VecDeque};
