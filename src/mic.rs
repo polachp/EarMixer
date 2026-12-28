@@ -7,7 +7,7 @@
 
 use crate::engine::{DeviceInfo, PeakMeter, PresetCell};
 use crate::eq::{self, Eq};
-use crate::native::{at_rate, device, enumerator, format_of, CAPTURE_BUFFER_HNS, ID_PREFIX};
+use crate::native::{at_rate, device, enumerator, format_of, id_of, CAPTURE_BUFFER_HNS, ID_PREFIX};
 use crate::spectrum::Tap;
 use crate::effects::{Compressor, CompressorSettings, Pitch, PitchSettings};
 use crate::wasapi::{join_pro_audio, Feed, Tuning};
@@ -118,7 +118,7 @@ pub fn mics() -> Result<Vec<DeviceInfo>, String> {
         let mut found = Vec::new();
         for i in 0..all.GetCount().map_err(|e| e.to_string())? {
             let d = all.Item(i).map_err(|e| e.to_string())?;
-            let id = d.GetId().map_err(|e| e.to_string())?.to_string().map_err(|e| e.to_string())?;
+            let id = id_of(&d)?;
             let name = d.OpenPropertyStore(STGM_READ).and_then(|s| s.GetValue(&PKEY_Device_FriendlyName)).map(|v| v.to_string()).unwrap_or_default();
             let Ok(client) = d.Activate::<IAudioClient>(CLSCTX_ALL, None) else { continue };
             let Ok((format, _)) = format_of(&client) else { continue };
@@ -212,14 +212,14 @@ unsafe fn open(from: &str, into: &str, monitor: Option<&str>) -> Result<Running,
     let virtual_mic = virtual_mic(&cable);
     let (output, out_format) = format_of(&render)?;
     // RNNoise wants 48 kHz: Windows converts a mic or cable that runs at another rate.
-    let (convert_in, convert_out) = (at_rate(in_format, RNNOISE_RATE), at_rate(out_format, RNNOISE_RATE));
+    let (convert_in, convert_out) = (at_rate(&in_format, RNNOISE_RATE), at_rate(&out_format, RNNOISE_RATE));
     // An output as the source: capture its loopback (the delay measurement plays a click into one).
     let flow = source.cast::<IMMEndpoint>().and_then(|e| e.GetDataFlow()).map_err(|e| e.to_string())?;
     let flags = if flow == eRender { AUDCLNT_STREAMFLAGS_LOOPBACK } else { 0 } | convert_in;
-    capture.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, CAPTURE_BUFFER_HNS, 0, in_format, None).map_err(|e| format!("mic: {e}"))?;
+    capture.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, CAPTURE_BUFFER_HNS, 0, in_format.0, None).map_err(|e| format!("mic: {e}"))?;
     let reader: IAudioCaptureClient = capture.GetService().map_err(|e| e.to_string())?;
     // 40 ms of room: the default (22 ms on VB-CABLE) cannot hold the three periods `run` keeps ahead.
-    render.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK | convert_out, CABLE_BUFFER_HNS, 0, out_format, None).map_err(|e| format!("cable: {e}"))?;
+    render.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK | convert_out, CABLE_BUFFER_HNS, 0, out_format.0, None).map_err(|e| format!("cable: {e}"))?;
     let event = CreateEventW(None, false, false, PCWSTR::null()).map_err(|e| e.to_string())?;
     render.SetEventHandle(event).map_err(|e| e.to_string())?;
     let writer: IAudioRenderClient = render.GetService().map_err(|e| e.to_string())?;
@@ -241,8 +241,8 @@ unsafe fn open(from: &str, into: &str, monitor: Option<&str>) -> Result<Running,
 unsafe fn open_monitor(id: &str) -> Result<Monitor, String> {
     let client: IAudioClient = device(id)?.Activate(CLSCTX_ALL, None).map_err(|e| e.to_string())?;
     let (info, format) = format_of(&client)?;
-    let convert = at_rate(format, RNNOISE_RATE);
-    client.Initialize(AUDCLNT_SHAREMODE_SHARED, convert, MONITOR_BUFFER_HNS, 0, format, None).map_err(|e| e.to_string())?;
+    let convert = at_rate(&format, RNNOISE_RATE);
+    client.Initialize(AUDCLNT_SHAREMODE_SHARED, convert, MONITOR_BUFFER_HNS, 0, format.0, None).map_err(|e| e.to_string())?;
     let writer: IAudioRenderClient = client.GetService().map_err(|e| e.to_string())?;
     let size = client.GetBufferSize().map_err(|e| e.to_string())?;
     client.Start().map_err(|e| e.to_string())?;

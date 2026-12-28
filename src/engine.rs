@@ -220,6 +220,24 @@ pub(crate) fn ramp(samples: &mut [f32], frame: usize, from: f32, to: f32) {
     }
 }
 
+/// Plays `samples` at `gain`, coming from `heard`, the gain the last block ended on.
+pub(crate) fn apply_gain(samples: &mut [f32], frame: usize, heard: &mut f32, gain: f32) {
+    if !samples.is_empty() && (gain != 1.0 || *heard != gain) {
+        ramp(samples, frame, *heard, gain);
+        *heard = gain;
+    }
+}
+
+/// One captured frame on an output with `out_ch` channels. Left and right stay left and right: a 5.1 or 7.1 output keeps
+/// quiet on the speakers there is nothing for, and a mono one (a headset in a call) gets both sides.
+pub(crate) fn fit(frame: &[f32], out_ch: usize) -> impl Iterator<Item = f32> + '_ {
+    (0..out_ch).map(move |ch| match frame {
+        [one] => if ch < 2 { *one } else { 0.0 },
+        [left, right, ..] if out_ch == 1 => (left + right) / 2.0,
+        _ => frame.get(ch).copied().unwrap_or(0.0),
+    })
+}
+
 /// The channel the audio backends run noise removal on (`ChannelDsp::noise_removal`): the voices
 /// of a call. Game and Media carry sounds RNNoise would take for noise.
 pub const CHAT: &str = "chat";
@@ -356,11 +374,7 @@ impl Dsp {
 
     /// For the output callback, after the limiter and with the EQ off too. `heard` is the volume the last block ended on.
     pub fn apply_volume(&self, data: &mut [f32], channels: usize, heard: &mut f32) {
-        let volume = self.volume();
-        if !data.is_empty() && (volume != 1.0 || *heard != volume) {
-            ramp(data, channels, *heard, volume);
-            *heard = volume;
-        }
+        apply_gain(data, channels, heard, self.volume());
     }
 
     /// Replaces everything that plays with the ear test's signal, or stops it with `None`.
@@ -769,6 +783,15 @@ mod tests {
         dsp.set_volume(4.0);
         play(&dsp);
         assert_eq!(play(&dsp), [1.0; 4], "it never boosts");
+    }
+
+    #[test]
+    fn stereo_stays_in_front_and_mono_hears_both_sides() {
+        let on = |frame: &[f32], out| fit(frame, out).collect::<Vec<_>>();
+        assert_eq!(on(&[0.25, -0.5], 6), [0.25, -0.5, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(on(&[0.25, -0.5], 1), [-0.125]);
+        assert_eq!(on(&[0.25, -0.5], 2), [0.25, -0.5]);
+        assert_eq!(on(&[0.25], 2), [0.25, 0.25]);
     }
 
     #[test]
