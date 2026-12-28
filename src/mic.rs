@@ -5,7 +5,7 @@
 
 #![allow(unsafe_op_in_unsafe_fn)]
 
-use crate::engine::{DeviceInfo, PeakMeter, PresetCell};
+use crate::engine::{apply_gain, sound, DeviceInfo, PeakMeter, PresetCell};
 use crate::eq::{self, Eq};
 use crate::native::{at_rate, device, enumerator, format_of, id_of, CAPTURE_BUFFER_HNS, ID_PREFIX};
 use crate::spectrum::Tap;
@@ -275,9 +275,11 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
     // one to the other without changing the sum (2026-11-13: the feed eased that "excess" out of the
     // queue on its own, the cable came up 10 ms short, the mic was stretched back, every 10-30 s).
     let mut least_lead = usize::MAX;
+    let mut most_lead = 0usize; // and the most: one wake without a packet is not a second of being short
+    let mut patience = Patience::default();
     let mut pending: Vec<f32> = Vec::with_capacity(FRAME * 4); // mono, waiting for a whole RNNoise frame
-    let mut denoiser = Denoiser::default();
-    let mut gate = Gate::new();
+    let mut cleaner = MicCleaner::new(settings.strength());
+    let mut heard = settings.gain(); // the volume last applied, to ramp from
     let mut clean = [0f32; FRAME];
     let mut pitch = Pitch::new(&settings.pitch.get().in_range());
     let mut compressor = Compressor::new(&settings.compressor.get(), s.rate as f32, 1);
@@ -295,6 +297,10 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
             break Ok(());
         }
         if WaitForSingleObject(s.event, 1000) != WAIT_OBJECT_0 {
+            // A second without the cable's event: is it gone?
+            if let Err(e) = s.render.GetCurrentPadding() {
+                break Err(format!("cable: {e}"));
+            }
             continue;
         }
         let now_ms = started.elapsed().as_millis() as u64;
@@ -316,7 +322,7 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
                 skipped += 1;
             }
             let samples = std::slice::from_raw_parts(data as *const f32, got as usize * s.in_ch);
-            pending.extend(samples.chunks_exact(s.in_ch).map(|f| if silent { 0.0 } else { f[0] }));
+            pending.extend(samples.chunks_exact(s.in_ch).map(|f| if silent { 0.0 } else { sound(f[0]) }));
             if let Err(e) = s.reader.ReleaseBuffer(got) {
                 break 'session Err(format!("mic: {e}"));
             }
@@ -338,13 +344,11 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
         let mut q = queue.lock().unwrap();
         let mut taken = 0;
         for frame in pending.chunks_exact(FRAME) {
-            clean_frame(&mut denoiser, &mut gate, frame, &mut clean, strength);
+            cleaner.process(frame, &mut clean, strength);
             pitch.process(&mut clean);
             settings.reduction.feed(&[compressor.process(&mut clean)]);
             settings.input.feed(&[compressor.take_input()]);
-            if gain != 1.0 {
-                clean.iter_mut().for_each(|x| *x *= gain);
-            }
+            apply_gain(&mut clean, 1, &mut heard, gain);
             eq.process(&mut clean);
             settings.meter.feed(&clean); // before the limiter, or nothing could tell how far over the voice went
             eq::limit(&mut clean);
@@ -374,7 +378,7 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
             primed = false;
         }
         let ready = feed.ready(&tuning) as u32;
-        if !primed && ready < ahead {
+        if !primed && !enough(ready, ahead) {
             continue;
         }
         if !primed && !ever_primed {
@@ -395,10 +399,11 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
         let second_over = played >= window;
         feed.mix_into(data, now_ms, false, &tuning); // the lead is steered here, not by the feed's own look at its queue
         let left = queue.lock().unwrap().len() / s.out_ch;
-        least_lead = least_lead.min((padding + space) as usize + left);
+        let lead = (padding + space) as usize + left;
+        (least_lead, most_lead) = (least_lead.min(lead), most_lead.max(lead));
         if second_over {
             played = 0;
-            match steer(least_lead, ahead as usize, tuning.slack / s.out_ch, period) {
+            match patience.after_second(steer(least_lead, most_lead, ahead as usize, tuning.slack / s.out_ch, period)) {
                 Steer::Stretch(n) => {
                     log::info!("mic: {} ms short of three periods all second: stretching the mic over it", n * 1000 / s.rate as usize);
                     feed.ease_by(-(n as isize));
@@ -411,7 +416,7 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
                 }
                 Steer::Hold => {}
             }
-            least_lead = usize::MAX;
+            (least_lead, most_lead) = (usize::MAX, 0);
             if s.virtual_mic.as_ref().is_some_and(|v| hold_at_unity(v)) && !said_level {
                 log::warn!("mic: something turned the virtual mic down in Windows (Discord's automatic gain control does); put back to 100 %, said once");
                 said_level = true;
@@ -468,6 +473,61 @@ fn clean_frame(denoiser: &mut Denoiser, gate: &mut Gate, frame: &[f32], clean: &
     }
 }
 
+/// How many frames the raw voice plays on after switching on, while RNNoise forgets what it held from before.
+const SETTLE: usize = 10;
+
+/// Noise removal on the mic's voice. Off, the voice passes as it is, with no delay. Switched on or off it fades over
+/// within a frame, because the cleaned voice is 10 ms behind the raw one and a jump between them is a click.
+struct MicCleaner {
+    denoiser: Denoiser,
+    gate: Gate,
+    on: bool,
+    /// The last strength above 0, for the fade out.
+    held: f32,
+    /// Frames until the cleaned voice is any good.
+    warm: usize,
+    /// How much of the cleaned voice is heard: 0 or 1 at the end of a frame.
+    mix: f32,
+}
+
+impl MicCleaner {
+    /// On from the start there is no raw voice to fade from.
+    fn new(strength: f32) -> MicCleaner {
+        let on = strength > 0.0;
+        MicCleaner { denoiser: Denoiser::default(), gate: Gate::new(), on, held: strength, warm: 0, mix: if on { 1.0 } else { 0.0 } }
+    }
+
+    fn process(&mut self, frame: &[f32], clean: &mut [f32; FRAME], strength: f32) {
+        let on = strength > 0.0;
+        if on && !self.on {
+            (self.warm, self.gate) = (SETTLE, Gate::new());
+        }
+        self.on = on;
+        if on {
+            self.held = strength;
+        }
+        let from = self.mix;
+        if !on && from == 0.0 {
+            return clean.copy_from_slice(frame);
+        }
+        clean_frame(&mut self.denoiser, &mut self.gate, frame, clean, self.held);
+        self.mix = if on && self.warm == 0 { 1.0 } else { 0.0 };
+        self.warm = self.warm.saturating_sub(1);
+        if from < 1.0 || self.mix < 1.0 {
+            for (i, (c, raw)) in clean.iter_mut().zip(frame).enumerate() {
+                let part = from + (self.mix - from) * (i + 1) as f32 / FRAME as f32;
+                *c = raw + (*c - raw) * part;
+            }
+        }
+    }
+}
+
+/// Whether the queue has enough for the first write. `Feed::ready` keeps a frame back; without the 1 this waited
+/// for a fourth packet.
+fn enough(ready: u32, ahead: u32) -> bool {
+    ready + 1 >= ahead
+}
+
 #[derive(Debug, PartialEq)]
 enum Steer {
     Hold,
@@ -480,10 +540,10 @@ enum Steer {
     Cut(usize),
 }
 
-/// What to do with the least lead (cable buffer plus queue, frames) seen over a second.
-fn steer(least_lead: usize, ahead: usize, slack: usize, period: usize) -> Steer {
-    if least_lead + slack < ahead {
-        Steer::Stretch(ahead - least_lead)
+/// What to do with the least and the most lead (cable buffer plus queue, frames) seen over a second.
+fn steer(least_lead: usize, most_lead: usize, ahead: usize, slack: usize, period: usize) -> Steer {
+    if most_lead + slack < ahead {
+        Steer::Stretch(ahead - most_lead)
     } else if least_lead > ahead + 3 * period {
         Steer::Cut(least_lead - ahead)
     } else if least_lead > ahead + slack {
@@ -493,18 +553,116 @@ fn steer(least_lead: usize, ahead: usize, slack: usize, period: usize) -> Steer 
     }
 }
 
+/// How many seconds in a row of extra lead it takes before it is eased out.
+const EXTRA_SECONDS: u32 = 30;
+
+/// Extra lead for a second or two is the mic's packets sliding past the cable's wakes. Eased out at once, it was missing
+/// at the next slide and stretched back in: 13,857 corrections in a month of log, for nothing (2026-12-27).
+#[derive(Default)]
+struct Patience {
+    seconds: u32,
+    /// The least extra in any of them: that much really wasn't needed.
+    least: usize,
+}
+
+impl Patience {
+    fn after_second(&mut self, steer: Steer) -> Steer {
+        let Steer::Ease(extra) = steer else {
+            *self = Patience::default();
+            return steer;
+        };
+        self.least = if self.seconds == 0 { extra } else { self.least.min(extra) };
+        self.seconds += 1;
+        if self.seconds < EXTRA_SECONDS {
+            return Steer::Hold;
+        }
+        Steer::Ease(std::mem::take(self).least)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn extra_lead_is_eased_out_only_once_it_stays() {
+        let mut patience = Patience::default();
+        for _ in 0..3 {
+            for _ in 0..EXTRA_SECONDS - 1 {
+                assert_eq!(patience.after_second(Steer::Ease(480)), Steer::Hold);
+            }
+            assert_eq!(patience.after_second(Steer::Hold), Steer::Hold, "gone by itself: start over");
+        }
+        assert_eq!(patience.after_second(Steer::Ease(300)), Steer::Hold);
+        for _ in 0..EXTRA_SECONDS - 2 {
+            patience.after_second(Steer::Ease(480));
+        }
+        assert_eq!(patience.after_second(Steer::Ease(480)), Steer::Ease(300), "no more than was always there");
+        assert_eq!(patience.after_second(Steer::Stretch(480)), Steer::Stretch(480), "too little is made up for at once");
+        assert_eq!(patience.after_second(Steer::Cut(5000)), Steer::Cut(5000));
+    }
+
+    #[test]
     fn the_lead_is_steered_from_one_number() {
         let (ahead, slack, period) = (1440, 96, 480);
-        assert_eq!(steer(1440, ahead, slack, period), Steer::Hold);
-        assert_eq!(steer(1400, ahead, slack, period), Steer::Hold, "inside the slack");
-        assert_eq!(steer(960, ahead, slack, period), Steer::Stretch(480), "a period short all second");
-        assert_eq!(steer(1920, ahead, slack, period), Steer::Ease(480), "a period extra all second");
-        assert_eq!(steer(1440 + 10_000, ahead, slack, period), Steer::Cut(10_000), "a backlog is cut, not played 2 % fast for seconds");
+        assert_eq!(steer(1440, 1440, ahead, slack, period), Steer::Hold);
+        assert_eq!(steer(1400, 1440, ahead, slack, period), Steer::Hold, "inside the slack");
+        assert_eq!(steer(960, 1440, ahead, slack, period), Steer::Hold, "one wake without a packet");
+        assert_eq!(steer(960, 960, ahead, slack, period), Steer::Stretch(480), "a period short all second");
+        assert_eq!(steer(1920, 1920, ahead, slack, period), Steer::Ease(480), "a period extra all second");
+        assert_eq!(steer(1440 + 10_000, 1440 + 10_000, ahead, slack, period), Steer::Cut(10_000), "a backlog is cut, not played 2 % fast for seconds");
+    }
+
+    #[test]
+    fn three_packets_are_enough_to_start() {
+        let tuning = Tuning { cushion: 0, slack: 192, frame: 2, per_ms: 96 };
+        let ready = |packets: usize| {
+            let queue = Arc::new(Mutex::new(VecDeque::from(vec![0f32; packets * FRAME * 2])));
+            Feed::new(queue, Arc::new(AtomicU64::new(0))).ready(&tuning) as u32
+        };
+        assert!(!enough(ready(2), 3 * 480));
+        assert!(enough(ready(3), 3 * 480));
+    }
+
+    /// The raw voice is 10 ms ahead of the cleaned one, so going from one to the other was a jump.
+    #[test]
+    fn switching_the_noise_removal_does_not_click_and_off_is_raw() {
+        // 210 Hz: the 10 ms between the two are not a whole number of periods.
+        let voice: Vec<f32> = (0..FRAME * 100).map(|i| 0.5 * (std::f32::consts::TAU * 210.0 * i as f32 / RNNOISE_RATE as f32).sin()).collect();
+        let (mut cleaner, mut played) = (MicCleaner::new(0.0), Vec::new());
+        for (i, frame) in voice.chunks_exact(FRAME).enumerate() {
+            let mut out = [0f32; FRAME];
+            cleaner.process(frame, &mut out, if (20..60).contains(&i) { 1e-6 } else { 0.0 }); // next to nothing: only the switching is heard
+            played.extend(out);
+        }
+        let steepest = |s: &[f32]| s.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
+        assert!(steepest(&played) < steepest(&voice) * 1.5, "{} against {}", steepest(&played), steepest(&voice));
+        assert_eq!(played[..FRAME * 20], voice[..FRAME * 20]);
+        assert_eq!(played[FRAME * 61..], voice[FRAME * 61..], "off again, with no delay left");
+        assert_ne!(played[FRAME * 40..FRAME * 41], voice[FRAME * 40..FRAME * 41], "it was on in between");
+    }
+
+    #[test]
+    fn on_from_the_start_nothing_raw_is_heard() {
+        let (mut cleaner, mut out, mut alone) = (MicCleaner::new(1.0), [0f32; FRAME], [0f32; FRAME]);
+        let (mut denoiser, mut gate) = (Denoiser::default(), Gate::new());
+        for frame in noisy_voice(60).chunks_exact(FRAME) {
+            cleaner.process(frame, &mut out, 1.0);
+            clean_frame(&mut denoiser, &mut gate, frame, &mut alone, 1.0);
+            assert_eq!(out, alone);
+        }
+    }
+
+    #[test]
+    fn a_broken_sample_is_over_with_its_frame() {
+        let (mut denoiser, mut out) = (Denoiser::default(), [0f32; FRAME]);
+        let mut broken = [0.1f32; FRAME];
+        (broken[7], broken[9], broken[100]) = (f32::NAN, f32::INFINITY, 1e36);
+        denoiser.process(&broken.map(sound), &mut out, 1.0);
+        for i in 0..50 {
+            denoiser.process(&[0.0; FRAME], &mut out, 1.0);
+            assert!(out.iter().all(|x| x.is_finite() && x.abs() < 8.0), "frame {i}");
+        }
     }
 
     /// A voice in a noisy room, deterministic: 210 Hz and harmonics in bursts over xorshift noise.

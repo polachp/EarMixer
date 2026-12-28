@@ -746,3 +746,18 @@ Ours: a sample from an app that is no number becomes silence before anything els
 **Ear test results from before are off** in the treble: they say the ears or the headset are weaker there than they are, most at 10 kHz. Neither they nor presets saved from them are corrected, and the app does not say so. The test has to be taken again.
 
 Checked: `check.ps1` with tests for each of these, on made-up sound. **Not checked:** by ear, and the ear test on a headset.
+
+## The mic: fewer corrections, an earlier start, no clicks (2026-12-28, issue #113)
+
+Ported from upstream (noxire-dev/freeseries `cf80e04`, parts of `59aea92` and `575f9e8`):
+- Extra lead is eased out only once it has stayed for 30 seconds, and a single wake without a packet no longer counts as a second of being short. Before, "stretching the mic" was 69 % of the installed app's log. Upstream simulated 16 corrections where there were 103, with the same number of gaps. We did not repeat that. Details in `docs/mic.md`.
+- The voice starts after three packets, not four: 10 ms sooner, also after every gap.
+- The mic's volume ramps, and switching noise removal on or off fades over 10 ms. Switched on, the raw voice plays for another 100 ms while RNNoise forgets what it held from before.
+- A sample that is no number is silence and one far over full scale is held at +18 dBFS, for the mic and for every channel (`engine::sound`). Upstream guards RNNoise only.
+- A cable that goes away without its event ends the session, so the app opens it again.
+
+Left out: the noise upstream adds before RNNoise. It is there because silence cost it 14 times a voice, and here silence measured 29 to 46 us against 57 us for a voice. Also left out: finding a mic on an interface's second input, and coming back to the "hear yourself" output after it was gone.
+
+Two leftovers of issue #109 on 5.1 and 7.1 outputs: Chat's noise removal played the right side on the speakers that are kept silent now, and the analyser averaged those speakers in and read too low.
+
+Checked: `check.ps1`, with tests on made-up sound; the test that the mic sounds as before with steady settings still has its old hash. **Not checked:** a real mic, how many corrections are left in the log, a call, and a 5.1 or 7.1 output. A change of the strength slider is still one step per frame.

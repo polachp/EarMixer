@@ -118,7 +118,7 @@ const FADE_STEP: f32 = 1.0 / FRAME as f32;
 ///
 /// RNNoise is mono: identical sides (a call) go through once and are copied; sides that differ (a
 /// stream, game audio) each get their own instance, with one gate driven by the more voiced side.
-/// Channels past the front pair follow the right side, as the channel's mixing makes them copies of it.
+/// Channels past the front pair are left alone: they are silent (`engine::fit`).
 pub struct ChannelDenoise {
     left: Denoiser,
     right: Denoiser,
@@ -222,7 +222,7 @@ impl ChannelDenoise {
             let mix = self.mix;
             let blend = |x: f32, y: f32| if mix == 1.0 { y } else if mix == 0.0 { x } else { x + (y - x) * mix };
             f[0] = blend(f[0], y[0]);
-            for x in f[1..].iter_mut() {
+            if let Some(x) = f.get_mut(1) {
                 *x = blend(*x, y[1]);
             }
         }
@@ -420,8 +420,8 @@ mod tests {
             let n = noise(&mut seed, 0.01);
             if i < agree { [n, n] } else { [voice(i, 210.0) + n, n] }
         }).collect();
-        // Six channels, the back four copies of the right side as the channel's mixing makes them.
-        let input6: Vec<f32> = input.chunks_exact(2).flat_map(|f| [f[0], f[1], f[1], f[1], f[1], f[1]]).collect();
+        // Six channels, the back four silent as `engine::fit` leaves them.
+        let input6: Vec<f32> = input.chunks_exact(2).flat_map(|f| [f[0], f[1], 0.0, 0.0, 0.0, 0.0]).collect();
         let mut d = ChannelDenoise::default();
         let out6 = run(&mut d, &input6, 6, &[480], |_| 1.0);
         assert!(d.split, "two instances");
@@ -435,7 +435,7 @@ mod tests {
         println!("left {left:.4}, right {right:.4}");
         assert!(left > 0.05, "the voice is on the left: {left}");
         assert!(right < 0.01, "and not on the right: {right}");
-        assert!(out6.chunks_exact(6).all(|f| f[2..].iter().all(|x| x.to_bits() == f[1].to_bits())), "the back channels follow the right side");
+        assert!(out6.chunks_exact(6).all(|f| f[2..].iter().all(|x| *x == 0.0)), "and nothing on the back channels");
     }
 
     /// Packets that are not 480 samples still come out the size they went in, at a delay that does not move.
