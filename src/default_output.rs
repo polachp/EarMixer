@@ -30,6 +30,12 @@ pub trait DefaultOutput {
     fn set(&self, role: Role, device: &str) -> Result<(), String>;
 }
 
+/// Where the sound goes without us: where it was playing, or, with that device gone, the first other one.
+/// `others`: what can be listened on right now.
+pub fn refuge(fallback: &str, others: &[String]) -> Option<String> {
+    others.iter().find(|id| *id == fallback).or(others.first()).cloned()
+}
+
 /// The engine is going away: every role that points at one of `ours` moves to `fallback`.
 /// Returns the roles that were moved, which is what `take_back` needs later.
 pub fn hand_back(defaults: &dyn DefaultOutput, ours: &[String], fallback: &str) -> Vec<Role> {
@@ -44,6 +50,11 @@ pub fn hand_back(defaults: &dyn DefaultOutput, ours: &[String], fallback: &str) 
 pub fn take_back(defaults: &dyn DefaultOutput, moved: &[Role], fallback: &str, main: &str) -> Vec<Role> {
     let still_there: Vec<Role> = moved.iter().copied().filter(|&role| defaults.get(role).as_deref() == Some(fallback)).collect();
     still_there.into_iter().filter(|&role| defaults.set(role, main).is_ok()).collect()
+}
+
+/// `take_back` when the device we had moved them to is gone: Windows picked another one by itself, nobody chose it.
+pub fn take_all_back(defaults: &dyn DefaultOutput, moved: &[Role], main: &str) -> Vec<Role> {
+    moved.iter().copied().filter(|&role| defaults.set(role, main).is_ok()).collect()
 }
 
 /// Installing VB-CABLE can leave its input as the Windows device for calls. That is our mic's feed:
@@ -157,6 +168,14 @@ mod tests {
         windows.set(Role::Console, "headset").unwrap();
         assert_eq!(take_back(&windows, &moved, "headset", "virtual"), [Role::Console, Role::Multimedia]);
         assert_eq!((windows.get(Role::Console).as_deref(), windows.get(Role::Multimedia).as_deref()), (Some("virtual"), Some("virtual")));
+    }
+
+    #[test]
+    fn sound_goes_to_a_device_that_is_there() {
+        let there = ["speakers".to_string(), "monitor".to_string()];
+        assert_eq!(refuge("monitor", &there).as_deref(), Some("monitor"));
+        assert_eq!(refuge("headset", &there).as_deref(), Some("speakers"), "the headset is what went away");
+        assert_eq!(refuge("headset", &[]), None);
     }
 
     #[test]

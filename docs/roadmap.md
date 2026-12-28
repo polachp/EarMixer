@@ -805,3 +805,22 @@ Ours:
 Not covered: the microphone still starts with the page, and so does putting apps back on their channels. A headset that is switched off counts as on until its receiver has answered, so the first moment may go to it.
 
 Checked: tests that the volume, EQ and Loud are set when the output opens, that mute and Stop are written at once, and that a broken file or one without a volume plays nothing; `check.ps1` and the journeys, `start-plays-on` among them. **Not checked:** a real PC start, how much sooner the sound comes, and the installed app.
+
+## The Windows default comes back at shutdown and on uninstall too, and setup runs from PowerShell 7 (2026-12-28, issue #121)
+
+Ported from upstream (noxire-dev/freeseries `33df561`, `379da56`, parts of `ed2a2ad` and `59aea92`), with our `claim` and `remember` kept:
+- Quit, signing out and shutting down go the same way out (`let_go` in `lib.rs`): the default first, then the apps, then the headset's dial. The uninstaller ends the app and then has our own watchdog hand the default back.
+- What Windows refuses, or a list without our device, is tried again every 5 s and logged once.
+- With the output the engine played on gone, the default goes to the first other real one. At the next start the default is taken back even if Windows has picked another device by itself. Whom Windows and whom the user picked can't be told apart then, so a device the user chose while that output was gone is overruled as well.
+- One playback device that can't be read no longer keeps the apps on the others pinned.
+- `setup.ps1` sets its own module folders. Started from a PowerShell 7 window it failed with "the module could not be loaded"; reproduced with a dry run on this PC, and it passes now.
+- Setup no longer switches System Restore on. It still asks for a restore point, which fails quietly where System Restore is off.
+
+Ours:
+- A list of devices that couldn't be had is not taken for "no devices": nothing is forgotten, and nothing the user picked is overruled.
+- On the way out, and in the watchdog, it is tried three times within about 1.5 s. Not longer, because Windows gives a shutdown 5 s, and because the watchdog must not take the default from an app that was started again.
+- Cancelling the uninstall at "the app is running" leaves "Start with Windows" on; it was deleted before the question.
+
+Not taken: upstream's handling of an installed FxSound, and its longer wait for a new device to show up.
+
+Checked: tests with made-up devices and refusals, `check.ps1`, the journeys, the dry run of `setup.ps1`, and that the installer with the changed uninstall step builds. **Not checked:** a real shutdown, a real uninstall, a real install of the driver, and that Windows still moves the default while it shuts down.

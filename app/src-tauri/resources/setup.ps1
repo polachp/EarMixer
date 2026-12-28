@@ -20,6 +20,8 @@ param(
     [ValidateSet("Media", "Chat")][string]$Channel = "Media"
 )
 $ErrorActionPreference = 'Stop'
+# Started from a PowerShell 7 window, the app hands its module folders on, and this PowerShell can't load those.
+$env:PSModulePath = "$PSHOME\Modules"
 # Join-Path in Windows PowerShell 5.1 can't read a path with the \\?\ prefix: a share gets its two backslashes back, a drive just loses the prefix.
 $Pkg, $Result = ($Pkg, $Result) -replace '^\\\\\?\\UNC\\', '\\' -replace '^\\\\\?\\'
 # The main device comes first: until it is named, nothing else may take its place.
@@ -217,7 +219,6 @@ public static class Endpoint {
         Say "would install $(Join-Path $Pkg 'fxvad.inf') as Root\FXVAD"
     } else {
         try {
-            Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop
             Checkpoint-Computer -Description "before EarShotMixer audio device" -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop
             Say "restore point created"
         } catch { Say "restore point not created: $($_.Exception.Message)" }

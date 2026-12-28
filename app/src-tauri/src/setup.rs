@@ -106,6 +106,26 @@ mod tests {
         assert!(channel_name("Chat' ; calc").is_err());
     }
 
+    /// The app started from a PowerShell 7 window has its module folders in the environment, and Windows PowerShell finds
+    /// modules there that it can't load (issue #121). The package folder is empty, so the script stops before any device.
+    #[test]
+    fn the_script_runs_with_module_folders_it_cannot_load_from() {
+        let dir = std::env::temp_dir().join(format!("earshotmixer-setup-{}", std::process::id()));
+        let (package, result) = (dir.join("package"), dir.join("result.txt"));
+        for name in ["Microsoft.PowerShell.Security", "Microsoft.PowerShell.Utility"] {
+            let module = dir.join("modules").join(name);
+            std::fs::create_dir_all(&module).unwrap();
+            std::fs::write(module.join(format!("{name}.psd1")), "@{ ModuleVersion = '7.0'; PowerShellVersion = '99.0'; CmdletsToExport = 'Get-AuthenticodeSignature', 'Add-Type' }").unwrap();
+        }
+        std::fs::create_dir_all(&package).unwrap();
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/setup.ps1");
+        let ran = Command::new("powershell.exe").creation_flags(CREATE_NO_WINDOW).env("PSModulePath", dir.join("modules")).args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg("-Pkg").arg(&package).arg("-Result").arg(&result).arg("-DryRun").output().unwrap();
+        let report = std::fs::read_to_string(&result);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let report = report.unwrap_or_else(|e| panic!("no report ({e}): {}", String::from_utf8_lossy(&ran.stderr)));
+        assert!(report.contains("fxvad.sys"), "it looks for the driver: {report}");
+    }
+
     #[test]
     fn elevated_command_survives_spaces_and_apostrophes() {
         let cmd = elevated_command(r"C:\Users\Dara O'Neil\App Data\setup.ps1", r"C:\pkg dir", r"C:\Temp\r.txt", &["-AddInstance"]);
