@@ -51,9 +51,10 @@ pub fn import(text: &str) -> Import {
                 .position(|w| w.eq_ignore_ascii_case(key))
                 .and_then(|i| t.get(i + 1))
                 .and_then(|v| v.parse::<f64>().ok())
+                .filter(|v| v.is_finite())
         };
         if t.first().is_some_and(|w| w.eq_ignore_ascii_case("Preamp:")) {
-            preset.preamp_db = t.get(1).and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            preset.preamp_db = t.get(1).and_then(|v| v.parse().ok()).filter(|v: &f64| v.is_finite()).unwrap_or(0.0);
         } else if t.first().is_some_and(|w| w.trim_end_matches(':').eq_ignore_ascii_case("Filter")) && t.contains(&"ON") {
             let code = t.iter().skip_while(|w| **w != "ON").nth(1).copied().unwrap_or("?");
             let kind = match t.iter().find(|w| ["PK", "LSC", "HSC", "LS", "HS"].contains(w)) {
@@ -67,8 +68,8 @@ pub fn import(text: &str) -> Import {
                     continue;
                 }
             };
-            if let (Some(fc), Some(gain_db)) = (after("Fc"), after("Gain")) {
-                let q = after("Q").unwrap_or(std::f64::consts::FRAC_1_SQRT_2);
+            if let (Some(fc), Some(gain_db)) = (after("Fc").filter(|fc| *fc > 0.0), after("Gain")) {
+                let q = after("Q").filter(|q| *q > 0.0).unwrap_or(std::f64::consts::FRAC_1_SQRT_2);
                 preset.bands.push(Band { kind, fc, gain_db, q });
             } else {
                 skipped.push(code.to_string());
@@ -90,9 +91,10 @@ struct Coeffs {
 
 fn coeffs(band: Band, sample_rate: f64) -> Coeffs {
     let a = 10f64.powf(band.gain_db / 40.0);
-    let w0 = 2.0 * PI * band.fc / sample_rate;
+    // A filter at or above half the sample rate, or without a width, runs away to infinity.
+    let w0 = 2.0 * PI * band.fc.clamp(1.0, 0.49 * sample_rate) / sample_rate;
     let (sin, cos) = w0.sin_cos();
-    let alpha = sin / (2.0 * band.q);
+    let alpha = sin / (2.0 * band.q.max(0.01));
     let (b0, b1, b2, a0, a1, a2) = match band.kind {
         Kind::Peak => (
             1.0 + alpha * a,
@@ -175,61 +177,129 @@ impl Limiter {
     }
 }
 
-/// Stateful EQ over interleaved f32 frames.
-pub struct Eq {
-    channels: usize,
-    sample_rate: f64,
+/// A curve at work: what a preset comes to at one sample rate, and what its filters remember.
+#[derive(Clone)]
+struct Curve {
     preamp: f64,
-    preamp_db: f64,
-    /// A negative preamp (headroom for the boosts) is left out; the limiter keeps the peaks in.
-    loud: bool,
+    bands: Vec<Band>,
     coeffs: Vec<Coeffs>,
     /// Transposed direct form II state, indexed `[band * channels + channel]`.
     state: Vec<[f64; 2]>,
 }
 
+impl Curve {
+    fn step(&mut self, sample: f32, ch: usize, channels: usize) -> f64 {
+        let mut x = sample as f64 * self.preamp;
+        for (i, c) in self.coeffs.iter().enumerate() {
+            let s = &mut self.state[i * channels + ch];
+            let y = c.b0 * x + s[0];
+            s[0] = c.b1 * x - c.a1 * y + s[1];
+            s[1] = c.b2 * x - c.a2 * y;
+            x = y;
+        }
+        x
+    }
+
+    /// Filters fed silence fade for ever, through numbers so small that every step costs the CPU 70 times as much;
+    /// and one that has seen a NaN never forgets it. Both start over from nothing.
+    fn settle(&mut self) {
+        for v in self.state.iter_mut().flatten() {
+            if !(v.is_finite() && v.abs() > 1e-30) {
+                *v = 0.0;
+            }
+        }
+    }
+}
+
+/// How long one curve takes to turn into another, in seconds.
+const CROSSFADE_S: f64 = 0.01;
+
+/// Stateful EQ over interleaved f32 frames. Any change (another preset, Loud, off and on) fades over, because a curve
+/// swapped between two samples is a step in the sound, and a step is a click.
+pub struct Eq {
+    channels: usize,
+    sample_rate: f64,
+    preset: Preset,
+    /// A negative preamp (headroom for the boosts) is left out; the limiter keeps the peaks in.
+    loud: bool,
+    /// Off: the sound passes bit for bit.
+    on: bool,
+    curve: Curve,
+    /// The curve that was heard until the last change, for the fade away from it.
+    leaving: Option<Curve>,
+}
+
 impl Eq {
     pub fn new(preset: &Preset, sample_rate: f64, channels: usize) -> Self {
-        let mut eq = Eq { channels, sample_rate, preamp: 1.0, preamp_db: 0.0, loud: false, coeffs: Vec::new(), state: Vec::new() };
-        eq.retune(preset);
+        let mut eq = Eq { channels, sample_rate, preset: preset.clone(), loud: false, on: true, curve: Curve { preamp: 1.0, bands: Vec::new(), coeffs: Vec::new(), state: Vec::new() }, leaving: None };
+        eq.rebuild();
+        eq.leaving = None; // nothing has been heard yet
         eq
     }
 
-    /// Applies new settings while audio runs. Filter state survives as long as the band count
-    /// doesn't change, so dragging a band doesn't click.
+    fn rebuild(&mut self) {
+        let next = if self.on {
+            let db = if self.loud { self.preset.preamp_db.max(0.0) } else { self.preset.preamp_db };
+            let coeffs: Vec<Coeffs> = self.preset.bands.iter().map(|&b| coeffs(b, self.sample_rate)).collect();
+            // A band moved a little goes on from where it was. One that is another filter now starts from nothing:
+            // with a treble filter's memory a bass filter rings louder than the sound.
+            let mut state = vec![[0.0; 2]; coeffs.len() * self.channels];
+            let bands = self.preset.bands.clone();
+            for (i, (new, old)) in bands.iter().zip(&self.curve.bands).enumerate() {
+                if new.kind == old.kind && (new.fc / old.fc).max(old.fc / new.fc) < 1.5 {
+                    let of_band = i * self.channels..(i + 1) * self.channels;
+                    state[of_band.clone()].copy_from_slice(&self.curve.state[of_band]);
+                }
+            }
+            Curve { preamp: 10f64.powf(db / 20.0), bands, coeffs, state }
+        } else {
+            Curve { preamp: 1.0, bands: Vec::new(), coeffs: Vec::new(), state: Vec::new() }
+        };
+        let old = std::mem::replace(&mut self.curve, next);
+        self.leaving.get_or_insert(old); // two changes before the next packet: it is the first that was heard
+    }
+
+    /// Applies new settings while audio runs.
     pub fn retune(&mut self, preset: &Preset) {
-        self.preamp_db = preset.preamp_db;
-        self.set_loud(self.loud);
-        self.coeffs = preset.bands.iter().map(|&b| coeffs(b, self.sample_rate)).collect();
-        if self.state.len() != self.coeffs.len() * self.channels {
-            self.state = vec![[0.0; 2]; self.coeffs.len() * self.channels];
+        self.preset = preset.clone();
+        self.rebuild();
+    }
+
+    /// For the audio callback: takes the two switches over if they moved.
+    pub fn follow(&mut self, on: bool, loud: bool) {
+        if (on, loud) != (self.on, self.loud) {
+            (self.on, self.loud) = (on, loud);
+            self.rebuild();
         }
-    }
-
-    pub fn is_loud(&self) -> bool {
-        self.loud
-    }
-
-    pub fn set_loud(&mut self, loud: bool) {
-        self.loud = loud;
-        let db = if loud { self.preamp_db.max(0.0) } else { self.preamp_db };
-        self.preamp = 10f64.powf(db / 20.0);
     }
 
     pub fn process(&mut self, interleaved: &mut [f32]) {
-        for frame in interleaved.chunks_exact_mut(self.channels) {
-            for (ch, sample) in frame.iter_mut().enumerate() {
-                let mut x = *sample as f64 * self.preamp;
-                for (i, c) in self.coeffs.iter().enumerate() {
-                    let s = &mut self.state[i * self.channels + ch];
-                    let y = c.b0 * x + s[0];
-                    s[0] = c.b1 * x - c.a1 * y + s[1];
-                    s[1] = c.b2 * x - c.a2 * y;
-                    x = y;
+        if interleaved.is_empty() {
+            return; // nothing to fade over: the change waits for the next packet
+        }
+        let channels = self.channels;
+        if let Some(mut old) = self.leaving.take() {
+            let fade = ((self.sample_rate * CROSSFADE_S) as usize).min(interleaved.len() / channels).max(1);
+            for (i, frame) in interleaved.chunks_exact_mut(channels).enumerate() {
+                let part = ((i + 1) as f64 / fade as f64).min(1.0);
+                for (ch, sample) in frame.iter_mut().enumerate() {
+                    let new = self.curve.step(*sample, ch, channels);
+                    *sample = if part < 1.0 { old.step(*sample, ch, channels) * (1.0 - part) + new * part } else { new } as f32;
                 }
-                *sample = x as f32;
+            }
+        } else if self.on {
+            for ch in 0..channels {
+                // Silence into settled filters is silence: an idle channel, or the sides of a 7.1 output nothing plays on.
+                let settled = self.curve.state.iter().skip(ch).step_by(channels).all(|s| *s == [0.0; 2]);
+                if settled && interleaved.iter().skip(ch).step_by(channels).all(|x| *x == 0.0) {
+                    continue;
+                }
+                for sample in interleaved.iter_mut().skip(ch).step_by(channels) {
+                    *sample = self.curve.step(*sample, ch, channels) as f32;
+                }
             }
         }
+        self.curve.settle();
     }
 }
 
@@ -262,9 +332,10 @@ mod tests {
              Filter: ON LSC Fc 105 Hz Gain 2 dB Q 0.7\n\
              Filter 5: OFF NO Fc 60 Hz\n\
              Filter 6: ON None\n\
-             Filter 7: ON PK Fc 100 Hz\n",
+             Filter 7: ON PK Fc 100 Hz\n\
+             Filter 8: ON PK Fc nan Hz Gain 3 dB\n",
         );
-        assert_eq!(i.skipped, ["HP", "NO", "PK"], "OFF and empty slots don't count, a peak without a gain does");
+        assert_eq!(i.skipped, ["HP", "NO", "PK", "PK"], "OFF and empty slots don't count, a peak without a gain or a frequency does");
         assert_eq!(i.preset.preamp_db, -3.0);
         assert_eq!(i.preset.bands.iter().map(|b| b.kind).collect::<Vec<_>>(), [Kind::Peak, Kind::LowShelf]);
     }
@@ -303,7 +374,7 @@ mod tests {
         let sr = 48000.0;
         let play = |loud: bool, freq: f64, level_db: f64| {
             let (mut eq, mut limiter) = (Eq::new(&preset, sr, 2), Limiter::new(sr));
-            eq.set_loud(loud);
+            eq.follow(true, loud);
             let amp = 10f64.powf(level_db / 20.0);
             let mut buf: Vec<f32> = (0..96000).map(|n| (amp * (2.0 * PI * freq * (n / 2) as f64 / sr).sin()) as f32).collect(); // stereo, both sides alike
             eq.process(&mut buf);
@@ -324,5 +395,96 @@ mod tests {
         assert!(gain_at(&band(Kind::Peak, 1000.0, 6.0), 60.0).abs() < 0.1);
         assert!((gain_at(&band(Kind::LowShelf, 200.0, -4.0), 20.0) + 4.0).abs() < 0.1);
         assert!((gain_at(&band(Kind::HighShelf, 4000.0, 5.0), 18000.0) - 5.0).abs() < 0.1);
+    }
+
+    /// The steepest step in a -6 dBFS tone at 60 Hz while `change` happens in the middle of it. On its own it is 0.004.
+    fn steepest(from: &Preset, change: impl Fn(&mut Eq), after: impl Fn(&mut Eq)) -> f32 {
+        let mut eq = Eq::new(from, 48000.0, 1);
+        let mut s: Vec<f32> = (0..48000).map(|n| 0.5 * (2.0 * PI * 60.0 * n as f64 / 48000.0).sin() as f32).collect();
+        for (i, packet) in s.chunks_mut(480).enumerate() {
+            if i == 52 {
+                change(&mut eq);
+            } else if i == 60 {
+                after(&mut eq);
+            }
+            eq.process(packet);
+        }
+        s[24000..].windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()))
+    }
+
+    #[test]
+    fn no_change_clicks() {
+        let bass = Preset { preamp_db: -6.0, bands: vec![Band { kind: Kind::LowShelf, fc: 100.0, gain_db: 6.0, q: 0.7 }] };
+        let two = Preset { preamp_db: -6.0, bands: vec![bass.bands[0], Band { kind: Kind::Peak, fc: 3000.0, gain_db: -4.0, q: 1.0 }] };
+        for (what, step) in [
+            ("flat to bass", steepest(&Preset::default(), |eq| eq.retune(&bass), |_| {})),
+            ("a band more", steepest(&bass, |eq| eq.retune(&two), |_| {})),
+            ("loud", steepest(&bass, |eq| eq.follow(true, true), |_| {})),
+            ("off and on", steepest(&bass, |eq| eq.follow(false, false), |eq| eq.follow(true, false))),
+        ] {
+            assert!(step < 0.012, "{what}: {step}");
+        }
+    }
+
+    #[test]
+    fn silence_leaves_nothing_behind_and_a_broken_sample_is_forgotten() {
+        let bands = vec![Band { kind: Kind::LowShelf, fc: 30.0, gain_db: 6.0, q: 0.7 }, Band { kind: Kind::Peak, fc: 30000.0, gain_db: 6.0, q: 0.0 }];
+        let mut eq = Eq::new(&Preset { preamp_db: 0.0, bands }, 48000.0, 2);
+        eq.process(&mut [0.5; 960]);
+        for _ in 0..3000 {
+            eq.process(&mut [0.0; 960]);
+        }
+        assert!(eq.curve.state.iter().flatten().all(|v| *v == 0.0), "{:?}", eq.curve.state);
+        eq.process(&mut [f32::NAN; 960]);
+        let mut next = [0.5; 960];
+        eq.process(&mut next);
+        assert!(next.iter().all(|x| x.is_finite()), "and a band above the sample rate or without a width stays in bounds");
+    }
+
+    /// The filters of a preset with as many bands took over the old ones' memory, wherever those were: a bass filter
+    /// handed a treble filter's memory rang at +20 dBFS (2026-12-27).
+    #[test]
+    fn a_preset_with_as_many_bands_does_not_thump() {
+        let one = |kind, fc, gain_db| Preset { preamp_db: 0.0, bands: vec![Band { kind, fc, gain_db, q: 1.0 }] };
+        for (what, from, to) in [
+            ("treble to bass", one(Kind::Peak, 8000.0, 6.0), one(Kind::Peak, 40.0, 3.0)),
+            ("mids to bass", one(Kind::Peak, 3000.0, 6.0), one(Kind::Peak, 60.0, 3.0)),
+            ("shelf to peak", one(Kind::HighShelf, 3000.0, 6.0), one(Kind::Peak, 3000.0, 3.0)),
+            ("a slider dragged", one(Kind::Peak, 1000.0, 3.0), one(Kind::Peak, 1100.0, 3.5)),
+            ("boost to cut", one(Kind::LowShelf, 100.0, 9.0), one(Kind::LowShelf, 100.0, -9.0)),
+        ] {
+            let peak = |s: &[f32]| s.iter().fold(0f32, |m, x| m.max(x.abs()));
+            let tone = |from: usize| (from..from + 480).map(|n| 0.25 * (2.0 * PI * from_hz(what) * n as f64 / 48000.0).sin() as f32).collect::<Vec<_>>();
+            let mut eq = Eq::new(&from, 48000.0, 1);
+            let (mut before, mut after) = (0f32, 0f32);
+            for i in 0..200 {
+                if i == 100 {
+                    eq.retune(&to);
+                }
+                let mut packet = tone(i * 480);
+                eq.process(&mut packet);
+                if i >= 100 { after = after.max(peak(&packet)) } else if i >= 50 { before = before.max(peak(&packet)) }
+            }
+            assert!(after < before.max(0.25) * 1.25, "{what}: {before} before, {after} after");
+        }
+        fn from_hz(what: &str) -> f64 {
+            match what { "treble to bass" => 8000.0, "boost to cut" => 60.0, "a slider dragged" => 1000.0, _ => 3000.0 }
+        }
+    }
+
+    /// A stereo sound on a 7.1 output: six sides of silence cost as much as six of music.
+    #[test]
+    fn silent_sides_are_skipped_and_nothing_else_changes() {
+        let preset = Preset { preamp_db: -3.0, bands: vec![Band { kind: Kind::LowShelf, fc: 100.0, gain_db: 6.0, q: 0.7 }, Band { kind: Kind::Peak, fc: 3000.0, gain_db: -4.0, q: 1.0 }] };
+        let sound = |n: usize| if n < 960 { (n as f32 * 0.13).sin() * 0.5 } else { 0.0 };
+        let mut wide = Eq::new(&preset, 48000.0, 8);
+        let mut mono = Eq::new(&preset, 48000.0, 1);
+        for packet in 0..6 {
+            let mut eight: Vec<f32> = (0..480).flat_map(|i| { let mut f = [0.0; 8]; f[1] = sound(packet * 480 + i); f }).collect();
+            let mut one: Vec<f32> = (0..480).map(|i| sound(packet * 480 + i)).collect();
+            wide.process(&mut eight);
+            mono.process(&mut one);
+            assert!(eight.chunks_exact(8).zip(&one).all(|(f, x)| f[1] == *x && f[0] == 0.0 && f[7] == 0.0), "packet {packet}: what rings on after the sound is still heard");
+        }
     }
 }

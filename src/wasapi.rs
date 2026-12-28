@@ -354,9 +354,8 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                 }
                 channel.reduction.feed(&[compressor.process(&mut scratch)]);
                 let before_eq = peak_of(&scratch);
-                if !shared.bypassed() {
-                    eq.process(&mut scratch);
-                }
+                eq.follow(!shared.bypassed(), shared.loud());
+                eq.process(&mut scratch);
                 if analysing {
                     channel.tap(true, &scratch, out_ch, rate as f32);
                 }
