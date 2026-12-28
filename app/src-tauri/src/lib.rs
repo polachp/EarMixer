@@ -74,7 +74,7 @@ fn agent_reply(bridge: State<std::sync::Arc<UiBridge>>, id: u64, message: Option
 }
 
 /// Opens or closes the MCP endpoint. Returns its URL while open.
-#[tauri::command]
+#[tauri::command(async)] // waits for the old endpoint's thread
 fn set_agent(app: State<App>, bridge: State<std::sync::Arc<UiBridge>>, enabled: bool, token: String) -> Result<Option<String>, String> {
     let mut server = app.agent.lock().unwrap();
     *server = None; // frees the port before it is taken again
@@ -167,7 +167,7 @@ fn parse_preset(text: String) -> freeseries::eq::Import {
 }
 
 /// The output Windows plays to by default, so setup can tell when the virtual device has taken over.
-#[tauri::command]
+#[tauri::command(async)]
 fn default_output() -> Option<String> {
     Wasapi.default_output_id()
 }
@@ -595,7 +595,7 @@ fn mic_spectrum(mic: State<Mic>, bands: usize) -> Option<Vec<f32>> {
     mic.0.settings.spectrum(bands.clamp(8, 256))
 }
 
-#[tauri::command]
+#[tauri::command(async)] // waits while the mic is being opened, and the window must not
 fn mic_snapshot(mic: State<Mic>) -> MicSnapshot {
     let s = mic.0.state.lock().unwrap();
     MicSnapshot { running: s.session.is_some() && mic.0.alive.load(std::sync::atomic::Ordering::Relaxed), error: s.error.clone() }
@@ -657,12 +657,26 @@ fn set_shown(window: &tauri::WebviewWindow, shown: bool) {
     let _ = if shown { webview.show().and(window.show()) } else { window.hide().and(webview.hide()) };
 }
 
-#[tauri::command]
+/// Minimised, the page counts as visible to WebView2 and paints on. So the webview goes with the window here too, as it
+/// does in the tray, and comes back with it. Windows says "resized" for both ways.
+fn follow_minimize(window: &tauri::Window) {
+    static HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let Some(main) = window.app_handle().get_webview_window("main") else { return };
+    let webview: &tauri::Webview<_> = main.as_ref();
+    if window.is_minimized().unwrap_or(false) {
+        HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = webview.hide();
+    } else if window.is_visible().unwrap_or(false) && HIDDEN.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        let _ = webview.show(); // not for a window in the tray: `show_main` does that
+    }
+}
+
+#[tauri::command(async)] // starts schtasks.exe and waits for it
 fn starts_with_windows(app: State<App>) -> Result<bool, String> {
     app.autostart.is_enabled()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_starts_with_windows(app: State<App>, enabled: bool) -> Result<(), String> {
     // A dev build would register target\debug\...exe, which needs the Vite server and breaks at boot.
     if cfg!(debug_assertions) {
@@ -1110,6 +1124,7 @@ pub fn run() {
                     _ => {}
                 }
             }
+            ("main", WindowEvent::Resized(_)) => follow_minimize(window),
             (quick::FLYOUT, WindowEvent::Focused(false)) => quick::blurred(window.app_handle()),
             (quick::WIDGET, WindowEvent::Moved(to)) => quick::widget_moved(window.app_handle(), *to),
             _ => {}

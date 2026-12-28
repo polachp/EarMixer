@@ -22,7 +22,7 @@ The details behind the [README](../README.md), as of December 2026. What was mea
 
 ## The Mixer and the outputs
 
-Game and Media each have their own volume, EQ and apps; Chat is one more device you add when Discord should have its own fader. The balance slider, and the game and chat dial on a supported headset, answer one question: more of the people, or more of everything else? Chat on one side, Game and Media together on the other; the far side only ever gets quieter, and each side says by how many dB. The Output column has the volume and Mute for all of it, one for every output, and meters the mix that reaches your headphones. While another window has the focus, the meters and the spectrum are drawn about 10 times a second, so they take less from a game.
+Game and Media each have their own volume, EQ and apps; Chat is one more device you add when Discord should have its own fader. The balance slider, and the game and chat dial on a supported headset, answer one question: more of the people, or more of everything else? Chat on one side, Game and Media together on the other; the far side only ever gets quieter, and each side says by how many dB. The Output column has the volume and Mute for all of it, one for every output, and meters the mix that reaches your headphones. While another window has the focus, the meters and the spectrum are drawn about 10 times a second, so they take less from a game, and while it is minimised or in the tray not at all.
 
 ![Devices: the outputs in order, the one in use in green](images/devices.png)
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
-import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, Snapshot, StartupApi, Status, TrayApi, WindowApi } from "./api";
+import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, AutoEqEntry, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Plan, Preset, SetupApi, Snapshot, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { quickRow, trayPick } from "./tray";
 import type { QuickState } from "./tray";
 import { hotkeysWith } from "./hotkeys";
@@ -14,7 +14,7 @@ import { shareLevels } from "./headroom";
 import { HeadsetCheck } from "./HeadsetCheck";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, micSound, onThisPc, plannedNoiseRemoval, pushUndo, withMicSound } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, micSound, onThisPc, plannedNoiseRemoval, pushUndo, spaced, withMicSound } from "./store";
 import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, UndoStep } from "./store";
 import { levelMatch, skippedText } from "./eqmath";
 import { checkedToday, isNewer } from "./updates";
@@ -37,6 +37,8 @@ const NAV_ICONS = {
 const TITLES: Partial<Record<View, string>> = { mixer: "Mixer", devices: "Devices", ear: "Ear test", mic: "Mic", plugins: "Plugins", settings: "Settings", log: "Log", setup: "Set up EarShotMixer" };
 /** Pages reached from Settings keep it lit in the sidebar. */
 const UNDER_SETTINGS = new Set<View>(["log"]);
+/** How often a drag sends the engine its next step. */
+const PLAN_MS = 33;
 
 interface AppProps {
   engine: EngineApi;
@@ -175,9 +177,24 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
 
   const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
   useEffect(
-    () => void settings.save(now),
+    () => settings.saveSoon(now),
     [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, mic, updates, unreadable],
   );
+
+  const [plan] = useState(() => spaced(PLAN_MS, (next: Plan | null) => void engine.setPlan(next)));
+  // Nothing stays held back once the page can be gone.
+  const flush = useCallback(() => (settings.flush(), plan.flush()), [settings, plan]);
+  useEffect(() => {
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("blur", flush);
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("blur", flush);
+      document.removeEventListener("visibilitychange", flush);
+      flush(); // started over with imported settings: the old plan must not come after the new one
+    };
+  }, [flush]);
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
   // A monitor comes back from a restart under a new endpoint id; the saved entry follows it.
@@ -369,8 +386,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const nothing = !shape && (!running || listed);
   useEffect(() => {
     const now = latest.current;
-    if (shape || nothing) void engine.setPlan(shape ? { channels: now.plannedChannels, outputs: now.planned.map((o) => ({ id: o.id, preset: o.correction?.preset ?? FLAT })) } : null);
-  }, [engine, shape, nothing]);
+    if (shape) plan.soon({ channels: now.plannedChannels, outputs: now.planned.map((o) => ({ id: o.id, preset: o.correction?.preset ?? FLAT })) });
+    else if (nothing) plan.now(null);
+  }, [plan, shape, nothing]);
 
   // Windows keeps an app pinned to a channel's device whether EarShotMixer runs or not, and without the
   // engine that device is a dead end. So quitting hands every app back to the Windows default
@@ -452,15 +470,14 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   });
 
   // Stable identities: the graph restarts its analyser loop when these change.
-  // Nothing is playing, so there is nothing to analyse: say so without asking the engine
-  // 30 times a second. The graph clears itself when it is handed null.
-  const spectrum = useCallback(() => (audioOn ? engine.spectrum(96) : Promise.resolve(null)), [engine, audioOn]);
+  // Null: nothing is playing, so the graph clears itself and rests.
+  const spectrum = useMemo(() => (audioOn ? () => engine.spectrum(96) : null), [engine, audioOn]);
   // Each for the page that is open and for the agent, who may listen at the same time.
   const [pageLevels, agentLevels] = useMemo(() => shareLevels(engine.levels, 2), [engine]);
   const [pageVoice, agentVoice] = useMemo(() => shareLevels(async () => ({ peak: await p.mic.level() }), 2).map((read) => async () => (await read()).peak), [p.mic]);
   const setAnalysing = useCallback((on: boolean) => void engine.setAnalysing(on), [engine]);
   const micLive = mic.on && micStatus.running; // the status is not asked for while the mic is off, so it goes stale
-  const micSpectrum = useCallback(() => (micLive ? p.mic.spectrum(96) : Promise.resolve(null)), [p.mic, micLive]);
+  const micSpectrum = useMemo(() => (micLive ? () => p.mic.spectrum(96) : null), [p.mic, micLive]);
   const setMicAnalysing = useCallback((on: boolean) => void p.mic.setAnalysing(on).catch(() => {}), [p.mic]);
 
   const fullNameOf = (id: string) => devices.find((d) => d.id === id)?.name ?? outputs.find((o) => o.id === id)?.name ?? "Unknown device";
@@ -572,9 +589,26 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     if (result) follow(result);
   }, [openApps, appPresets, assignments, testing, layout]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** For whatever waited (a download, a file being read): the page has moved on since the render it started in. */
+  const fresh = useRef({ now, activeId, presetsOf, loadPreset });
+  fresh.current = { now, activeId, presetsOf, loadPreset };
+  /** Counts the choices per output, so a download that comes in after another choice is dropped. */
+  const corrections = useRef<Record<string, number>>({});
+  const chooseCorrection = (outputId: string) => (corrections.current[outputId] = (corrections.current[outputId] ?? 0) + 1);
   const applyCorrection = (outputId: string, correction: SavedOutput["correction"]) => {
-    setOutputs(outputs.map((o) => (o.id === outputId ? { ...o, correction } : o)));
-    if (outputId === activeId) engine.setPreset(correction?.preset ?? FLAT);
+    chooseCorrection(outputId);
+    setOutputs((old) => old.map((o) => (o.id === outputId ? { ...o, correction } : o)));
+    if (outputId !== fresh.current.activeId) return;
+    plan.flush(); // a plan held back still has the old one in it
+    engine.setPreset(correction?.preset ?? FLAT);
+  };
+  /** False: another correction was chosen for that output meanwhile, or it was removed. */
+  const downloadCorrection = async (outputId: string, entry: AutoEqEntry) => {
+    const choice = chooseCorrection(outputId);
+    const { preset } = await engine.parsePreset(await p.autoEq.fetchPreset(entry));
+    if (choice !== corrections.current[outputId] || !fresh.current.now.outputs.some((o) => o.id === outputId)) return false;
+    applyCorrection(outputId, { name: entry.name, source: entry.source, path: entry.path, preset });
+    return true;
   };
 
   // Shortcuts arrive while a game has the screen, so they act on the latest state without the
@@ -689,7 +723,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     spectrum: async (bands, channel) => {
       engine.setAnalysing(true);
       clearTimeout(analyserOff.current);
-      analyserOff.current = window.setTimeout(() => viewRef.current !== "channel" && engine.setAnalysing(false), 1500);
+      analyserOff.current = window.setTimeout(() => (viewRef.current !== "channel" || document.hidden) && engine.setAnalysing(false), 1500);
       return channel ? engine.channelSpectrum(channel.key, channel.afterEq, bands) : engine.spectrum(bands);
     },
     mixPeak: async () => (await agentLevels()).unlimited ?? 0,
@@ -702,7 +736,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       if (!editing) return false;
       if (name === null) return applyCorrection(editing.id, null), true;
       const entry = (await p.autoEq.index()).find((e) => e.name === name);
-      if (entry) applyCorrection(editing.id, { name: entry.name, source: entry.source, path: entry.path, preset: (await engine.parsePreset(await p.autoEq.fetchPreset(entry))).preset });
+      if (entry && !(await downloadCorrection(editing.id, entry))) throw new Error("not applied: another correction was chosen for that output meanwhile, or the output was removed");
       return !!entry;
     },
     mic: async () => {
@@ -717,13 +751,16 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     micSpectrum: async (bands) => {
       p.mic.setAnalysing(true);
       clearTimeout(micAnalyserOff.current);
-      micAnalyserOff.current = window.setTimeout(() => viewRef.current !== "mic" && p.mic.setAnalysing(false), 1500);
+      micAnalyserOff.current = window.setTimeout(() => (viewRef.current !== "mic" || document.hidden) && p.mic.setAnalysing(false), 1500);
       return p.mic.spectrum(bands);
     },
   };
   useEffect(() => {
     const version = p.info.about().then((a) => a.version, () => "unknown");
-    const answer = async (message: string) => createAgent(agentHost.current, await version)(message);
+    const answer = async (message: string) => {
+      const known = await version; // before the state is looked at, not after
+      return createAgent(agentHost.current, known)(message);
+    };
     const stop = p.agent.subscribe(answer);
     return () => void stop.then((unsubscribe) => unsubscribe());
   }, [p.agent, p.info]);
@@ -770,8 +807,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         onFlat={() => loadPreset(key, { name: "Flat", preset: FLAT })}
         onImport={async (name, text) => {
           const { preset, skipped } = await engine.parsePreset(text);
+          const { builtin, library } = fresh.current.presetsOf(key);
           const named = { name: freeName(library, name, builtin), preset: key === "mic" ? { ...preset, preampDb: 0 } : preset };
-          loadPreset(key, named);
+          fresh.current.loadPreset(key, named);
           changeLibrary(key, (old) => [...old, named]); // a file someone went to get is theirs to keep
           const noPreamp = preset.preampDb !== named.preset.preampDb && `The preamp of ${preset.preampDb} dB was left out: Mic volume sets the mic's level.`;
           return [skippedText(named.name, skipped), noPreamp].filter(Boolean).join(" ") || null;
@@ -1168,12 +1206,12 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               // An app the file puts on no channel is let go first: a pin still there would be taken over as if the user had made it.
               const open = await p.apps.list().catch(() => []);
               await Promise.allSettled(open.filter((a) => assignments[a.name] && !next.assignments[a.name]).map((a) => p.apps.assign(a.pid, null)));
-              if (!settings.save(onThisPc(next, now))) throw new Error("the old ones can't be read, and there is no room to keep a copy of them");
+              if (!settings.save(onThisPc(next, fresh.current.now))) throw new Error("the old ones can't be read, and there is no room to keep a copy of them");
               p.onImported(file);
             }}
             onExport={p.info.saveExport}
             onOpenDownloads={() => void p.info.openDownloads().catch(() => {})}
-            onQuit={p.win.quit}
+            onQuit={() => (flush(), p.win.quit())}
             onSetup={() => setView("setup")}
             onLog={() => setView("log")}
             onOpenLogFolder={p.log.openFolder}
@@ -1254,7 +1292,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             setup={p.setup}
             autoEq={p.autoEq}
             onCorrection={applyCorrection}
-            onLoadAutoEq={async (id, entry) => applyCorrection(id, { name: entry.name, source: entry.source, path: entry.path, preset: (await engine.parsePreset(await p.autoEq.fetchPreset(entry))).preset })}
+            onLoadAutoEq={async (id, entry) => void (await downloadCorrection(id, entry))}
             openCorrection={openCorrection}
             onRule={(id, key) => setRule(id, key, null)}
             onEarTest={() => setView("ear")}

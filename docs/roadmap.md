@@ -824,3 +824,27 @@ Ours:
 Not taken: upstream's handling of an installed FxSound, and its longer wait for a new device to show up.
 
 Checked: tests with made-up devices and refusals, `check.ps1`, the journeys, the dry run of `setup.ps1`, and that the installer with the changed uninstall step builds. **Not checked:** a real shutdown, a real uninstall, a real install of the driver, and that Windows still moves the default while it shuts down.
+
+## The window paints and saves less, and a late download no longer undoes newer changes (2026-12-28, issue #123)
+
+By idea from upstream (noxire-dev/freeseries `34c4bf1`, `e424db9`), onto `app/src/paint.ts` from issue #114.
+
+**Painting**
+- Minimised, the webview is hidden with its window, as it is in the tray (`follow_minimize` in `lib.rs`). Before, WebView2 called it visible and it painted about 10 times a second.
+- With the focus, `paintLoop` waits with a timer and then asks for one frame. The Mixer asks for about 20 frames a second and an EQ page for up to 50, where both asked for every frame of the monitor. How often something is painted stays as it was.
+- The analyser rests while nothing plays, and the engine stops analysing for a page in the tray.
+- The mic's level renders by itself and not with the whole Mic page. An edit of a curve renders the editor once, not twice.
+
+**Saving**
+- A drag saves its first step at once, then at most four times a second, and always its last step. It sends the engine at most 30 plans a second. A test drag of 60 steps in about half a second saved 60 times before; now it is 8 at most.
+- Losing the focus, going to the tray, Quit in Settings and an import write what is held back. When Windows shuts down or the app crashes within a quarter of a second after a change, that change can be missing.
+
+**Bugs**
+- A headphone correction that finished downloading wrote back the outputs from when it was asked for: an output added meanwhile was gone. One that was removed or replaced meanwhile came back. The agent's tool did the same; it now says when a correction was not applied for that reason.
+- A preset file that was read slowly put the sound from before the wait under Undo.
+- One failed look at the apps left its notice in the Mixer for good.
+- Five commands no longer wait on the window's own thread, among them the mic's state while the mic is being opened.
+
+**Not taken** from upstream: meters that move by `transform` in place of `clip-path`. Upstream measured 4 to 5 ms of painting a second for it.
+
+Checked: `npm run check`, `check.ps1`, and the journeys, five new ones among them. **Not measured:** CPU and GPU, before or after. **Not checked:** the minimised window in a real WebView2, how it looks when it comes back, and the installed app.
