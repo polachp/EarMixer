@@ -849,7 +849,7 @@ By idea from upstream (noxire-dev/freeseries `34c4bf1`, `e424db9`), onto `app/sr
 
 Checked: `npm run check`, `check.ps1`, and the journeys, five new ones among them. **Not measured:** CPU and GPU, before or after. **Not checked:** the minimised window in a real WebView2, how it looks when it comes back, and the installed app.
 
-## One lead of 22 ms in place of two margins of 32 (2026-12-28, issue #125, simulation only)
+## One lead of 22 ms in place of two margins of 32 (2026-12-28, issue #125)
 
 Playback kept 12 ms in each channel's queue and 20 ms in the output's buffer, and they didn't help each other: a late packet ran the queue dry, and silence was written while the output still held 10 ms or more. Ported from upstream (noxire-dev/freeseries `0be4f1e`, `0e9798a`): `Playback` in `src/wasapi.rs` keeps 22 ms over both together. It writes what every channel that is going has ready, deepens by 10 ms up to 52 when it ran out, and takes 10 back after a quiet minute. The output's buffer has room for 60 ms; room is not delay.
 
@@ -873,7 +873,7 @@ Playback kept 12 ms in each channel's queue and 20 ms in the output's buffer, an
 
 The warning about a late wake now starts at 30 ms and not at 20, because that is when the output is empty, and leaves out gaps over 5 s (sleep). So its count can't be compared with older logs.
 
-**Only differences between columns mean anything, and nothing here ran on hardware.** To measure on real devices, on this branch and on the commit before it, with EarShotMixer quit first (Settings, Quit):
+**In that table only differences between columns mean anything.** To measure on real devices, on this branch and on the commit before it, with EarShotMixer quit first (Settings, Quit):
 
 ```
 cargo run --release                                                  # lists the devices with their numbers, plays nothing
@@ -883,3 +883,22 @@ cargo run --release --example soak -- <EarShotMixer#> <output#> 600            #
 ```
 
 `latency` three times per output and version; the difference between the versions counts. `soak` not right after `latency`. Check the device names they print. Then a day of listening, with the log's "playback ran dry" lines counted.
+
+**Measured the same day on the owner's PC, nobody at it**, the CLI engine of `main` and of this branch in turn, all three channels captured, sound in Game only. The load was made up: 8 threads, two of them busy all the time, with other work on the PC going on beside it.
+
+| | Two margins | One lead |
+|---|---|---|
+| Delay, speakers, `latency` | 29.7, 27.9, 21.7 ms | 20.2, 20.1, 20.2 ms |
+| Delay, speakers, `latency` with `render` | 60.3, 57.7, 60.2 ms | 45.2, 50.1, 50.2 ms |
+| Delay, G535 receiver, headset off | 27.6, 21.0 ms | 7.8, 16.0 ms |
+| Tone, 10 min, CPU 71 / 80 % | 0 gaps | 0 gaps |
+| Tone, 2 x 10 min under load, CPU 90 to 97 % | 0 gaps | 0 gaps |
+| 353 sounds from a pause, CPU 70 / 76 % | 0 gaps | 0 gaps |
+| 353 sounds from a pause under load, CPU 95 % | 0 gaps | 0 gaps |
+| "Playback ran dry" in the engine's log | 0 | 1 |
+
+- `soak` now records both ends and counts every silence from half a millisecond up; before it saw only gaps over about 4 ms and could not tell its own from the engine's.
+- The one "ran dry" came within five seconds of the engine starting. `soak` leaves out the tone's first second, so whether it was in the sound is not known. In another run the new version was held up for 45 ms once, without a gap in the tone.
+- The four runs with pauses each have 8 to 10 short silences with the same lengths in the same order, on the speakers and not at the input: one Windows sound in a pause, not a gap. The phase jumps in the long tones last 0.3 s each and are probably the same sound. A gap under such a sound would not have been seen.
+- **An hour without a gap proves little.** The owner's log has a second that ran dry about every four hours, so an hour each can't tell the versions apart at that rate. It rules out only something much worse.
+- Not measured: the headset switched on, a real game, the app itself.
