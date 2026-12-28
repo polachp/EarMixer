@@ -1,5 +1,17 @@
 # Headset hardware
 
+## Supported headsets
+
+| Headset | What the plugin shows | Tried |
+|---|---|---|
+| Arctis Nova Pro Wireless | battery, on or off, mic mute, the dial, its display | in daily use |
+| Logitech G535 | battery, charging, on or off | read with a probe, the plugin itself not yet |
+
+Any other headset plays and records too. "Detect headset features" in Plugins checks what it reports.
+The names are their makers' trademarks; EarShotMixer is not affiliated with them.
+
+## Sources
+
 The protocol below was read out of other projects' source; what EarShotMixer has checked on real
 hardware itself is listed under "What is built". Sources: Arctis Sound Manager
 (loteran/Arctis-Sound-Manager, GPL-3.0-or-later, itself built on elegos/Linux-Arctis-Manager,

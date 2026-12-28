@@ -3,7 +3,7 @@ name = "freeseries"
 version = "0.3.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
-description = "Parametric EQ and virtual mixer for Windows that keeps your own Dolby Atmos or DTS: a free SteelSeries Sonar alternative"
+description = "Free, open-source game audio for Windows: a Game / Media / Chat mixer, an EQ per channel, loudness equalization and a clean microphone, for any headset"
 repository = "https://github.com/polachp/EarShotMixer"
 readme = "README.md"
 

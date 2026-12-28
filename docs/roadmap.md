@@ -695,6 +695,14 @@ Now there is one setting, "Switch outputs and microphones automatically", shown 
 
 Checked: `check.ps1` and the journeys on the mock backend, `headset-off-mic` among them, which fails without the change. **Not checked:** the installed app with a real headset switched off and on.
 
+## The presentation names no other brands (2026-12-28, issue #106)
+
+The README, the guide, the package descriptions and the app's hints about spatial sound no longer name other companies' audio software or formats. They talk about gaming, long sessions and holding loud sounds down (loudness equalization, the limiter). They don't say the app protects hearing: loudness at the ear depends on the Windows volume and the headset, and nothing here measures it. The README pictures use a sample headset without a brand (`?g535=sample`). Names stay in `docs/headsets.md`, the headset plugins, the third-party notices and the technical records.
+
+The handling of `\\?\` paths in `setup.ps1` was written anew. Old and new gave the same result in Windows PowerShell 5.1 for drive, share, plain and relative paths.
+
+**Not checked:** a real elevated install with the new lines.
+
 ## An output that restarts, dies or won't open (2026-12-28, issue #105)
 
 The engine loop from upstream (noxire-dev/freeseries `d4755c4`, `59aea92`, `4494558`, `0e9798a`), ported by hand. Before it, measured on fake devices: an output that opens and dies at once was reopened 192 times a second and the next one never got the audio; a headset that restarted for 150 ms sent the audio to the speakers for 1.85 s; one failed device listing cut healthy audio for about 0.5 s; 60 steps of a volume drag listed all devices 60 times.
