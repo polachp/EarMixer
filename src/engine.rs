@@ -228,15 +228,20 @@ pub(crate) fn apply_gain(samples: &mut [f32], frame: usize, heard: &mut f32, gai
     }
 }
 
+/// A sample as it comes from an app or a microphone, fit for everything behind it. Those stages remember what they
+/// heard, and to RNNoise's library a NaN is undefined behaviour. No sound is 18 dB over full scale.
+pub(crate) fn sound(x: f32) -> f32 {
+    if x.is_finite() { x.clamp(-8.0, 8.0) } else { 0.0 }
+}
+
 /// One captured frame on an output with `out_ch` channels. Left and right stay left and right: a 5.1 or 7.1 output keeps
-/// quiet on the speakers there is nothing for, and a mono one (a headset in a call) gets both sides. A sample that is
-/// no number is silence: every stage behind this one remembers what it heard.
+/// quiet on the speakers there is nothing for, and a mono one (a headset in a call) gets both sides.
 pub(crate) fn fit(frame: &[f32], out_ch: usize) -> impl Iterator<Item = f32> + '_ {
     (0..out_ch).map(move |ch| match frame {
         [one] => if ch < 2 { *one } else { 0.0 },
         [left, right, ..] if out_ch == 1 => (left + right) / 2.0,
         _ => frame.get(ch).copied().unwrap_or(0.0),
-    }).map(|x| if x.is_finite() { x } else { 0.0 })
+    }).map(sound)
 }
 
 /// The channel the audio backends run noise removal on (`ChannelDsp::noise_removal`): the voices
@@ -789,7 +794,7 @@ mod tests {
         assert_eq!(on(&[0.25, -0.5], 1), [-0.125]);
         assert_eq!(on(&[0.25, -0.5], 2), [0.25, -0.5]);
         assert_eq!(on(&[0.25], 2), [0.25, 0.25]);
-        assert_eq!(on(&[f32::NAN, f32::INFINITY], 2), [0.0, 0.0], "what an app broke stays out");
+        assert_eq!(on(&[f32::NAN, 1e36], 2), [0.0, 8.0], "what an app broke stays out");
     }
 
     #[test]

@@ -371,3 +371,14 @@ cable's recording end) at 40 %, -14 dB, after every bit of our processing; Disco
 control moves that slider. The mic path now finds the cable's recording end (same driver as the
 cable input) and puts it back to 100 % when the mic starts and whenever it drops, logging the first
 time. Set the level on the real microphone instead.
+
+## The steering was still too eager (2026-12-28, issue #113)
+
+`steer` looked at the least lead of each second. Extra lead for one second was eased out, was missing when the two 10 ms
+clocks slid past each other, and was stretched back in: 3524 of the 5141 log lines of 24 to 28 December. Now extra lead
+is eased out after 30 seconds in a row, and only as much as there was in every one of them. Short means short at every
+wake of the second, not at one. A backlog is still cut at once. The price: up to 30 ms of extra delay can stay for 30
+seconds after a stall.
+
+The first write, and every one after a gap, waited for four packets where the code meant three, because `Feed::ready`
+keeps a frame back. It is 10 ms earlier now.
