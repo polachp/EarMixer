@@ -702,3 +702,13 @@ The README, the guide, the package descriptions and the app's hints about spatia
 The handling of `\\?\` paths in `setup.ps1` was written anew. Old and new gave the same result in Windows PowerShell 5.1 for drive, share, plain and relative paths.
 
 **Not checked:** a real elevated install with the new lines.
+
+## An output that restarts, dies or won't open (2026-12-28, issue #105)
+
+The engine loop from upstream (noxire-dev/freeseries `d4755c4`, `59aea92`, `4494558`, `0e9798a`), ported by hand. Before it, measured on fake devices: an output that opens and dies at once was reopened 192 times a second and the next one never got the audio; a headset that restarted for 150 ms sent the audio to the speakers for 1.85 s; one failed device listing cut healthy audio for about 0.5 s; 60 steps of a volume drag listed all devices 60 times.
+
+Now a session that dies is tried ten times on its own output, 100 ms apart, before the next one gets the audio. An output that doesn't work is left alone for 2 s, doubling to 30 s, while something else plays. A session has to live a minute before its tries start over. A failed listing changes nothing that plays, and a volume or EQ step no longer lists devices. The new output gets its EQ only once the old session is gone, which used to take it for itself. `Engine::refused` names the outputs that should be playing: on their row in Devices, in the status, and in one notification after 10 s.
+
+Different from upstream: a listing that fails during a restart costs one try and not the output; the tries one output used up are not taken from another; an output that is open for a moment between two deaths counts as "Reconnecting" in the engine, not only in the UI; a short new try doesn't repeat the notification.
+
+Checked: the engine's tests on fake devices, `check.ps1` and the journeys on the mock backend, `output-stuck` among them. **Not checked:** any real device: a headset unplugged or restarted, spatial sound switched while playing, a driver that refuses, the notification itself, and the installed app.

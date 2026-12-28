@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
+import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, Snapshot, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, peakDb, totalGainDb } from "./eqmath";
@@ -1526,6 +1526,8 @@ export function Devices(p: {
   /** The headset's model name while it says it is switched off: its output stays listed by Windows, but nothing plays there. */
   headsetAway: string | null;
   status: Status;
+  /** Outputs that should be playing and don't work, by id. */
+  refused: Snapshot["refused"];
   onAutoSwitch(enabled: boolean): void;
   onSource(id: string): void;
   onOutputs(outputs: SavedOutput[]): void;
@@ -1642,7 +1644,13 @@ export function Devices(p: {
             if (p.outputs.length > 1) p.onChoose(o.id); // with one output there is no order to overrule
             if (!p.running) p.onRunning(true);
           }}
-          detail={(o, name) => o.presets && Object.keys(o.presets).length > 0 && <PresetLabels device={name} presets={o.presets} onRemove={(key) => p.onRule(o.id, key)} />}
+          detail={(o, name) =>
+            p.refused[o.id] ? (
+              <span className="device-problem" title={p.refused[o.id].error}>Doesn't work now. Replug it, or switch it off and on.</span>
+            ) : (
+              o.presets && Object.keys(o.presets).length > 0 && <PresetLabels device={name} presets={o.presets} onRemove={(key) => p.onRule(o.id, key)} />
+            )
+          }
         />
       )}
       <p className="hint hint-below">

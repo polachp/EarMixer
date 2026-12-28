@@ -95,6 +95,8 @@ fn set_agent(app: State<App>, bridge: State<std::sync::Arc<UiBridge>>, enabled: 
 struct Snapshot {
     status: Status,
     bypass: bool,
+    /// Outputs that should be playing and don't work, by id.
+    refused: std::collections::HashMap<String, freeseries::engine::Refused>,
 }
 
 #[tauri::command(async)] // off the UI thread: listing activates every endpoint, which blocks while a USB device drops off
@@ -107,6 +109,7 @@ fn snapshot(app: State<App>) -> Snapshot {
     Snapshot {
         status: app.engine.status(),
         bypass: app.engine.dsp.bypassed(),
+        refused: app.engine.refused(),
     }
 }
 
@@ -738,12 +741,15 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
         use tauri_plugin_notification::NotificationExt;
         let handback = WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(state_file) };
         let mut playing_on: Option<String> = None;
-        let (mut output, mut mic) = (Failing::default(), Failing::default());
+        let (mut output, mut better, mut mic) = (Failing::default(), Failing::default(), Failing::default());
         let mut tooltip = String::new();
         loop {
             let now = std::time::Instant::now();
             let status = app.state::<App>().engine.status();
             let (output_problem, tell_output) = output.update(match &status { Status::Reconnecting { error } => Some(format!("No sound: {error}")), _ => None }, now);
+            // Playing, but not where it should. A short "Reconnecting" in between is a new try and not the end of it.
+            let refused = app.state::<App>().engine.refused().into_values().next().filter(|_| output_problem.is_none());
+            let (better_problem, tell_better) = better.update(refused.map(|r| format!("{} doesn't work, so the sound is on another output. Replug it, or switch it off and on.", r.name)), now);
             let mic_error = app.state::<Mic>().0.state.lock().unwrap().error.clone(); // set only while the mic is on
             let (mic_problem, tell_mic) = mic.update(mic_error.map(|e| format!("Mic off: {e}")), now);
 
@@ -770,13 +776,13 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
             }
             playing_on = target;
 
-            for (problem, tell) in [(&output_problem, tell_output), (&mic_problem, tell_mic)] {
+            for (problem, tell) in [(&output_problem, tell_output), (&better_problem, tell_better), (&mic_problem, tell_mic)] {
                 if let (true, Some(problem)) = (tell, problem) {
                     log::warn!("telling the user: {problem}");
                     let _ = app.notification().builder().title("EarShotMixer").body(problem.as_str()).show();
                 }
             }
-            let problems: Vec<String> = [output_problem, mic_problem].into_iter().flatten().collect();
+            let problems: Vec<String> = [output_problem, better_problem, mic_problem].into_iter().flatten().collect();
             let text = std::iter::once(app.package_info().name.clone()).chain(problems.iter().cloned()).collect::<Vec<_>>().join("
 ");
             if text != tooltip {
