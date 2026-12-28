@@ -32,7 +32,8 @@ interface Props {
   /** False while a preset change is animating: what's drawn isn't what an edit would change. */
   interactive: boolean;
   /** dBFS per log-spaced band of what is playing; null when there is nothing to show. */
-  spectrum(): Promise<number[] | null>;
+  /** Itself null while nothing plays. */
+  spectrum: (() => Promise<number[] | null>) | null;
   onSelect(index: number | null): void;
   onChange(index: number, band: Band): void;
   onAdd(band: Band): void;
@@ -168,24 +169,32 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
   };
 
   // The analyser paints straight onto a canvas, outside React: 30 frames a second must not
-  // re-render the editor.
+  // re-render the editor. It rests while nothing plays.
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current!;
     const ctx = el.getContext("2d")!;
     const dpr = window.devicePixelRatio || 1;
     el.width = Math.round(size.w * dpr);
-    el.height = Math.round(size.h * dpr);
+    el.height = Math.round(size.h * dpr); // clears it too
+    if (!spectrum) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const bottom = PAD.top + plot.h;
 
     let held: number[] = [];
+    let blank = true;
+    const clear = () => {
+      if (!blank) ctx.clearRect(0, 0, size.w, size.h); // touching a canvas costs a frame, also when nothing changes on it
+      blank = true;
+    };
     const fill = ctx.createLinearGradient(0, PAD.top, 0, bottom);
     fill.addColorStop(0, "rgb(237 237 238 / 0.10)");
     fill.addColorStop(1, "rgb(237 237 238 / 0.01)");
     const draw = (levels: number[] | null, steps: number) => {
-      ctx.clearRect(0, 0, size.w, size.h);
-      if (!levels) return (held = []);
+      if (!levels) {
+        held = [];
+        return clear();
+      }
       held = levels.map((db, i) => Math.max(db, (held[i] ?? ANALYSER_BOTTOM_DB) - RELEASE_DB * steps));
       const points = held.map((db, i) => {
         const hz = F_MIN * (F_MAX / F_MIN) ** ((i + 0.5) / held.length);
@@ -199,7 +208,9 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
         contour.quadraticCurveTo(points[i][0], points[i][1], (points[i][0] + points[i + 1][0]) / 2, (points[i][1] + points[i + 1][1]) / 2);
       }
       contour.lineTo(PAD.left + plot.w, points[points.length - 1][1]);
-      if (points.every(([, py]) => py >= bottom - 0.5)) return; // silence
+      if (points.every(([, py]) => py >= bottom - 0.5)) return clear(); // silence
+      clear();
+      blank = false;
       // One live line with a faint fill under it: the curve stays the thing to look at.
       const body = new Path2D(contour);
       body.lineTo(PAD.left + plot.w, bottom);

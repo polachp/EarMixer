@@ -805,6 +805,39 @@ import { localSettings } from "./store.ts";
   full = false;
   if (s.save(saved)) throw new Error("save says when it kept nothing"); // an import relies on it
   if (saved.unreadable?.copied !== false || kept.get("s") !== "{broken" || s.text(saved.unreadable) !== "{broken") throw new Error(`no room: ${JSON.stringify(saved.unreadable)}`);
+
+  // A drag: its first step is saved at once, its last one always. A save that replaces everything also drops what is held.
+  full = false;
+  kept.clear();
+  const drag = localSettings("d");
+  const base = drag.load();
+  const saveSoon = (balance: number) => drag.saveSoon({ ...base, balance });
+  const expect = (want: number, what: string) => {
+    const got = JSON.parse(kept.get("d")!).balance;
+    if (got !== want) throw new Error(`${what}: saved ${got}, not ${want}`);
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  saveSoon(0.1);
+  expect(0.1, "the first step is saved at once");
+  saveSoon(0.2);
+  saveSoon(0.3);
+  expect(0.1, "a drag is held back");
+  drag.flush();
+  expect(0.3, "quitting saves the last step");
+  saveSoon(0.4);
+  await wait(300);
+  expect(0.4, "the last step comes by itself");
+  saveSoon(0.5);
+  saveSoon(0.6);
+  drag.save({ ...base, balance: 0.9 });
+  await wait(300);
+  expect(0.9, "imported settings replace what was held");
+  saveSoon(0.5);
+  saveSoon(0.6);
+  kept.set("d", JSON.stringify({ ...base, balance: 0 }));
+  drag.flush();
+  expect(0, "settings that were cleared or replaced elsewhere stay so");
+
   if (real) Object.defineProperty(globalThis, "localStorage", real);
   else delete (globalThis as { localStorage?: unknown }).localStorage;
 }

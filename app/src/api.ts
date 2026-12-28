@@ -556,7 +556,7 @@ export function mockEngine(): EngineApi {
     setBypass: async (bypass) => void (state = { ...state, bypass }),
     setLoud: async () => {},
     setVolume: async (volume) => void ((window as any).outputVolume = volume), // for the journeys
-    setAnalysing: async () => {},
+    setAnalysing: async (on) => void ((window as any).analysing = on), // for the journeys
     // Something that moves like a game, a voice and the two together.
     // `window.mockMix = { unlimited: 1.8, … }` sets any of them.
     levels: async (): Promise<Record<string, number>> => {
@@ -851,10 +851,11 @@ export function mockApps(): AppsApi {
     { pid: 301, name: "Spotify", path: "", device: null, playing: [] },
     { pid: 401, name: "VALORANT-Win64-Shipping", path: "", device: null, playing: [] },
   ];
-  // `apps.close("Spotify")` and `apps.open("Spotify")` in the preview's console.
+  // `apps.close("Spotify")` and `apps.open("Spotify")` in the preview's console. `apps.fail(true)`: Windows doesn't answer.
   const closed = new Set<string>();
-  (window as any).apps = { open: (name: string) => closed.delete(name), close: (name: string) => closed.add(name) };
-  return { list: async () => apps.filter((a) => !closed.has(a.name)).map((a) => ({ ...a })), assign: async (pid, device) => void (apps.find((a) => a.pid === pid)!.device = device), icon: async () => null };
+  let failing = false;
+  (window as any).apps = { open: (name: string) => closed.delete(name), close: (name: string) => closed.add(name), fail: (on: boolean) => (failing = on) };
+  return { list: async () => failing ? Promise.reject("The audio service is not running.") : apps.filter((a) => !closed.has(a.name)).map((a) => ({ ...a })), assign: async (pid, device) => void (apps.find((a) => a.pid === pid)!.device = device), icon: async () => null };
 }
 
 export const mockLog = (): LogApi => ({

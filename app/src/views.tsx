@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, Snapshot, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
@@ -102,37 +102,36 @@ function blend(from: Preset, to: Preset, t: number): Preset {
 function useMorph(preset: Preset, key: string): { shown: Preset; morphing: boolean } {
   const [shown, setShown] = useState(preset);
   const [morphing, setMorphing] = useState(false);
-  const state = useRef({ key, shown: preset });
-  state.current.shown = shown;
+  // An edit doesn't go through `shown`, or it would render the editor twice. `at`: the curve drawn last.
+  const state = useRef({ key, at: preset });
+  if (morphing) state.current.at = shown;
 
   useEffect(() => {
     const still = key === state.current.key || matchMedia("(prefers-reduced-motion: reduce)").matches;
     state.current.key = key;
-    if (still) {
-      setShown(preset);
-      return;
-    }
-    const from = state.current.shown;
+    const from = state.current.at;
+    if (still) return void (state.current.at = preset);
     const began = performance.now();
     let frame = 0;
+    setShown(from);
     setMorphing(true);
+    const end = () => {
+      state.current.at = preset;
+      setMorphing(false);
+    };
     const step = (now: number) => {
       const t = Math.min(1, (now - began) / MORPH_MS);
       if (t < 1) {
         setShown(blend(from, preset, 1 - 2 ** (-10 * t))); // exponential ease-out
         frame = requestAnimationFrame(step);
-      } else {
-        setShown(preset);
-        setMorphing(false);
-      }
+      } else end();
     };
     frame = requestAnimationFrame(step);
     // A hidden window (EarShotMixer lives in the tray) gets no animation frames, and the engine can
     // switch outputs while it's hidden. The timer makes sure the morph always ends.
     const deadline = setTimeout(() => {
       cancelAnimationFrame(frame);
-      setShown(preset);
-      setMorphing(false);
+      end();
     }, MORPH_MS + 80);
     return () => {
       cancelAnimationFrame(frame);
@@ -419,7 +418,7 @@ export function Equalizer(p: {
   /** The channel's colour. */
   accent: string;
   morphKey: string;
-  spectrum(): Promise<number[] | null>;
+  spectrum: (() => Promise<number[] | null>) | null;
   onAnalysing(on: boolean): void;
   onPreset(preset: Preset): void;
   /** Takes the last change back. Null: there is nothing to take back. */
@@ -441,10 +440,15 @@ export function Equalizer(p: {
   noiseRemoval?: { strength: number; at48k: boolean; onChange(strength: number): void };
 }) {
   const { preset, onPreset } = p;
-  // The engine only taps the audio for the analyser while this page is up.
+  // The engine only taps the audio for the analyser while this page is up and somebody can see it.
   useEffect(() => {
-    p.onAnalysing(true);
-    return () => p.onAnalysing(false);
+    const follow = () => p.onAnalysing(!document.hidden);
+    follow();
+    document.addEventListener("visibilitychange", follow);
+    return () => {
+      document.removeEventListener("visibilitychange", follow);
+      p.onAnalysing(false);
+    };
   }, [p.onAnalysing]);
   const onUndo = useRef(p.onUndo);
   onUndo.current = p.onUndo;
@@ -2427,6 +2431,8 @@ export function Mixer(p: {
 }) {
   const [apps, setApps] = useState<AudioApp[]>([]);
   const [error, setError] = useState<string>();
+  /** The apps couldn't be listed. Gone with the next look that works. */
+  const [listError, setListError] = useState<string>();
   const [adding, setAdding] = useState<ExtraChannel | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -2437,10 +2443,10 @@ export function Mixer(p: {
     follow.current = null;
   }, [apps]);
 
-  const refresh = () => p.apps.list().then((a) => setApps(unchanged(a)), (e) => setError(String(e)));
+  const refresh = () => p.apps.list().then((a) => (setApps(unchanged(a)), setListError(undefined)), (e) => setListError(String(e)));
   useEffect(() => {
     refresh();
-    const poll = setInterval(refresh, 3000); // apps come and go
+    const poll = setInterval(() => document.hidden || refresh(), 3000); // apps come and go
     return () => clearInterval(poll);
   }, [p.apps]);
 
@@ -2709,7 +2715,7 @@ export function Mixer(p: {
           </section>
         )}
       </div>
-      {error && <p className="notice">{error}</p>}
+      {(error ?? listError) && <p className="notice">{error ?? listError}</p>}
     </div>
   );
 }
@@ -3534,6 +3540,41 @@ function VoiceSetup(p: {
   );
 }
 
+/** How loud the voice goes out. On its own, so that 20 levels a second don't render the page and its EQ. */
+function MicLevel(p: { level(): Promise<number>; running: boolean; onLevel(peak: number): void; /** Set while the voice setup is measuring. */ tapped: React.RefObject<unknown> }) {
+  const [peak, setPeak] = useState(0);
+  useEffect(() => {
+    if (!p.running) return void setPeak(0);
+    let tick = 0;
+    const poll = setInterval(() => {
+      if (document.hidden) return;
+      // Half as often without the focus, like the other meters, but not while the voice setup is measuring.
+      const slow = !document.hasFocus() && !p.tapped.current;
+      if (slow && tick++ % 2) return;
+      p.level().then((v) => {
+        p.onLevel(v);
+        setPeak((held) => Math.max(v, held * (slow ? 0.64 : 0.8)));
+      }, () => {});
+    }, 50);
+    return () => clearInterval(poll);
+  }, [p.level, p.running, p.onLevel, p.tapped]);
+  const db = Math.min(0, Math.max(METER_FLOOR_DB, toDb(peak))); // what leaves is never over 0: the limiter
+  return (
+    <>
+      <span className="level-meter">
+        <span className="meter meter-wide" role="meter" aria-label="Mic level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Math.round(db)}>
+          <span className="meter-bar" style={{ clipPath: `inset(0 ${(db / METER_FLOOR_DB) * 100}% 0 0)` }} />
+        </span>
+        {/* Where the peaks of normal speech belong: -18 to -6 dBFS. */}
+        <span className="mic-target" aria-hidden="true">
+          <i>Good</i>
+        </span>
+      </span>
+      <output>{p.running ? (db <= METER_FLOOR_DB ? "Silent" : `${Math.round(db)} dBFS`.replace("-", "−")) : "Off"}</output>
+    </>
+  );
+}
+
 /** Where the voice goes: a real microphone, background noise removed, into VB-CABLE, which apps see as a microphone. */
 export function Mic(p: {
   mics: Device[];
@@ -3557,7 +3598,7 @@ export function Mic(p: {
   onRefresh(): void;
   onCableSite(): void;
   /** The outgoing voice, for the Mic EQ's analyser. */
-  spectrum(): Promise<number[] | null>;
+  spectrum: (() => Promise<number[] | null>) | null;
   onAnalysing(on: boolean): void;
   onUndoEq: (() => void) | null;
   onBrowsePresets(): void;
@@ -3572,24 +3613,12 @@ export function Mic(p: {
   const online = (m: { id: string; name: string }) => deviceOnline(m, mics, p.headsetAway);
   const available = mics.filter((d) => !p.mic.list.some((m) => m.id === d.id));
   const running = p.mic.on && p.status.running && !p.status.error;
-  const [peak, setPeak] = useState(0);
   const outputTap = useRef<((peak: number) => void) | null>(null);
-  useEffect(() => {
-    if (!running) return void setPeak(0);
-    let tick = 0;
-    const poll = setInterval(() => {
-      // Half as often without the focus, like the other meters, but not while the voice setup is measuring.
-      const slow = !document.hasFocus() && !outputTap.current;
-      if (slow && tick++ % 2) return;
-      p.level().then((v) => {
-        outputTap.current?.(v);
-        setPeak((held) => Math.max(v, held * (slow ? 0.64 : 0.8)));
-        const now = performance.now();
-        if (now >= settled.current) setOver((held) => overNow(held, v, now));
-      }, () => {});
-    }, 50);
-    return () => clearInterval(poll);
-  }, [p.level, running]);
+  const heard = useCallback((v: number) => {
+    outputTap.current?.(v);
+    const now = performance.now();
+    if (now >= settled.current) setOver((held) => overNow(held, v, now));
+  }, []);
   // A new setting or mic makes the old peak meaningless; readings from before it are still on their way for a moment.
   const [over, setOver] = useState<Over | null>(null);
   const settled = useRef(0);
@@ -3600,7 +3629,6 @@ export function Mic(p: {
   // The voice setup ends (and puts back what it changed) when the mic stops or another one takes over.
   const [settingUp, setSettingUp] = useState(false);
   useEffect(() => setSettingUp(false), [running, p.inUse]);
-  const db = Math.min(0, Math.max(METER_FLOOR_DB, toDb(peak))); // what leaves is never over 0: the limiter
   const { pitch, compressor } = p.mic;
   const setPitch = (change: Partial<MicPitch>) => p.onMic({ ...p.mic, pitch: { ...pitch, ...change } });
 
@@ -3697,16 +3725,7 @@ export function Mic(p: {
             <b>{p.testing ? "You hear yourself" : "Hear how you sound"}</b>
             <small title={testLine}>{testLine}</small>
           </span>
-          <span className="level-meter">
-            <span className="meter meter-wide" role="meter" aria-label="Mic level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Math.round(db)}>
-              <span className="meter-bar" style={{ clipPath: `inset(0 ${(db / METER_FLOOR_DB) * 100}% 0 0)` }} />
-            </span>
-            {/* Where the peaks of normal speech belong: -18 to -6 dBFS. */}
-            <span className="mic-target" aria-hidden="true">
-              <i>Good</i>
-            </span>
-          </span>
-          <output>{running ? (db <= METER_FLOOR_DB ? "Silent" : `${Math.round(db)} dBFS`.replace("-", "−")) : "Off"}</output>
+          <MicLevel level={p.level} running={running} onLevel={heard} tapped={outputTap} />
         </section>
       </div>
 

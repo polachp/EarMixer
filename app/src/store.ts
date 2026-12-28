@@ -189,6 +189,10 @@ export interface SettingsStore {
   load(): Saved;
   /** False: nothing was saved, because it would be over unreadable settings that couldn't be copied. */
   save(saved: Saved): boolean;
+  /** At once too, unless the last save is a moment ago: a drag is saved four times a second, its last step always. */
+  saveSoon(saved: Saved): void;
+  /** Saves what is held back. */
+  flush(): void;
   /** The unreadable settings as they were stored. */
   text(unreadable: Unreadable): string;
 }
@@ -535,8 +539,42 @@ export function settingsSummary(s: Saved): string {
   return `${count(s.library.length + s.mic.library.length, "preset")}, ${count(corrections, "headphone correction")}, ${count(rules, "app rule")}, ${count(s.outputs.length, "output")} and ${count(s.mic.list.length, "mic")}.`;
 }
 
+/** Passes values on at most every `ms`: the first at once, the last one always. `send` hears whether it was held back. */
+export function spaced<T>(ms: number, send: (value: T, late: boolean) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = -Infinity;
+  let held: { value: T } | null = null;
+  const pass = (value: T, late: boolean) => {
+    clearTimeout(timer);
+    held = null;
+    last = performance.now();
+    send(value, late);
+  };
+  const flush = () => void (held && pass(held.value, true));
+  return {
+    soon(value: T) {
+      const left = last + ms - performance.now();
+      // A hidden page's timers run up to a second late, and the app can have quit by then.
+      if (left <= 0 || globalThis.document?.hidden) return pass(value, false);
+      if (!held) timer = setTimeout(flush, left);
+      held = { value };
+    },
+    /** At once, in place of anything held back. */
+    now: (value: T) => pass(value, false),
+    /** What is held back goes now. */
+    flush,
+  };
+}
+
+const SAVE_MS = 250;
+
 export function localSettings(key = "freeseries"): SettingsStore {
   let readOnly = false;
+  let written: string;
+  const saves = spaced<Saved>(SAVE_MS, (saved, late) => {
+    if (readOnly || (late && localStorage.getItem(key) !== written)) return; // replaced or cleared since: that stands
+    localStorage.setItem(key, (written = JSON.stringify(saved)));
+  });
   return {
     load() {
       try {
@@ -551,9 +589,11 @@ export function localSettings(key = "freeseries"): SettingsStore {
       }
     },
     save: (saved) => {
-      if (!readOnly) localStorage.setItem(key, JSON.stringify(saved));
+      saves.now(saved);
       return !readOnly;
     },
+    saveSoon: saves.soon,
+    flush: saves.flush,
     text: (unreadable) => localStorage.getItem(unreadable.key) ?? "",
   };
 }

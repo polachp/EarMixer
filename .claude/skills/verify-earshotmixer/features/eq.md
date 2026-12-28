@@ -12,6 +12,8 @@ Load a preset into a channel, and switch the EQ off for every channel.
 - `eq-footer`: Advanced closed with "Preamp …" beside it, the "i", no second Undo in the table, (`eq-footer`). The mic has no preamp: its notice shows only once the voice went over full scale (`window.mockVoice(2)`), says "Lower Mic volume" and moves that slider (`mic-eq-footer`). On a channel the notice shows once the mix went over full scale (`window.mockMix = { unlimited: 1.8, … }`), in Headroom and not in Loud, and offers "Lower preamp" when the EQ is why (`eq-loud-notice`); otherwise it points at Boost or the channel volumes (`eq-over-other`). Ten bands: the point picked before opening is the column in view (`eq-ten`, `mic-eq-ten`).
 - `preset-safety`: replacing and deleting a preset say so and can be undone. `preset-own`: saving an edit back, and a long name.
 - `preset-import` (issue #52): a file with filters EarShotMixer has no type for is imported without them, and the menu stays open and says how many and which. A file it takes whole closes the menu.
+- `import-late` (issue #123): a file that is read slowly, with another preset loaded meanwhile: Undo goes back to that one.
+- `analyser` (issue #123): it paints about 30 times a second while something plays, not at all while nothing does, and the engine doesn't analyse for a page in the tray.
 - `psense-retired`: settings that used the retired PSense presets keep the curve as an unsaved one and lose the rule (issue #18).
 
 ## How to get to it (user POV)
