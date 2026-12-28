@@ -712,3 +712,20 @@ Now a session that dies is tried ten times on its own output, 100 ms apart, befo
 Different from upstream: a listing that fails during a restart costs one try and not the output; the tries one output used up are not taken from another; an output that is open for a moment between two deaths counts as "Reconnecting" in the engine, not only in the UI; a short new try doesn't repeat the notification.
 
 Checked: the engine's tests on fake devices, `check.ps1` and the journeys on the mock backend, `output-stuck` among them. **Not checked:** any real device: a headset unplugged or restarted, spatial sound switched while playing, a driver that refuses, the notification itself, and the installed app.
+
+## The audio thread asks Windows less, and a listing leaks nothing (2026-12-28, issue #109)
+
+A performance analysis of the installed app put two things first. The playback thread read the channel devices' volume from Windows at every wake, by the code about 1200 calls a second with three channels; measured were 1305 context switches a second at 100 wakes. And every device listing, one each 2 s, kept the id and the format of each device: about 2 MB an hour with 6 outputs, by calculation, and a short measurement of the process agreed in size.
+
+Ported from upstream (noxire-dev/freeseries `889bdcc`, and the `native.rs` parts of `59aea92` and `0e9798a`):
+- A volume is read when Windows says it changed (`IAudioEndpointVolumeCallback`), and once a second in case it didn't say. That is at most 9 calls a second with three channels, by the code. If Windows refuses the callback, it is read every 50 ms. A read that fails keeps the last volume; it used to jump to full.
+- What Windows hands out is freed by its type (`Handed`), in the outputs, the mics and every stream that opens.
+- An output that stops asking for sound for 3 s and reports no error is opened again, if it had been going for about 10 s. If it stays quiet after that, the engine waits for it and does not move to the next output.
+- A channel's volume slider ramps like the Windows volume did, instead of stepping between packets.
+- A channel whose device runs at another rate than the rest is converted by Windows instead of left out. Chat's noise removal still needs its device at 48 kHz.
+- A 5.1 or 7.1 output plays left and right in front only; it used to repeat the right side on all other speakers. A mono output gets both sides, before only the left.
+- The output is opened before the channels, so one that refuses is found out sooner.
+
+Ours: the warning about a late wake now says how long the thread's own work took in the longest wake of that second. If that is small, the delay came from outside.
+
+Checked: `check.ps1`; how often a volume is read, the callback, the freeing, the channel layouts and the ramp have tests that open no device. **Not measured:** context switches, CPU and memory growth after the change. **Not checked on hardware:** any of it: the volume keys and mute through the callback, a silent output, a device at 44.1 kHz, mono, 5.1 and 7.1.

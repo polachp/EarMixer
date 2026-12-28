@@ -3,7 +3,7 @@
 //! the result on the target endpoint.
 
 use crate::denoise::{self, ChannelDenoise};
-use crate::engine::{peak_of, AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
+use crate::engine::{apply_gain, fit, peak_of, AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
 use crate::effects::Compressor;
 use crate::eq::{limit, Eq};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -322,6 +322,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
         let mut compressor = Compressor::new(&channel.compressor.get(), rate as f32, out_ch);
         let mut denoise: Option<Box<ChannelDenoise>> = (source.channel == CHAT && rate == denoise::RATE as usize).then(Box::default);
         let mut scratch: Vec<f32> = Vec::new();
+        let mut heard = channel.volume();
         let shared = dsp.clone();
         let capture = from.build_input_stream(
             in_cfg.config(),
@@ -341,9 +342,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                 }
                 scratch.clear();
                 for frame in data.chunks_exact(in_ch) {
-                    // ponytail: channel mismatch keeps front L/R only; fine while the source is a
-                    // spatial-sound endpoint, which always hands us binaural stereo.
-                    scratch.extend((0..out_ch).map(|c| frame[c.min(in_ch - 1)]));
+                    scratch.extend(fit(frame, out_ch));
                 }
                 let analysing = shared.analysing();
                 if analysing {
@@ -362,9 +361,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                     channel.tap(true, &scratch, out_ch, rate as f32);
                 }
                 let volume = channel.volume();
-                if volume != 1.0 {
-                    scratch.iter_mut().for_each(|s| *s *= volume);
-                }
+                apply_gain(&mut scratch, out_ch, &mut heard, volume);
                 channel.feed_levels(before_eq, volume, &scratch);
                 let mut q = queue.lock().unwrap();
                 q.extend(scratch.iter());
