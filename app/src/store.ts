@@ -70,8 +70,10 @@ export interface SavedChannel extends Fader {
   preset: Preset;
   /** Missing: never touched, so off. Belongs to the channel: loading a preset leaves it alone. */
   compressor?: Compressor;
-  /** Chat only: RNNoise on the others' voices, 0 to 1. Missing: off. Belongs to the channel like the compressor. */
+  /** Chat only: how much RNNoise takes out of the others' voices, 0 to 1. Belongs to the channel like the compressor. Read it with chatNoise. */
   noiseRemoval?: number;
+  /** Chat only: whether it does; off keeps the strength. Missing: settings from before issue #92, where strength 0 or none was off. */
+  denoise?: boolean;
   /** An agent set this curve and nobody has saved it. */
   agent?: true;
 }
@@ -117,8 +119,12 @@ export function loadCompressors<T extends { mic: { compressor: Compressor }; cha
   const channels = Object.fromEntries(Object.entries(saved.channels).map(([key, c]) => [key, c.compressor ? { ...c, compressor: loadCompressor(c.compressor) } : c]));
   return { ...saved, mic: { ...saved.mic, compressor: loadCompressor(saved.mic.compressor) }, channels };
 }
-/** The noise removal a channel's plan carries: Chat's saved strength, missing (settings from before issue #20) is off; every other channel none. */
-export const plannedNoiseRemoval = (key: string, c: SavedChannel | undefined) => (key === "chat" ? (c?.noiseRemoval ?? 0) : 0);
+/** Chat's noise removal as its page shows it: the switch, and the strength it has or would have. */
+export const chatNoise = (c: SavedChannel | undefined) => ({ on: c?.denoise ?? !!c?.noiseRemoval, strength: c?.noiseRemoval || 1 });
+/** Chat with the strength an agent set: 0 is the switch off, and the slider keeps its place, as on the mic. */
+export const withChatNoise = (c: SavedChannel, strength: number): SavedChannel => ({ ...c, denoise: strength > 0, noiseRemoval: strength || c.noiseRemoval });
+/** The noise removal a channel's plan carries: Chat's strength while it is on, else 0; every other channel none. */
+export const plannedNoiseRemoval = (key: string, c: SavedChannel | undefined) => (key === "chat" && chatNoise(c).on ? chatNoise(c).strength : 0);
 
 export const DEFAULT_CHANNEL: SavedChannel = { volume: 1, muted: false, presetName: "Flat", preset: FLAT };
 

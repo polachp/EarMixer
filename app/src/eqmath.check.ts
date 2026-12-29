@@ -7,7 +7,7 @@ import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
 import { MIC_BUILTIN } from "./builtin.ts";
 import type { SavedMic } from "./store.ts";
-import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, micSound, withMicSound, migrateMic, plannedNoiseRemoval } from "./store.ts";
+import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, micSound, withMicSound, migrateMic, plannedNoiseRemoval, chatNoise, withChatNoise } from "./store.ts";
 
 const near = (actual: number, expected: number, what: string) => {
   if (Math.abs(actual - expected) >= 0.1) throw new Error(`${what}: got ${actual.toFixed(2)}, expected ${expected}`);
@@ -120,6 +120,10 @@ if (followOutput({}, { main: "Footsteps" }, find, [])?.channels.main.presetName 
   // Settings from before issue #20 have no value: off. Only Chat's plan carries one.
   if (plannedNoiseRemoval("chat", ch("Flat")) !== 0 || plannedNoiseRemoval("chat", undefined) !== 0) throw new Error("no saved noise removal is off");
   if (plannedNoiseRemoval("chat", own) !== 0.6 || plannedNoiseRemoval("main", own) !== 0 || plannedNoiseRemoval("media", own) !== 0) throw new Error("only Chat's plan carries noise removal");
+  // Issue #92: the switch. Settings from before it: 0 is off and switches on at full strength, anything else is on.
+  if (chatNoise({ ...own, noiseRemoval: 0 }).on || chatNoise({ ...own, noiseRemoval: 0 }).strength !== 1 || !chatNoise(own).on) throw new Error("Chat's noise removal from before the switch");
+  const off = withChatNoise(own, 0);
+  if (plannedNoiseRemoval("chat", off) !== 0 || chatNoise(off).strength !== 0.6 || plannedNoiseRemoval("chat", { ...off, denoise: true }) !== 0.6 || plannedNoiseRemoval("chat", withChatNoise(off, 0.3)) !== 0.3) throw new Error(`off keeps Chat's strength: ${JSON.stringify(off)}`);
 }
 
 // Presets that follow an app: opening it loads its preset, closing it brings back the sound from before.

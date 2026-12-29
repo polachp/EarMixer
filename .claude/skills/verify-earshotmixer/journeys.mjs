@@ -548,21 +548,28 @@ export const journeys = {
     "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
     "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300", "see .voice-setup output::Your voice", "inview .voice-setup button::Undo", "shot mic-setup-undo", "click .voice-setup button::Undo", "gone .voice-setup",
     "see section[aria-label=\"Loudness equalization (compressor)\"] > .effect-sliders label:nth-child(1) output::55 %", "see section[aria-label=\"Mic volume\"] output::Normal"],
-  // Issue #20: Chat's own noise removal, Off by default, between its EQ and its compressor; it belongs to the channel, so a
+  // Issues #20 and #92: Chat's own noise removal with its switch, Off by default, between its EQ and its compressor; it belongs to the channel, so a
   // restart, a preset and EQ off leave it; Game and Media have none; a Chat device not at 48 kHz shows Off and keeps the value.
   "chat-noise": ["go /?media&chat", ...playing.slice(1), "click button.nav::Chat", "see section[aria-label=\"Remove background noise\"] output::Off", "see .effect-row + .effect",
     "see .effect-row small::Fans, keys and hum from the others", `call document.body.dataset.noise = String(window.plan.channels.find((c) => c.id === "chat").noiseRemoval)`, "see body[data-noise=\"0\"]", "inview .effect-row", "shot chat-noise-off",
-    "click .effect-row input", "key Home", "see .effect-row output::Off", "key ArrowRight", "key ArrowRight", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .effect-row output::25 %", "inview .effect-row", "shot chat-noise-on", "wait 300",
+    "see .effect-row input[type=range]:disabled", "click .effect-row input[role=switch]", "see .effect-row output::100 %", "click .effect-row input[type=range]", "key Home", "see .effect-row output::5 %", "key ArrowRight", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .effect-row output::25 %", "inview .effect-row", "shot chat-noise-on", "wait 300",
     `call document.body.dataset.noise = String(window.plan.channels.find((c) => c.id === "chat").noiseRemoval)`, "see body[data-noise=\"0.25\"]",
     `call document.body.dataset.games = window.plan.channels.filter((c) => c.id !== "chat").map((c) => c.noiseRemoval).join()`, "see body[data-games=\"0,0\"]",
+    "click .effect-row input[role=switch]", "see .effect-row output::Off", "see .effect-row input[type=range]:disabled", "inview .effect-row", "shot chat-noise-kept", "wait 300",
+    `call document.body.dataset.noise = String(window.plan.channels.find((c) => c.id === "chat").noiseRemoval)`, "see body[data-noise=\"0\"]",
+    "go /?media&chat", "click button.nav::Chat", "see .effect-row output::Off", "click .effect-row input[role=switch]", "see .effect-row output::25 %", "wait 300",
     "go /?media&chat", "click button.nav::Chat", "see .effect-row output::25 %",
     "click button.preset-trigger", "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "see .effect-row output::25 %",
     "click button.preset-trigger", "click button.preset-row::Flat", "see .preset-trigger-name::Flat", "see .effect-row output::25 %",
     "click button[role=radio]::EQ off", "see button.status::Playing, EQ off", "see .effect-row output::25 %", "click button[role=radio]::EQ on",
     "click button.nav::Game", "see .effect", "gone .effect-row", "click button.nav::Media", "see .effect", "gone .effect-row",
-    "go /?media&chat44", "click button.nav::Chat", "see .effect-row input:disabled", "see .effect-row output::Off", "see .effect-row small::Needs EarShotMixer Chat at 48 kHz in Windows", "inview .effect-row", "shot chat-noise-44k",
+    "go /?media&chat44", "click button.nav::Chat", "see .effect-row input[type=range]:disabled", "see .effect-row input[role=switch]:disabled", "see .effect-row output::Off", "see .effect-row small::Needs EarShotMixer Chat at 48 kHz in Windows", "inview .effect-row", "shot chat-noise-44k",
     "go /?media&chat", "click button.nav::Chat", "see .effect-row output::25 %",
-    `call document.querySelector(".effect-row input").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`, "see .effect-row output::Off"],
+    `call document.querySelector(".effect-row input").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`, "see .effect-row output::100 %"],
+  // Issue #92: Chat's settings from before the switch. A strength is on, 0 is off and switches on at full strength.
+  "chat-noise-migrate": ["go /?media&chat", ...playing.slice(1), ...[0.4, 0].flatMap((strength) => [
+    `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.channels.chat = { volume: 1, muted: false, presetName: "Flat", preset: { preampDb: 0, bands: [] }, noiseRemoval: ${strength} }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`,
+    "go /?media&chat", "click button.nav::Chat", `see .effect-row output::${strength ? "40 %" : "Off"}`]), "click .effect-row input[role=switch]", "see .effect-row output::100 %"],
   // A wide window doesn't stretch a page, it centres it. A channel: 720 px, the graph 359 px plus the card's border, as much space left as right, the toolbar's controls ending with it, the window buttons in the corner. The Mixer: 986 px.
   "wide-window": ["go /?media&chat", ...playing.slice(1), "click button.nav::Chat", "see .eq-card",
     "call Object.assign(document.querySelector('.window').style, { width: '1900px', height: '1000px' })", "wait 300",

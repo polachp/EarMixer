@@ -18,7 +18,7 @@ export interface AgentHost {
     loud: boolean;
     /** False: the app is still on unreadable settings it had no room to copy, so nothing is saved. */
     saves: boolean;
-    /** `noiseRemoval`: Chat's, 0 to 1, missing is off. `sampleRate`: its device's; noise removal only runs at 48000. */
+    /** `noiseRemoval`: Chat's, 0 to 1, 0 or missing is off. `sampleRate`: its device's; noise removal only runs at 48000. */
     channels: { key: string; label: string; presetName: string; preset: Preset; compressor?: Compressor; noiseRemoval?: number; sampleRate: number; volume: number; muted: boolean }[];
     /** `presets`: the preset each channel loads whenever this output starts playing, by channel key. */
     output: {
@@ -60,7 +60,7 @@ export interface AgentHost {
   /** Replaces a channel's sound. */
   setSound(channel: string, name: string, preset: Preset): void;
   setCompressor(channel: string, compressor: Compressor): void;
-  /** The Chat channel's noise removal, 0 to 1. */
+  /** The Chat channel's noise removal, 0 to 1. 0 switches it off and keeps the slider's place. */
   setChatNoiseRemoval(strength: number): void;
   /** Loads a saved or built-in preset; the channel "mic" is the mic's EQ, here and in savePreset. False: there is none by that name. */
   usePreset(channel: string, name: string): boolean;
@@ -273,7 +273,7 @@ export const TOOLS = [
     name: "set_chat_noise_removal",
     title: "Set the Chat channel's noise removal",
     description:
-      `RNNoise on what comes in on the Chat channel: fans, keys and hum from the other people in a call, before Chat's compressor and EQ. Called "Remove background noise" on the Chat page. 0 is off (the default, the sound untouched), 1 removes all it can. It can also dull music, stream sound and anything else on Chat, and adds 10 ms there while it is on. Someone with Krisp on is already clean. Only works when the EarShotMixer Chat device runs at 48 kHz. Not the mic's noise removal, which is in set_mic.`,
+      `RNNoise on what comes in on the Chat channel: fans, keys and hum from the other people in a call, before Chat's compressor and EQ. Called "Remove background noise" on the Chat page. 0 switches it off (the default, the sound untouched) and leaves the page's slider where it was, 1 removes all it can. It can also dull music, stream sound and anything else on Chat, and adds 10 ms there while it is on. Someone with Krisp on is already clean. Only works when the EarShotMixer Chat device runs at 48 kHz. Not the mic's noise removal, which is in set_mic.`,
     inputSchema: { type: "object", required: ["strength"], properties: { strength: { type: "number", minimum: 0, maximum: 1 } } },
   },
   {
