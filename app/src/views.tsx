@@ -437,7 +437,7 @@ export function Equalizer(p: {
   /** The channel's place in the mix, for the notice about full scale. `settings`: a new object whenever something that shapes the mix changes. */
   mix?: { channel: string; playing: boolean; levels(): Promise<LevelsNow>; settings: unknown };
   /** Chat's noise removal; left out on every other channel. */
-  noiseRemoval?: { strength: number; at48k: boolean; onChange(strength: number): void };
+  noiseRemoval?: { on: boolean; strength: number; at48k: boolean; onChange(next: { on: boolean; strength: number }): void };
 }) {
   const { preset, onPreset } = p;
   // The engine only taps the audio for the analyser while this page is up and somebody can see it.
@@ -682,19 +682,21 @@ export function Equalizer(p: {
         ) : null}
       </div>
 
-      {/* Chat's: RNNoise on the others' voices, before the compressor (issue #20). It runs at 48 kHz only; at another rate it reads Off and the saved strength waits. */}
+      {/* Chat's: RNNoise on the others' voices, before the compressor (issue #20). It runs at 48 kHz only; at another rate it reads Off and what is saved waits. */}
       {p.noiseRemoval && (
         <SliderStrip
           title={NOISE_REMOVAL}
           caption={p.noiseRemoval.at48k ? "Fans, keys and hum from the others. Can also dull music and stream sound" : "Needs EarShotMixer Chat at 48 kHz in Windows"}
           disabled={!p.noiseRemoval.at48k}
-          value={p.noiseRemoval.at48k ? p.noiseRemoval.strength : 0}
-          min={0}
+          on={p.noiseRemoval.at48k && p.noiseRemoval.on}
+          onSwitch={(on) => p.noiseRemoval!.onChange({ on, strength: p.noiseRemoval!.strength })}
+          value={p.noiseRemoval.strength}
+          min={0.05} // nothing removed is the switch
           max={1}
           step={0.05}
-          reset={0}
+          reset={1}
           format={formatStrength}
-          onChange={p.noiseRemoval.onChange}
+          onChange={(strength) => p.noiseRemoval!.onChange({ on: true, strength })}
         />
       )}
       {p.compressor && <CompressorStrip {...p.compressor} />}
@@ -3399,7 +3401,7 @@ function CompressorStrip(p: {
 }
 
 const NOISE_REMOVAL = "Remove background noise";
-const formatStrength = (v: number) => (v === 0 ? "Off" : `${Math.round(v * 100)} %`);
+const formatStrength = (v: number) => `${Math.round(v * 100)} %`;
 
 /**
  * Sets the mic's compressor from the person's own voice (micsetup.ts does the arithmetic). Each take

@@ -923,3 +923,13 @@ Checked: the script's dry run on Windows PowerShell 5.1 with the shipped zip and
 - What the setup program's exit codes mean, and whether the device is listed before the restart. Setup takes the listed device as the proof, so it could report a failure that isn't one.
 - Whether VB-CABLE takes the default output or microphone later than two seconds after its setup, or at the restart. A default microphone it takes is not put back.
 - The elevated run from inside the app, "Restart now" on a real PC, and the size of the installer (about 1.3 MB more is expected).
+
+## A switch for Chat's "Remove background noise" (2026-12-29, issue #92)
+
+The row on the Chat page ends in a switch, like the mic's. Off keeps the slider where it was; the slider now goes from 5 to 100 % and a double-click puts it at 100 %, where it used to go to Off. Saved as `SavedChannel.denoise` beside `noiseRemoval`. Settings from before have no `denoise`: a strength is on, 0 or none is off and switches on at 100 %, as on the mic. The plan still carries one number, 0 while it is off, so the engine is unchanged.
+
+`set_chat_noise_removal` keeps its shape: 0 switches it off and leaves the slider, anything else switches it on. `get_state` says 0 while it is off.
+
+An older version of the app reads only the strength, so going back to one switches a noise removal that was off with a strength kept on again.
+
+Checked: `npm run check`, and the journeys `chat-noise` and `chat-noise-migrate` on the mock backend. **Not checked:** the installed app, the tool against a running app, and anything heard.

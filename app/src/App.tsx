@@ -14,7 +14,7 @@ import { shareLevels } from "./headroom";
 import { HeadsetCheck } from "./HeadsetCheck";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, micSound, onThisPc, plannedNoiseRemoval, pushUndo, spaced, withMicSound } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, chatNoise, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, micSound, onThisPc, plannedNoiseRemoval, pushUndo, spaced, withChatNoise, withMicSound } from "./store";
 import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, UndoStep } from "./store";
 import { levelMatch, skippedText } from "./eqmath";
 import { checkedToday, isNewer } from "./updates";
@@ -677,7 +677,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       bypass,
       loud,
       saves: saved.unreadable?.copied !== false, // as loaded: dismissing the notice makes no room
-      channels: channels.map((c) => ({ key: c.key, label: c.label, sampleRate: c.device.sampleRate, ...(mixer[c.key] ?? DEFAULT_CHANNEL) })),
+      channels: channels.map((c) => ({ key: c.key, label: c.label, sampleRate: c.device.sampleRate, ...(mixer[c.key] ?? DEFAULT_CHANNEL), noiseRemoval: plannedNoiseRemoval(c.key, mixer[c.key]) })),
       output: editing ? { name: fullNameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null, ...outputFader } : null,
       device: findVirtualDevice(devices) ? { name: findVirtualDevice(devices)!.name, spatial: findVirtualDevice(devices)!.spatial ?? null } : null,
       headset:
@@ -710,7 +710,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     saveCurve: (name, preset, mic) => changeLibrary(mic ? "mic" : "main", (old) => [...old.filter((n) => n.name !== name), { name, preset }]),
     setSound: (key, name, preset) => loadPreset(key, { name, preset }, "before agent", true),
     setCompressor: (key, compressor) => setMixer((old) => ({ ...old, [key]: { ...(old[key] ?? DEFAULT_CHANNEL), compressor } })),
-    setChatNoiseRemoval: (noiseRemoval) => setMixer((old) => ({ ...old, chat: { ...(old.chat ?? DEFAULT_CHANNEL), noiseRemoval } })),
+    setChatNoiseRemoval: (strength) => setMixer((old) => ({ ...old, chat: withChatNoise(old.chat ?? DEFAULT_CHANNEL, strength) })),
     usePreset: (key, name) => {
       const named = (key === "mic" ? [loadable[0], ...micPresets] : loadable).find((n) => n.name === name);
       if (named) loadPreset(key, named, "before agent");
@@ -1102,7 +1102,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               mix={{ channel: editingChannel.key, playing: activeId !== undefined, levels: pageLevels, settings: mixSettings }}
               noiseRemoval={
                 editingChannel.key === "chat"
-                  ? { strength: sound.noiseRemoval ?? 0, at48k: editingChannel.device.sampleRate === 48000, onChange: (noiseRemoval) => setMixer({ ...mixer, chat: { ...sound, noiseRemoval } }) }
+                  ? { ...chatNoise(sound), at48k: editingChannel.device.sampleRate === 48000, onChange: ({ on, strength }) => setMixer({ ...mixer, chat: { ...sound, denoise: on, noiseRemoval: strength } }) }
                   : undefined
               }
             />
