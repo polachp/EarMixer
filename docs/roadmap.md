@@ -933,3 +933,15 @@ The row on the Chat page ends in a switch, like the mic's. Off keeps the slider 
 An older version of the app reads only the strength, so going back to one switches a noise removal that was off with a strength kept on again.
 
 Checked: `npm run check`, and the journeys `chat-noise` and `chat-noise-migrate` on the mock backend. **Not checked:** the installed app, the tool against a running app, and anything heard.
+
+## More room for the app list in the Mixer (2026-12-29, issue #56)
+
+The Balance moved from under the channels into the Output (variant C of the mockup), between the list of channels it acts on and the Output's own volume, with a rule on each side. The channels got its height. At the default 1040x700 Game shows six apps where it showed four (three when one of them has a preset of its own), at 860x600 five instead of three or four.
+
+The Mixer now fills a tall window. It used to stop at 760 px, and from 800 px it gave the height to the faders, so the list was shorter in a tall window than in the default one. Now the list gets half of the extra height and the EQ curves and the faders a quarter each, up to a limit; then the list gets all of it.
+
+Without any output set up there is no Output panel, so there is no Balance either until the first one is added.
+
+Checked on the mock backend: the journey `mixer-room` from 860x600 to 1920x1080, with a headset battery, with and without Chat, with the EQ off (up to 840 px the Output then leaves out its curve to make room for the notice), and apps dragged between the channels. **Not checked:** the installed app and Windows display scaling.
+
+The guided headset check's tone no longer plays in the browser preview, only in the app. The journeys already ran in a muted Chrome.
