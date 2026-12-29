@@ -5,6 +5,7 @@ import { CHECK_STEPS, GET_READY, LISTEN_ON, checkReport, checkResults, eventWord
 
 /** A short tone on the device Windows plays to. A headset that is off can't play it, which the first page says. */
 function beep(audio: AudioContext, hz: number) {
+  if (!("__TAURI_INTERNALS__" in window)) return; // the preview in a browser and its journeys make no sound
   const tone = audio.createOscillator();
   const volume = audio.createGain();
   tone.frequency.value = hz;

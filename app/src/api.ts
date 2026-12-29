@@ -860,6 +860,7 @@ export function mockApps(): AppsApi {
     { pid: 201, name: "chrome", path: "", device: null, playing: [] },
     { pid: 301, name: "Spotify", path: "", device: null, playing: [] },
     { pid: 401, name: "VALORANT-Win64-Shipping", path: "", device: null, playing: [] },
+    ...(location.search.includes("apps") ? ["Steam", "Battle.net", "Epic Games", "Xbox", "OBS Studio", "VLC", "Firefox", "Teams"].map((name, i) => ({ pid: 501 + i, name, path: "", device: null, playing: [] })) : []),
   ];
   // `apps.close("Spotify")` and `apps.open("Spotify")` in the preview's console. `apps.fail(true)`: Windows doesn't answer.
   const closed = new Set<string>();
