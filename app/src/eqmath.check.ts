@@ -937,6 +937,38 @@ import { OLD_FOOTSTEPS } from "./builtin.ts";
   is([closed.channels.main.presetName, closed.channels.main.preset, closed.channels.main.compressor], ["Footsteps", footsteps.preset, footsteps.compressor], "a held sound moves on too");
   is(meetBuiltins({ ...after, channels: { main: on("Footsteps (edited)", mine) } }).channels.main.preset, mine, "an edited Footsteps stays as it was tuned");
 }
+// Issue #149: a preset renamed or deleted in the menu takes everything that names it along.
+import { followNames, leaveHeld, leavePreset, relabel as relabelled, renamed as toName, restoreRules } from "./store.ts";
+{
+  const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+  const curve = { preampDb: 0, bands: [{ kind: "peak" as const, fc: 900, gainDb: 2, q: 1 }] };
+  const on = (presetName: string, drafts: string[] = []) => ({ volume: 0.7, muted: false, presetName, preset: curve, drafts: drafts.map((d) => ({ presetName: d, preset: curve })) });
+  const links = {
+    channels: { main: on("Mine (edited)", ["Mine 2 (edited)"]), chat: on("Flat", ["Mine (edited)"]) },
+    held: { main: [{ app: "g.exe", preset: "Mine", before: { presetName: "Mine", preset: curve } }] },
+    outputs: [{ id: "a", name: "A", presets: { main: "Mine", chat: "Mine 2" } }],
+    removed: [{ id: "b", name: "B", presets: { media: "Mine" } }],
+    appPresets: { "g.exe": "Mine", "h.exe": "Mine 2" },
+  };
+  const after = followNames(links, toName("Mine", "Yours"));
+  is(JSON.stringify(after), JSON.stringify(links).replace(/"Mine( \(edited\))?"/g, '"Yours$1"'), "every link follows, a longer name that starts the same stays");
+  is(followApps(after.channels, after.held, ["g.exe"], after.appPresets, () => "main", (name) => ({ name, preset: curve })), null, "an open game notices nothing");
+
+  const next = { name: "Next", preset: FLAT, compressor: DEFAULT_COMPRESSOR };
+  const find = (name: string) => (name === "Next" ? next : null);
+  const left = leavePreset(on("Mine (edited)"), on("", ["Mine (edited)", "Other (edited)"]).drafts, "Mine", next, find);
+  is([left.sound.presetName, left.sound.preset, left.drafts.map((d) => d.presetName)], ["Next", FLAT, ["Other (edited)"]], "the next preset takes over, and only the deleted one's changes go");
+  const waiting = leavePreset(on("Mine"), on("", ["Next (edited)"]).drafts, "Mine", next, find);
+  is([waiting.sound.presetName, waiting.drafts], ["Next (edited)", []], "with the changes that waited for it");
+  const other = on("Other");
+  is(leavePreset(other, [], "Mine", next, find).sound === other, true, "another preset plays on");
+  is(leaveHeld(links.held, "Mine", next).main[0].before, { presetName: "Next", preset: FLAT, compressor: DEFAULT_COMPRESSOR }, "a closing game goes back to a preset that is there");
+  is(restoreRules({ chat: "New", x: "Renamed" }, { main: "Mine", chat: "Mine", x: "Old" }, "Mine"), { main: "Mine", chat: "New", x: "Renamed" }, "only its own rules come back, and none over a newer one");
+  is(relabelled({ presetName: "Mine", preset: curve }, find).presetName, "Mine (edited)", "Undo to a deleted preset is unsaved, not lost");
+  is([freeName([{ name: "mine copy", preset: FLAT }], "Mine copy"), freeName([], "Footsteps")], ["Mine copy 2", "Footsteps 2"], "a copy never takes a name that differs only in its case");
+}
+console.log("preset menu ok");
+
 console.log("game presets ok");
 
 // Settings that can't be read are copied before anything is saved over them (issue #54).

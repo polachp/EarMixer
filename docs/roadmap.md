@@ -1040,3 +1040,15 @@ The owner missed the bar from issue #140 and got a pile of "(unsaved)" copies. N
 - Removing the last band and preamp still turns the preset into Flat; Undo brings it back.
 
 Checked on the mock backend, silent: `npm run check`, all journeys (new: `unsaved-stay`, `unsaved-loose`, `unsaved-old-copies`), and the toolbar beside the owner's HeadShift screenshot. **Not checked:** the installed app, anything heard, the owner's own settings with their copies, a real game or output change, and an older version reading the new settings.
+
+## Preset menus as in HeadShift (issue #149, 2026-12-30)
+
+The rows of HeadShift's profile menu (`ProfilePopup.qml`), in the one preset menu that the channel pages, the Mixer strips and the mic share.
+
+- **Duplicate** copies the preset that is on as it sounds now; it keeps its own unsaved changes. Any other one is copied as saved. **New** and **Save** on a built-in preset move the changes into the new preset. All three load it and ask for its name.
+- **Rename** goes through everything that names the preset (`followNames` in `store.ts`, taken out of `meetBuiltins`): the channels, changes that wait, open games and what they go back to, rules of outputs, removed ones too, and of apps, and the undo steps. A name of a built-in preset, of another preset (whatever the case) or of loose unsaved changes is refused.
+- **Delete** takes the rules along, as before. New: a channel, or an open game's way back, that was on the preset goes to the next one in the list, else the one before, else Flat; it used to go on under a name that was gone. Undo in the menu brings back the preset, sounds, changes and rules, now also those of removed outputs. The toolbar's Undo still finds the sound, as an unsaved one.
+- **Gone:** the name field, and with it saving over another preset by typing its name.
+- **Selects** (blind test, app rule, band type, demo sound, headset settings, display) stay native and get the menu's look from CSS, `appearance: base-select`.
+
+Checked on the mock backend, silent: `npm run check`, all journeys (new: `preset-menu`, `preset-menu-unsaved`, `selects`). **Not checked:** the installed app and its WebView2 version, a real game or output change around a rename or delete, a screen reader, and the Linux fork, whose WebKit is expected to show plain selects.

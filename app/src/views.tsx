@@ -11,7 +11,7 @@ import type { Battery, BatteryAlerts } from "./headset";
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
-import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, DEFAULT_PITCH, PITCH_LIMITS, exportSettings, freeName, importSettings, reservedName, settingsSummary } from "./store";
+import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, DEFAULT_PITCH, PITCH_LIMITS, exportSettings, importSettings, settingsSummary } from "./store";
 import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel, overNow, soften, softenAt, softenLabel, softenPercent, toDb, tune, voiceLevel, volumeBelow } from "./micsetup";
 import type { Levels, Over, Soften, Tuned } from "./micsetup";
 import type { Correction, Fader, GraphView, NamedPreset, Saved, SavedChannel, SavedMic, SavedOutput } from "./store";
@@ -735,7 +735,7 @@ export function UndoRedo(p: { onUndo: (() => void) | null; onRedo: (() => void) 
 }
 
 /** The unsaved changes to a preset, left of its menu in the toolbar. */
-export function Unsaved(p: { /** Null, as onRevert: there is no preset to compare with. */ count: number | null; /** A preset of the user's own: Save writes into it. Else it opens the menu, for a name. */ own: boolean; onRevert: (() => void) | null; onSave(): void }) {
+export function Unsaved(p: { /** Null, as onRevert: there is no preset to compare with. */ count: number | null; /** A preset of the user's own: Save writes into it. Else it makes a new one and opens the menu at its name. */ own: boolean; onRevert: (() => void) | null; onSave(): void }) {
   return (
     <div className="unsaved" role="group" aria-label="Unsaved changes">
       <span className="unsaved-count">
@@ -747,7 +747,7 @@ export function Unsaved(p: { /** Null, as onRevert: there is no preset to compar
           Revert
         </button>
       )}
-      <button className="button" onClick={p.onSave} title={p.own ? undefined : "Save as a preset of your own"}>
+      <button className="button" onClick={p.onSave} title={p.own ? undefined : "Save as a new preset"}>
         Save
       </button>
     </div>
@@ -755,7 +755,7 @@ export function Unsaved(p: { /** Null, as onRevert: there is no preset to compar
 }
 
 /**
- * A channel's presets or the mic's, opened from its toolbar: pick one, save the current sound, import, copy.
+ * A channel's presets or the mic's, opened from its toolbar: pick, duplicate, rename and delete one, make a new one of the current sound, import, copy.
  * A popover rather than a page, so choosing a sound never takes you away from the curve it changes.
  */
 export function PresetPicker(p: {
@@ -765,6 +765,10 @@ export function PresetPicker(p: {
   strip: boolean;
   open: boolean;
   onOpen(open: boolean): void;
+  /** The preset whose name is a field right now. */
+  naming: string | null;
+  onNaming(name: string | null): void;
+  /** With Flat, first. */
   builtin: NamedPreset[];
   library: NamedPreset[];
   /** The names with unsaved changes, loaded now or waiting. */
@@ -777,12 +781,17 @@ export function PresetPicker(p: {
   current: string;
   sound: Preset;
   onLoad(named: NamedPreset): void;
-  onFlat(): void;
   /** Resolves to what to tell the person about filters that were left out, or null. */
   onImport(name: string, text: string): Promise<string | null>;
-  onSave(name: string): void;
+  /** Saves the unsaved changes into the preset of the user's own they belong to. */
+  onSave(): void;
+  /** The current sound as a new preset. Like `onDuplicate`, it asks for the name next. */
+  onNew(): void;
+  onDuplicate(named: NamedPreset): void;
+  /** Why it can't have that name, or null: it has it. */
+  onRename(from: string, to: string): string | null;
   onDelete(name: string): void;
-  /** The preset just deleted or replaced. `onLost(true)` brings it back, `onLost(false)` lets it go. */
+  /** The preset just deleted. `onLost(true)` brings it back, `onLost(false)` lets it go. */
   lost: { text: string } | null;
   onLost(back: boolean): void;
   /** What only a channel's presets can do. Left out for the mic. */
@@ -798,10 +807,13 @@ export function PresetPicker(p: {
   };
 }) {
   const { channel } = p;
-  const [name, setName] = useState("");
-  const all: NamedPreset[] = [{ name: "Flat", preset: { preampDb: 0, bands: [] } }, ...p.builtin, ...p.library];
+  const all: NamedPreset[] = [...p.builtin, ...p.library];
   const firstPick = all.find((n) => n.name === p.current.replace(/ \(edited\)$/, ""))?.name ?? "Flat";
   const [pair, setPair] = useState<[string, string]>([firstPick, all.find((n) => n.name !== firstPick)!.name]);
+  useEffect(() => setPair([firstPick, all.find((n) => n.name !== firstPick)!.name]), [p.open, p.library]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [nameError, setNameError] = useState<string | null>(null);
+  useEffect(() => setNameError(null), [p.naming]);
+  useEffect(() => void box.current?.querySelector(".name-error")?.scrollIntoView({ block: "nearest" }), [nameError]);
   const [error, setError] = useState<string>();
   const errorNote = useRef<HTMLParagraphElement>(null);
   // It stands last in a menu that scrolls, below the fold otherwise.
@@ -833,10 +845,14 @@ export function PresetPicker(p: {
   useEffect(() => {
     if (!p.open) return;
     setError(undefined);
-    setPair([firstPick, all.find((n) => n.name !== firstPick)!.name]);
-    (box.current?.querySelector<HTMLElement>(".preset-row.is-current") ?? box.current?.querySelector<HTMLElement>(".preset-row"))?.focus();
-    const outside = (e: PointerEvent) => box.current?.contains(e.target as Node) || trigger.current?.contains(e.target as Node) || close(false);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    [".preset-name", ".preset-row.is-current", ".preset-row"].map((s) => box.current?.querySelector<HTMLElement>(s)).find(Boolean)?.focus();
+    const outside = (e: PointerEvent) => {
+      if (box.current?.contains(e.target as Node)) return;
+      box.current?.querySelector<HTMLElement>(".preset-name")?.blur(); // a name typed so far counts, also when the menu goes
+      if (!trigger.current?.contains(e.target as Node)) close(false);
+    };
+    // In an open list of a select it closes that list only.
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !(e.target instanceof HTMLOptionElement) && close();
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", key);
     return () => {
@@ -845,38 +861,78 @@ export function PresetPicker(p: {
     };
   }, [p.open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const taken = reservedName(name.trim(), p.builtin);
-  // "hd600 WARM" is the one they already have, not a second preset beside it.
-  const existing = p.library.find((n) => n.name.toLowerCase() === name.trim().toLowerCase());
+  /** Focuses a preset's row, once the list has been drawn anew. */
+  const toRow = (name: string) => setTimeout(() => [...(box.current?.querySelectorAll<HTMLElement>(".preset-row") ?? [])].find((e) => e.dataset.name === name)?.focus());
+  /** `refocus`: by Enter, so the keys go on in its row. */
+  const rename = (from: string, typed: string, refocus = false) => {
+    const to = typed.trim();
+    const problem = to === from ? null : p.onRename(from, to);
+    setNameError(problem);
+    if (problem) return;
+    p.onNaming(null);
+    if (refocus) toRow(to);
+  };
   const base = p.current.replace(/ \(edited\)$/, "");
   const editedOwn = p.current !== base && p.library.some((n) => n.name === base);
   const flat = p.current === "Flat";
   /** What is loaded is a preset as it was saved, so a rule can name it. */
   const saved = p.current === base && (flat || [...p.builtin, ...p.library].some((n) => n.name === base));
   const addable = (channel?.apps.open ?? []).filter((name) => !channel!.apps.rules.some(([ruled, preset]) => ruled === name && preset === base));
-  const onFlat = p.current.replace(/ \(edited\)$/, "") === "Flat";
   const dot = (name: string) => p.unsaved.includes(name) && <i className="unsaved-dot" aria-hidden="true" />;
-  const row = (named: NamedPreset, removable: boolean) => {
-    const current = p.current.replace(/ \(edited\)$/, "") === named.name;
+  /** `kind`: a loose one is unsaved changes without a preset. They can only be deleted, unless they are what plays. */
+  const row = (named: NamedPreset, kind: "builtin" | "own" | "loose") => {
+    const { name } = named;
+    const current = base === name;
+    if (kind === "own" && p.naming === name)
+      return (
+        <li key={name} className="preset-item">
+          <input
+            className="text preset-name"
+            aria-label={`Name of ${name}`}
+            aria-invalid={!!nameError}
+            maxLength={60}
+            defaultValue={name}
+            autoFocus
+            onFocus={(e) => e.target.select()}
+            onBlur={(e) => rename(name, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") rename(name, e.currentTarget.value, true);
+              if (e.key !== "Escape") return;
+              e.stopPropagation(); // the menu stays open
+              p.onNaming(null);
+              toRow(name);
+            }}
+          />
+          {nameError && <p className="name-error" role="alert">{nameError}</p>}
+        </li>
+      );
+    const icon = (what: string, path: string, onClick: () => void) => (
+      <button className={`icon-button${what === "Delete" ? " is-danger" : ""}`} onClick={onClick} aria-label={`${what} ${name}`} title={what}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d={path} /></svg>
+      </button>
+    );
     return (
-      <li key={named.name} className="preset-item">
+      <li key={name} className={`preset-item is-${kind}`}>
         <button
           className={`preset-row${current ? " is-current" : ""}`}
+          data-name={name}
           aria-current={current || undefined}
           onClick={() => {
             p.onLoad(named);
             close();
           }}
         >
-          <span className="row-title">{dot(named.name)}{named.name}</span>
+          <span className="row-title">{dot(name)}{name}</span>
           <span className="row-detail">
-            {p.unsaved.includes(named.name) ? "unsaved" : named.about ?? `${named.preset.bands.length} ${named.preset.bands.length === 1 ? "band" : "bands"}${named.compressor?.on ? ", compressor" : ""}`}
+            {p.unsaved.includes(name) ? "unsaved" : named.about ?? `${named.preset.bands.length} ${named.preset.bands.length === 1 ? "band" : "bands"}${named.compressor?.on ? ", compressor" : ""}`}
           </span>
         </button>
-        {removable && (
-          <button className="icon-button is-danger" onClick={() => p.onDelete(named.name)} aria-label={`Delete ${named.name}`} title="Delete">
-            <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
-          </button>
+        {!(kind === "loose" && current) && (
+          <span className="preset-actions">
+            {kind !== "loose" && icon("Duplicate", "M7 5.5h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 12V7A1.5 1.5 0 0 1 7 5.5zM10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2", () => p.onDuplicate(named))}
+            {kind === "own" && icon("Rename", "M10.8 2.8l2.4 2.4L5.5 13l-3 .5.6-3z", () => p.onNaming(name))}
+            {kind !== "builtin" && icon("Delete", "M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4", () => p.onDelete(name))}
+          </span>
         )}
       </li>
     );
@@ -894,22 +950,7 @@ export function PresetPicker(p: {
         // Tabbing out closes it: left open it would cover the page the keyboard is now on.
         <div ref={box} className="popover" role="dialog" aria-label={`Presets for ${p.label}`} onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== trigger.current && close(false)}>
           <h3 className="cap">Built in</h3>
-          <ul className="preset-list">
-            <li className="preset-item">
-              <button
-                className={`preset-row${onFlat ? " is-current" : ""}`}
-                aria-current={onFlat || undefined}
-                onClick={() => {
-                  p.onFlat();
-                  close();
-                }}
-              >
-                <span className="row-title">{dot("Flat")}Flat</span>
-                <span className="row-detail">{p.unsaved.includes("Flat") ? "unsaved" : "no change"}</span>
-              </button>
-            </li>
-            {p.builtin.map((named) => row(named, false))}
-          </ul>
+          <ul className="preset-list">{p.builtin.map((named) => row(named, "builtin"))}</ul>
           <h3 className="cap">
             Yours
             {p.oldCopies > 0 && (
@@ -918,44 +959,25 @@ export function PresetPicker(p: {
               </button>
             )}
           </h3>
-          {p.library.length + p.loose.length > 0 ? <ul className="preset-list">{p.library.map((named) => row(named, true))}{p.loose.map((named) => row(named, named.name !== base))}</ul> : <p className="hint">Nothing saved yet. Tune a curve, then name it below.</p>}
+          {p.library.length + p.loose.length > 0 ? <ul className="preset-list">{p.library.map((named) => row(named, "own"))}{p.loose.map((named) => row(named, "loose"))}</ul> : <p className="hint">Nothing saved yet.</p>}
           {p.lost && (
-            <p className="notice" role="status">
-              {p.lost.text}
+            <p className="preset-lost" role="status">
+              <span title={p.lost.text}>{p.lost.text}</span>
               <button key={p.lost.text} className="link" autoFocus onClick={() => (p.onLost(true), trigger.current?.focus())}>
                 Undo
               </button>
             </p>
           )}
           {editedOwn && (
-            <button className="button" onClick={() => p.onSave(base)}>
+            <button className="button" onClick={p.onSave}>
               Save changes to “{base}”
             </button>
           )}
-          <form
-            className="row-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!name.trim() || taken) return;
-              p.onSave(existing?.name ?? name.trim());
-              setName("");
-            }}
-          >
-            <input className="text" placeholder={editedOwn ? "Or save it under a new name" : `Name the current ${channel ? "sound" : "EQ"}`} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} aria-label="Preset name" />
-            <button className="button" disabled={!name.trim() || taken}>
-              {existing ? "Replace" : "Save"}
+          <div className="preset-foot">
+            <button className="preset-row preset-new" onClick={p.onNew}>
+              <span aria-hidden="true">+</span>New preset from {channel ? "this sound" : "this EQ"}
             </button>
-          </form>
-          {existing && (
-            <p className="hint" role="status">
-              You already have “{existing.name}”. This puts the current sound in its place.
-            </p>
-          )}
-          {taken && (
-            <p className="hint" role="status">
-              That name belongs to a built-in preset. Add a word, like “{freeName(p.library, `My ${name.trim().replace(/ \(edited\)$/, "")}`, p.builtin)}”.
-            </p>
-          )}
+          </div>
           {!channel && <p className="hint">Only the EQ. Volume, noise removal, pitch and the compressor stay as they are.</p>}
           {channel && (
           <>

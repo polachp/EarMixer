@@ -271,7 +271,7 @@ export const reservedName = (name: string, builtin = BUILTIN) => / \(edited\)$/.
 /** `name`, or "name 2", "name 3" when it is taken. */
 export function freeName(library: NamedPreset[], name: string, builtin = BUILTIN): string {
   let free = name;
-  for (let i = 2; reservedName(free, builtin) || library.some((n) => n.name === free); i++) free = `${name.replace(/ \(edited\)$/, "")} ${i}`;
+  for (let i = 2; reservedName(free, builtin) || library.some((n) => n.name.toLowerCase() === free.toLowerCase()); i++) free = `${name.replace(/ \(edited\)$/, "")} ${i}`;
   return free;
 }
 
@@ -342,6 +342,9 @@ export function changeOutputs(old: SavedOutput[], next: SavedOutput[], removed: 
 export const dropRules = (outputs: SavedOutput[], name: string): SavedOutput[] =>
   outputs.map((o) => (Object.values(o.presets ?? {}).includes(name) ? { ...o, presets: Object.fromEntries(Object.entries(o.presets!).filter(([, n]) => n !== name)) } : o));
 
+/** One set of rules (an output's or the apps') with those that loaded a deleted preset back, unless something else took their place. */
+export const restoreRules = (now: Record<string, string> = {}, before: Record<string, string> = {}, name: string): Record<string, string> => ({ ...Object.fromEntries(Object.entries(before).filter(([, n]) => n === name)), ...now });
+
 /** Until 2026-12-19 a preset could be saved as "Footsteps" and then never be found behind the built-in one. */
 export const ownNames = (library: NamedPreset[]) => library.map((n) => (reservedName(n.name) ? { ...n, name: freeName(library, n.name) } : n));
 
@@ -360,7 +363,8 @@ export const isUnsaved = (s: Sound) => s.presetName.endsWith(" (edited)") || (!!
 export function relabel(sound: Sound, find: Find): Sound {
   const name = baseName(sound.presetName);
   const saved = sound.agent ? null : soundFor(name, find);
-  return saved ? settled({ ...sound, presetName: `${name} (edited)` }, [{ ...saved, name }]) : sound;
+  if (saved) return settled({ ...sound, presetName: `${name} (edited)` }, [{ ...saved, name }]);
+  return sound.agent ? sound : { ...sound, presetName: `${name} (edited)` }; // its preset was deleted: nothing else holds it now
 }
 
 /** The drafts with what is unsaved in this sound added. It never replaces another draft: that takes "X 2". */
@@ -395,6 +399,16 @@ const withLoaded = (channel: SavedChannel, next: Sound, find: Find): SavedChanne
   const { sound, drafts } = loadOver(channelSound(channel), channel.drafts ?? [], next, find);
   return { ...withSound(channel, sound), drafts };
 };
+
+/** A channel's sound and drafts once the preset `name` is deleted: its changes go too, and where it was loaded `next` takes over, with the changes that wait for that one. */
+export function leavePreset(now: Sound, drafts: Sound[], name: string, next: NamedPreset, find: Find): { sound: Sound; drafts: Sound[] } {
+  const rest = drafts.filter((d) => baseName(d.presetName) !== name);
+  if (baseName(now.presetName) !== name) return { sound: now, drafts: rest };
+  return loadOver({ ...now, presetName: name, agent: undefined }, rest, { presetName: next.name, preset: next.preset, compressor: next.compressor }, find);
+}
+/** The same for the sounds that open apps go back to. */
+export const leaveHeld = (held: Record<string, Hold[]>, name: string, next: NamedPreset): Record<string, Hold[]> =>
+  Object.fromEntries(Object.entries(held).map(([key, stack]) => [key, stack.map((h) => (baseName(h.before.presetName) !== name ? h : { ...h, compressor: h.compressor || !!next.compressor, before: { presetName: next.name, preset: next.preset, compressor: next.compressor ?? h.before.compressor } }))]));
 
 /** A copy of an unsaved curve that versions before issue #146 put among the presets by themselves. */
 export const isOldCopy = (name: string) => / \((unsaved|before (agent|switching output|app opened|app closed))( \d+)?\)$/.test(name);
@@ -559,6 +573,22 @@ export function dropRetired<T extends Record<string, any>>(raw: T): T {
 const same = (a: any, b: any): boolean =>
   a === b || (!!a && !!b && typeof a === "object" && typeof b === "object" && Object.keys({ ...a, ...b }).every((key) => same(a[key], b[key])));
 
+type PresetLinks = Pick<Saved, "channels" | "held" | "outputs" | "removed" | "appPresets">;
+/** Everything that names a channel preset, with the names as `nameNow` has them: what is loaded, what waits, what open apps go back to, and the rules. */
+export function followNames(links: PresetLinks, nameNow: (name: string) => string, sound = <S extends Sound>(s: S): S => ({ ...s, presetName: nameNow(s.presetName) })): PresetLinks {
+  const rename = (rules: Record<string, string>) => Object.fromEntries(Object.entries(rules).map(([key, name]) => [key, nameNow(name)]));
+  const outputs = (list: SavedOutput[]) => list.map((o) => (o.presets ? { ...o, presets: rename(o.presets) } : o));
+  return {
+    channels: Object.fromEntries(Object.entries(links.channels).map(([key, c]) => [key, { ...sound(c), ...(c.drafts && { drafts: c.drafts.map((d) => ({ ...d, presetName: nameNow(d.presetName) })) }) }])),
+    held: Object.fromEntries(Object.entries(links.held).map(([key, stack]) => [key, stack.map((h) => ({ ...h, preset: nameNow(h.preset), before: sound(h.before) }))])),
+    outputs: outputs(links.outputs),
+    removed: outputs(links.removed),
+    appPresets: rename(links.appPresets),
+  };
+}
+/** For `followNames`: one preset renamed, "(edited)" kept. */
+export const renamed = (from: string, to: string) => (name: string) => (baseName(name) === from ? to + name.slice(from.length) : name);
+
 /**
  * Settings from before a preset with that name, or with that curve, was built in (issue #137). A preset of one's own that
  * is the same as the built-in one becomes it. One that differs gets a free name, and the channels and rules that
@@ -578,7 +608,6 @@ export function meetBuiltins<T extends Pick<Saved, "library" | "channels" | "hel
     const base = baseName(name);
     return names.has(base) ? names.get(base)! + name.slice(base.length) : name;
   };
-  const rename = (rules: Record<string, string>) => Object.fromEntries(Object.entries(rules).map(([key, name]) => [key, nameNow(name)]));
   const footsteps = builtin("Footsteps")!;
   const isOld = (s: Sound) => nameNow(s.presetName) === "Footsteps" && same(s.preset, OLD_FOOTSTEPS);
   const sound = <S extends Sound>(s: S): S => {
@@ -586,11 +615,10 @@ export function meetBuiltins<T extends Pick<Saved, "library" | "channels" | "hel
     if (s.compressor?.on && !library.some((n) => same([n.preset, n.compressor], [s.preset, s.compressor]))) library = [...library, { name: freeName(library, "Footsteps (before update)"), preset: s.preset, compressor: s.compressor }];
     return { ...s, presetName: "Footsteps", preset: footsteps.preset, compressor: footsteps.compressor, compressorWas: undefined };
   };
-  const outputs = (list: SavedOutput[]) => list.map((o) => (o.presets ? { ...o, presets: rename(o.presets) } : o));
-  const channels = Object.fromEntries(Object.entries(saved.channels).map(([key, c]) => [key, { ...sound(c), ...(c.drafts && { drafts: c.drafts.map((d) => ({ ...d, presetName: nameNow(d.presetName) })) }) }]));
   // Going back to the new Footsteps brings its compressor along, as `followOutput` does.
-  const held = Object.fromEntries(Object.entries(saved.held).map(([key, stack]) => [key, stack.map((h) => ({ ...h, preset: nameNow(h.preset), before: sound(h.before), ...(isOld(h.before) && { compressor: true }) }))]));
-  return { ...saved, channels, held, outputs: outputs(saved.outputs), removed: outputs(saved.removed), appPresets: rename(saved.appPresets), library };
+  const held = Object.fromEntries(Object.entries(saved.held).map(([key, stack]) => [key, stack.map((h) => ({ ...h, ...(isOld(h.before) && { compressor: true }) }))]));
+  const links = followNames({ ...saved, held }, nameNow, sound); // adds to `library`
+  return { ...saved, ...links, library };
 }
 
 /** Copies unreadable settings to a key of their own. An earlier copy is never replaced, and loading twice makes one copy. */

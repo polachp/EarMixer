@@ -14,7 +14,7 @@ import { shareLevels } from "./headroom";
 import { HeadsetCheck } from "./HeadsetCheck";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, baseName, changeOutputs, channelSound, chatNoise, countChanges, dropRules, editedName, followApps, followOutput, openNow, freeName, isOldCopy, isUnsaved, keepPlace, loadOver, micSound, onThisPc, plannedNoiseRemoval, pushUndo, relabel, savedSound, settled, spaced, withChatNoise, withCompressor, withMicSound, withSound } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, baseName, changeOutputs, channelSound, chatNoise, countChanges, dropRules, followNames, editedName, followApps, followOutput, openNow, freeName, isOldCopy, isUnsaved, keepPlace, leaveHeld, leavePreset, loadOver, micSound, onThisPc, plannedNoiseRemoval, pushUndo, relabel, renamed, reservedName, restoreRules, savedSound, settled, spaced, withChatNoise, withCompressor, withMicSound, withSound } from "./store";
 import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, UndoStep } from "./store";
 import { DEMOS, demoSamples } from "./demos";
 import { levelMatch, skippedText } from "./eqmath";
@@ -93,6 +93,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const [editingKey, setEditingKey] = useState("main");
   /** The channel whose preset menu is open. */
   const [pickerOpen, setPickerOpen] = useState<string | null>(null);
+  /** The preset in it whose name is a field right now. */
+  const [naming, setNaming] = useState<string | null>(null);
   // A blind A/B on one channel: two presets in a random order, the louder one turned down to match.
   // The channel's own sound is untouched underneath, so ending the test without keeping one puts it back.
   const [comparison, setComparison] = useState<{ channel: string; presets: [NamedPreset, NamedPreset]; playing: 0 | 1; revealed: boolean } | null>(null);
@@ -123,7 +125,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   // Where each channel's sound (and the mic's EQ) was before the last changes. For this run of the app only.
   const [steps, setSteps] = useState<Record<string, { undo: UndoStep[]; redo: UndoStep[] }>>({});
   const remember = (key: string, load = false) => setSteps((old) => ({ ...old, [key]: { undo: pushUndo(old[key]?.undo ?? [], soundOf(key), Date.now(), load, draftsOf(key)), redo: [] } }));
-  /** The last preset deleted or replaced, and how to have it back. */
+  /** The last preset deleted, and how to have it back. */
   const [lost, setLost] = useState<{ text: string; restore(): void } | null>(null);
   const [assignments, setAssignments] = useState(saved.assignments);
   const [appPresets, setAppPresets] = useState(saved.appPresets);
@@ -589,21 +591,12 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     const saved = savedSound(sound, [loadable[0], ...builtin, ...library]);
     return { saved, count: saved && Math.max(1, countChanges(sound, saved)), own: library.some((n) => n.name === saved?.presetName) };
   };
+  /** Puts what plays into the preset of that name, a new one or the one it came from. */
   const saveSound = (key: string, name: string) => {
-    const sound = soundOf(key);
-    const old = presetsOf(key).library.find((n) => n.name === name);
-    // Saving an edit under its own name is what was asked for; only another sound's name takes something away.
-    if (old && sound.presetName.replace(/ \(edited\)$/, "") !== name)
-      setLost({
-        text: `Replaced “${name}”.`,
-        restore: () => {
-          changeLibrary(key, (now) => now.map((n) => (n.name === name ? old : n)));
-          setSound(key, sound);
-        },
-      });
-    else setLost(null);
-    changeLibrary(key, (now) => [...now.filter((n) => n.name !== name), { name, preset: sound.preset, compressor: sound.compressor }]);
-    setSound(key, { presetName: name, preset: sound.preset });
+    const { preset, compressor } = soundOf(key);
+    setLost(null);
+    changeLibrary(key, (now) => [...now.filter((n) => n.name !== name), { name, preset, compressor }]);
+    setSound(key, { presetName: name, preset });
   };
 
   /** Loads a whole preset over a channel's sound or the mic's EQ, from anywhere. Unsaved changes stay with their preset (`loadOver`). Returns what plays then. */
@@ -616,11 +609,98 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     setDrafts(key, () => drafts);
     return sound;
   };
-  /** Lets the unsaved changes to a preset go. Returns what brings them back, or null: there are none. */
-  const dropDrafts = (keys: string[], name: string) => {
-    const gone = keys.map((key) => [key, draftsOf(key).filter((d) => baseName(d.presetName) === name)] as const).filter(([, list]) => list.length);
-    for (const [key, list] of gone) setDrafts(key, (old) => old.filter((d) => !list.includes(d)));
-    return gone.length ? () => gone.forEach(([key, list]) => setDrafts(key, (old) => [...old, ...list])) : null;
+  /** Whose sounds can come from this list of presets: the channels share theirs. */
+  const usersOf = (key: string) => (key === "mic" ? ["mic"] : Object.keys(mixer));
+  /** The names of unsaved sounds without a preset, on every channel: a preset that took one would take those changes too. */
+  const looseNames = (key: string) => usersOf(key).flatMap((k) => [soundOf(k), ...draftsOf(k)]).filter((s) => isUnsaved(s) && !savedSound(s, [loadable[0], ...presetsOf(key).builtin, ...presetsOf(key).library])).map((s) => baseName(s.presetName));
+  const newName = (key: string, name: string) => freeName([...presetsOf(key).library, ...looseNames(key).map((name) => ({ name, preset: FLAT }))], name, presetsOf(key).builtin);
+  /** What plays as a new preset, whose name is typed next. */
+  const newPreset = (key: string) => {
+    const name = newName(key, "New preset");
+    saveSound(key, name);
+    setNaming(name);
+  };
+  /** A copy of a preset, loaded, whose name is typed next. The one that is on is copied as it sounds now, and keeps its unsaved changes. */
+  const duplicatePreset = (key: string, { name: from, preset, compressor }: NamedPreset) => {
+    const now = soundOf(key);
+    const values = isUnsaved(now) && baseName(now.presetName) === from ? { preset: now.preset, compressor: now.compressor } : { preset, compressor };
+    const copy = { name: newName(key, `${from.slice(0, 50).trim()} copy`), ...values };
+    setLost(null);
+    changeLibrary(key, (old) => [...old, copy]);
+    loadPreset(key, copy, true);
+    setNaming(copy.name);
+  };
+  /** Renames a preset and everything that names it. Returns why it can't, or null. */
+  const renamePreset = (key: string, from: string, to: string) => {
+    const { builtin, library } = presetsOf(key);
+    const like = (name: string) => name.toLowerCase() === to.toLowerCase();
+    const clash = library.find((n) => n.name !== from && like(n.name));
+    if (!to) return "A preset needs a name.";
+    if (to.endsWith(" (edited)")) return "A name can't end in “(edited)”.";
+    if (reservedName(to, builtin)) return "That name belongs to a built-in preset.";
+    if (clash) return `You already have “${clash.name}”.`;
+    if (looseNames(key).some(like)) return `“${to}” is the name of unsaved changes.`;
+    const nameNow = renamed(from, to);
+    const sound = <S extends Sound>(s: S): S => ({ ...s, presetName: nameNow(s.presetName) });
+    setLost(null); // what it would put back has the old name in it
+    changeLibrary(key, (now) => now.map((n) => (n.name === from ? { ...n, name: to } : n)));
+    if (key === "mic") setMicSettings((m) => ({ ...m, presetName: nameNow(m.presetName), drafts: m.drafts?.map(sound) }));
+    else {
+      const next = followNames({ channels: mixer, held, outputs, removed, appPresets }, nameNow);
+      setMixer(next.channels);
+      setHeld(next.held);
+      setOutputs(next.outputs);
+      setRemoved(next.removed);
+      setAppPresets(next.appPresets);
+    }
+    const step = (list: UndoStep[]) => list.map((s) => ({ ...s, sound: sound(s.sound), drafts: s.drafts.map(sound) }));
+    setSteps((old) => Object.fromEntries(Object.entries(old).map(([k, s]) => [k, (k === "mic") === (key === "mic") ? { undo: step(s.undo), redo: step(s.redo) } : s])));
+    return null;
+  };
+  /** Deletes a preset, or the unsaved changes of that name that have none. What played it goes on with the next one in the list, as in HeadShift. */
+  const deletePreset = (key: string, name: string) => {
+    const { library } = presetsOf(key);
+    const at = library.findIndex((n) => n.name === name);
+    const ofIt = (s: Sound) => isUnsaved(s) && baseName(s.presetName) === name;
+    if (at < 0) {
+      const gone = draftsOf(key).filter(ofIt);
+      setDrafts(key, (old) => old.filter((d) => !gone.includes(d)));
+      return setLost({ text: `Deleted “${name}”.`, restore: () => setDrafts(key, (old) => [...old, ...gone]) });
+    }
+    const old = library[at];
+    const next = library[at + 1] ?? library[at - 1] ?? loadable[0];
+    const users = usersOf(key).map((k) => ({ k, sound: soundOf(k), drafts: draftsOf(k), after: leavePreset(soundOf(k), draftsOf(k), name, next, findIn(key)) }));
+    const playing = users.filter((u) => u.after.sound !== u.sound);
+    for (const { k } of playing) remember(k, true);
+    for (const { k, after } of playing) setSound(k, after.sound);
+    for (const { k, after } of users) setDrafts(k, () => after.drafts);
+    changeLibrary(key, (now) => now.filter((n) => n.name !== name));
+    if (key !== "mic") {
+      setOutputs(dropRules(outputs, name));
+      setRemoved(dropRules(removed, name));
+      setAppPresets(Object.fromEntries(Object.entries(appPresets).filter(([, n]) => n !== name)));
+      setHeld(leaveHeld(held, name, next));
+    }
+    setLost({
+      text: `Deleted “${name}”${users.some((u) => [u.sound, ...u.drafts].some(ofIt)) ? " and its unsaved changes" : ""}.`,
+      restore: () => {
+        changeLibrary(key, (now) => [...now.slice(0, at), old, ...now.slice(at)]);
+        for (const { k, sound, drafts, after } of users) {
+          const now = fresh.current.soundOf(k);
+          if (now.preset === after.sound.preset && now.presetName === after.sound.presetName) {
+            setSound(k, sound);
+            setDrafts(k, () => drafts);
+            setSteps((now) => ({ ...now, [k]: steps[k] ?? { undo: [], redo: [] } }));
+          } else setDrafts(k, (now) => [...now, ...[sound, ...drafts].filter(ofIt)]); // something else was loaded meanwhile: it stays on
+        }
+        if (key === "mic") return;
+        const rulesBack = (was: SavedOutput[]) => (now: SavedOutput[]) => now.map((o) => ({ ...o, presets: restoreRules(o.presets, was.find((w) => w.id === o.id)?.presets, name) }));
+        setOutputs(rulesBack(outputs));
+        setRemoved(rulesBack(removed));
+        setAppPresets((now) => restoreRules(now, appPresets, name));
+        setHeld(held); // a game open now still goes back to the sound from before it
+      },
+    });
   };
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -687,8 +767,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   }, [openApps, appPresets, assignments, testing, layout]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** For whatever waited (a download, a file being read): the page has moved on since the render it started in. */
-  const fresh = useRef({ now, activeId, presetsOf, loadPreset });
-  fresh.current = { now, activeId, presetsOf, loadPreset };
+  const fresh = useRef({ now, activeId, presetsOf, loadPreset, soundOf });
+  fresh.current = { now, activeId, presetsOf, loadPreset, soundOf };
   /** Counts the choices per output, so a download that comes in after another choice is dropped. */
   const corrections = useRef<Record<string, number>>({});
   const chooseCorrection = (outputId: string) => (corrections.current[outputId] = (corrections.current[outputId] ?? 0) + 1);
@@ -890,7 +970,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     const unsaved = unsavedOf(key);
     if (!unsaved) return null;
     const { saved, count, own } = unsaved;
-    const focus = (selector: string) => setTimeout(() => document.querySelector<HTMLElement>(`.toolbar ${selector}`)?.focus());
+    const focusMenu = () => setTimeout(() => document.querySelector<HTMLElement>(".toolbar .preset-trigger")?.focus());
     return (
       <Unsaved
         count={count}
@@ -900,13 +980,13 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
           (() => {
             remember(key, true);
             setSound(key, saved);
-            focus(".preset-trigger");
+            focusMenu();
           })
         }
         onSave={() => {
-          if (own && saved) saveSound(key, saved.presetName);
-          else setPickerOpen(key); // a built-in preset or Flat can't be saved into: it needs a name
-          focus(own ? ".preset-trigger" : '[aria-label="Preset name"]');
+          if (own && saved) return saveSound(key, saved.presetName), focusMenu();
+          newPreset(key); // a built-in preset or Flat can't be saved into
+          setPickerOpen(key);
         }}
       />
     );
@@ -925,8 +1005,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         label={channel.label}
         strip={strip}
         open={pickerOpen === key}
-        onOpen={(open) => setPickerOpen(open ? key : null)}
-        builtin={builtin}
+        onOpen={(open) => (setPickerOpen(open ? key : null), setNaming(null))}
+        naming={naming}
+        onNaming={setNaming}
+        builtin={[{ ...loadable[0], about: "no change" }, ...builtin]}
         library={library}
         unsaved={unsaved.map((s) => s.name)}
         loose={unsaved.filter((s) => s.name !== "Flat" && !findIn(key)(s.name))}
@@ -938,7 +1020,6 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         current={sound.presetName}
         sound={sound.preset}
         onLoad={(named) => loadPreset(key, named)}
-        onFlat={() => loadPreset(key, { name: "Flat", preset: FLAT })}
         onImport={async (name, text) => {
           const { preset, skipped } = await engine.parsePreset(text);
           const { builtin, library } = fresh.current.presetsOf(key);
@@ -948,35 +1029,11 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
           const noPreamp = preset.preampDb !== named.preset.preampDb && `The preamp of ${preset.preampDb} dB was left out: Mic volume sets the mic's level.`;
           return [skippedText(named.name, skipped), noPreamp].filter(Boolean).join(" ") || null;
         }}
-        onSave={(name) => saveSound(key, name)}
-        onDelete={(name) => {
-          const old = library.find((n) => n.name === name);
-          // The channels share their presets, each with changes of its own.
-          const drafts = dropDrafts(old && key !== "mic" ? Object.keys(mixer) : [key], name);
-          const text = `Deleted “${name}”${old && drafts ? " and its unsaved changes" : ""}.`;
-          if (!old) return setLost(drafts && { text, restore: drafts });
-          const at = library.indexOf(old);
-          const putBack = () => {
-            changeLibrary(key, (now) => [...now.slice(0, at), old, ...now.slice(at)]);
-            drafts?.();
-          };
-          changeLibrary(key, (now) => now.filter((n) => n.name !== name));
-          if (key === "mic") return setLost({ text, restore: putBack }); // no rule loads a mic preset
-          const rules = outputs;
-          const appRules = appPresets;
-          setOutputs(dropRules(outputs, name));
-          setRemoved(dropRules(removed, name));
-          setAppPresets(Object.fromEntries(Object.entries(appPresets).filter(([, n]) => n !== name)));
-          setLost({
-            text,
-            restore: () => {
-              putBack();
-              setOutputs((now) => now.map((o) => ({ ...o, presets: rules.find((r) => r.id === o.id)?.presets ?? o.presets })));
-              setAppPresets((now) => ({ ...appRules, ...now }));
-              setHeld(held); // a game open now still goes back to the sound from before it
-            },
-          });
-        }}
+        onSave={() => saveSound(key, baseName(sound.presetName))}
+        onNew={() => newPreset(key)}
+        onDuplicate={(named) => duplicatePreset(key, named)}
+        onRename={(from, to) => renamePreset(key, from, to)}
+        onDelete={(name) => deletePreset(key, name)}
         lost={lost}
         onLost={(back) => {
           if (back) lost?.restore();

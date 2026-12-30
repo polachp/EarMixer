@@ -674,6 +674,55 @@ select option {
   background: #1c1d20;
 }
 
+/* The open list looks like the preset menu. An older WebView2 keeps the plain one of Windows. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  select::picker-icon,
+  option::checkmark {
+    display: none;
+  }
+
+  ::picker(select) {
+    min-width: anchor-size(width);
+    max-width: 380px;
+    max-height: 320px;
+    margin: 6px 0;
+    padding: 6px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-panel);
+    background: #1a1b1e;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.55);
+  }
+
+  select option {
+    min-height: 34px;
+    padding: 0 8px;
+    border-radius: var(--r-control);
+    background: none;
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  select option:is(:hover, :focus-visible):not(:disabled) {
+    background: var(--raise);
+  }
+
+  select option:checked:not(:disabled) {
+    background: var(--line-2);
+    font-weight: 600;
+  }
+}
+
 .hint {
   color: var(--dim);
   max-width: 62ch;
@@ -1765,32 +1814,34 @@ select.cell {
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1px;
 }
 
 .preset-item {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  position: relative;
 }
 
 .preset-row {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 32px;
+  height: 34px;
   padding: 0 8px;
   border-radius: var(--r-control);
   text-align: left;
 }
 
-.preset-row:hover {
+.preset-item .preset-row {
+  padding-right: 38px; /* the copy icon of a built-in one; the details above each other line up */
+}
+
+.preset-item:hover .preset-row,
+.preset-new:hover {
   background: var(--raise);
 }
 
-.preset-row.is-current {
+.preset-item .preset-row.is-current {
   background: var(--line-2);
 }
 
@@ -1803,10 +1854,98 @@ select.cell {
 
 .preset-row .row-detail {
   flex: none;
+  margin-left: auto;
 }
 
 .preset-row.is-current .row-title {
   font-weight: 600;
+}
+
+/* On the row that is loaded, under the mouse or has the focus. Only see-through elsewhere, so that Tab gets there. */
+.preset-actions {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  opacity: 0;
+}
+
+.preset-item:is(:hover, :focus-within) .preset-actions,
+.is-current + .preset-actions {
+  opacity: 1;
+}
+
+.preset-actions .icon-button:hover:not(:disabled) {
+  background: var(--line-3);
+}
+
+.preset-actions svg {
+  width: 16px;
+  height: 16px;
+  stroke-linejoin: round;
+}
+
+/* Three icons need the room of the detail, which is still read out. */
+.preset-item.is-own:is(:hover, :focus-within) .preset-row,
+.is-own .preset-row.is-current {
+  padding-right: 95px;
+}
+
+.preset-item.is-own:is(:hover, :focus-within) .row-detail,
+.is-own .is-current .row-detail {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.preset-name {
+  width: calc(100% - 4px);
+  height: 30px;
+  margin: 2px;
+}
+
+.name-error {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--amber);
+}
+
+.preset-lost {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  margin: 0;
+  color: var(--dim);
+}
+
+.preset-lost span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In sight however long the lists above it are, as in HeadShift. */
+.preset-foot {
+  position: sticky;
+  z-index: 1;
+  bottom: -14px; /* the padding of the menu */
+  margin: 0 -8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-2);
+  background: #1a1b1e;
+}
+
+.popover:has(.preset-foot) {
+  scroll-padding-bottom: 60px; /* the row with the focus stays clear of it */
+}
+
+.preset-new > span {
+  width: 8px;
+  font-size: 16px;
+  color: var(--dim);
 }
 
 .popover-actions {
@@ -2172,12 +2311,6 @@ li.row > .row-title:has(> small) {
 
 .row-choice.is-disabled {
   opacity: 0.35;
-}
-
-.row-form {
-  display: flex;
-  gap: 8px;
-  width: 100%;
 }
 
 .row input[type="range"] {
