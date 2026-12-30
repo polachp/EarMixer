@@ -320,6 +320,9 @@ The flyout over the tray icon and the desktop widget are windows exactly as larg
 ### Preset picker
 The trigger is a default button reading "Preset" (12px Faint) then the preset name and a chevron. It opens a 380px popover (Popover fill, Line 2 border, 10px radius, 14px padding, the soft shadow): group labels "Built in" and "Yours", 34px rounded rows with the band count right-aligned, Raise on hover, the current row filled Line 2 with weight 600; then a name field with Save, Import file / Copy as text, and a one-line hint linking Devices. The Mixer strips use the same trigger at full strip width.
 
+### Unsaved changes
+Left of the preset trigger in the toolbar of a channel and the mic, as in HeadShift: a 6px Amber dot and "2 unsaved" (12px Amber), "Revert" (the quiet link) and "Save" (a 28px default button with Amber text), 8px apart. It is there only while something differs from the preset as it was saved, and the trigger then shows the plain name. Each band, the preamp and the compressor count as one; the mic's presets hold only the EQ. When the window is narrower than 1240px, "unsaved", "Preset" and "All channels" give way to the preset's name. After either button the focus goes to the trigger. On a built-in preset and Flat, Save opens the picker at the name field.
+
 ### New version (Settings)
 The Updates section above About: the version with its build under it, the state in Dim ("Up to date", "Could not check with GitHub") beside the button, and the daily switch. Only a newer version is amber: the notice above the panel, and an 8px dot at the right end of Settings in the rail.
 

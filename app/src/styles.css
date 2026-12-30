@@ -1499,6 +1499,52 @@ select.cell {
   min-width: 0;
 }
 
+/* The unsaved changes to a preset, left of its picker. */
+.unsaved {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unsaved-count {
+  display: flex;
+  align-items: center;
+  white-space: pre;
+  color: var(--amber);
+  font-size: 12px;
+}
+
+.unsaved-count::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.unsaved .button {
+  height: 28px;
+  padding: 0 9px;
+  color: var(--amber);
+}
+
+/* A short toolbar leaves the room to the preset's name. "unsaved" is still read out. */
+@media (max-width: 1240px) {
+  .toolbar:has(.unsaved) :is(.toolbar-scope, .preset-trigger-label) {
+    display: none;
+  }
+
+  .unsaved-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* The preset picker in the channel toolbar. */
 
 .picker-anchor {
