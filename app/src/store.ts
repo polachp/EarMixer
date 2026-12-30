@@ -1,5 +1,5 @@
 import type { Compressor, LearnedRule, MicPitch, Preset } from "./api";
-import { BUILTIN } from "./builtin.ts";
+import { BUILTIN, OLD_FOOTSTEPS } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
 import type { DeviceIcon } from "./deviceicons.ts";
@@ -11,7 +11,7 @@ import type { ScreenSettings } from "./screen.ts";
 export interface NamedPreset {
   name: string;
   preset: Preset;
-  /** The channel's compressor, switched with the EQ. Missing (built-in, imported, the mic's, saved before issue #138): loading it leaves the compressor alone. */
+  /** The channel's compressor, switched with the EQ. Missing (some built-in ones, imported, the mic's, saved before issue #138): loading it leaves the compressor alone. */
   compressor?: Compressor;
   /** What a built-in one does, in a few words. */
   about?: string;
@@ -265,10 +265,11 @@ export type Sound = Pick<SavedChannel, "presetName" | "preset" | "agent" | "comp
 export const channelSound = ({ presetName, preset, agent, compressor = DEFAULT_COMPRESSOR, compressorWas }: SavedChannel): Sound => ({ presetName, preset, agent, compressor, compressorWas });
 /** The channel with this sound in it. A sound without a compressor leaves the channel's. */
 export const withSound = (channel: SavedChannel, { presetName, preset, agent, compressor, compressorWas }: Sound): SavedChannel => ({ ...channel, presetName, preset, agent, compressorWas, ...(compressor && { compressor }) });
-/** The channel with its compressor changed by hand or by an agent. One of the user's own presets is then edited, as after a change to its curve; a built-in one or Flat carries no compressor. */
+/** The channel with its compressor changed by hand or by an agent. One of the user's own presets, or a built-in one that carries a compressor, is then edited, as after a change to its curve. */
 export const withCompressor = (channel: SavedChannel, compressor: Compressor, library: NamedPreset[]): SavedChannel => {
-  const own = library.find((n) => n.name === baseName(channel.presetName));
-  return settled({ ...channel, compressor, ...(own && { presetName: `${own.name} (edited)` }), ...(own && !own.compressor && { compressorWas: channel.compressorWas ?? channel.compressor ?? DEFAULT_COMPRESSOR }) }, library);
+  const presets = [...BUILTIN.filter((n) => n.compressor), ...library];
+  const own = presets.find((n) => n.name === baseName(channel.presetName));
+  return settled({ ...channel, compressor, ...(own && { presetName: `${own.name} (edited)` }), ...(own && !own.compressor && { compressorWas: channel.compressorWas ?? channel.compressor ?? DEFAULT_COMPRESSOR }) }, presets);
 };
 
 /** What Revert goes back to: the preset an "(edited)" sound came from, as it was saved. Null: not edited, or there is no such preset (an agent's curve, a deleted one). */
@@ -514,6 +515,44 @@ export function dropRetired<T extends Record<string, any>>(raw: T): T {
   return out as T;
 }
 
+/** Whether two values hold the same, whatever the order of their fields. */
+const same = (a: any, b: any): boolean =>
+  a === b || (!!a && !!b && typeof a === "object" && typeof b === "object" && Object.keys({ ...a, ...b }).every((key) => same(a[key], b[key])));
+
+/**
+ * Settings from before a preset with that name, or with that curve, was built in (issue #137). A preset of one's own that
+ * is the same as the built-in one becomes it. One that differs gets a free name, and the channels and rules that
+ * used it follow it there, so nothing changes in what they play. A channel on the old Footsteps gets the new one;
+ * a compressor that was on with it is kept, with the old curve, as a preset. A second run changes nothing.
+ */
+export function meetBuiltins<T extends Pick<Saved, "library" | "channels" | "held" | "outputs" | "removed" | "appPresets">>(saved: T): T {
+  const builtin = (name: string) => BUILTIN.find((b) => b.name.toLowerCase() === name.toLowerCase());
+  const isTwin = (n: NamedPreset) => { const b = builtin(n.name); return !!b && same(n.preset, b.preset) && same(n.compressor, b.compressor); };
+  const kept = saved.library.filter((n) => !isTwin(n));
+  let library = ownNames(kept);
+  const names = new Map(saved.library.flatMap((n) => {
+    const b = builtin(n.name);
+    return b ? [[n.name, isTwin(n) ? b.name : library[kept.indexOf(n)].name] as const] : [];
+  }));
+  const nameNow = (name: string) => {
+    const base = baseName(name);
+    return names.has(base) ? names.get(base)! + name.slice(base.length) : name;
+  };
+  const rename = (rules: Record<string, string>) => Object.fromEntries(Object.entries(rules).map(([key, name]) => [key, nameNow(name)]));
+  const footsteps = builtin("Footsteps")!;
+  const isOld = (s: Sound) => nameNow(s.presetName) === "Footsteps" && same(s.preset, OLD_FOOTSTEPS);
+  const sound = <S extends Sound>(s: S): S => {
+    if (!isOld(s)) return { ...s, presetName: nameNow(s.presetName) };
+    if (s.compressor?.on) library = keepUnsaved(library, { ...s, presetName: "Footsteps (edited)" }, "before update");
+    return { ...s, presetName: "Footsteps", preset: footsteps.preset, compressor: footsteps.compressor, compressorWas: undefined };
+  };
+  const outputs = (list: SavedOutput[]) => list.map((o) => (o.presets ? { ...o, presets: rename(o.presets) } : o));
+  const channels = Object.fromEntries(Object.entries(saved.channels).map(([key, c]) => [key, sound(c)]));
+  // Going back to the new Footsteps brings its compressor along, as `followOutput` does.
+  const held = Object.fromEntries(Object.entries(saved.held).map(([key, stack]) => [key, stack.map((h) => ({ ...h, preset: nameNow(h.preset), before: sound(h.before), ...(isOld(h.before) && { compressor: true }) }))]));
+  return { ...saved, channels, held, outputs: outputs(saved.outputs), removed: outputs(saved.removed), appPresets: rename(saved.appPresets), library };
+}
+
 /** Copies unreadable settings to a key of their own. An earlier copy is never replaced, and loading twice makes one copy. */
 function setAside(key: string): Unreadable {
   try {
@@ -533,7 +572,7 @@ function current(stored: Record<string, any>): Saved {
   const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
   // Before issue #82 there was only the 20 % level, and a list of names.
   if (Array.isArray(raw.lowTold)) raw.lowTold = Object.fromEntries(raw.lowTold.map((name) => [name, 20]));
-  return loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) });
+  return meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] }));
 }
 
 /** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, whether it may look for new versions online, and where unreadable settings were put. */
