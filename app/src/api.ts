@@ -593,17 +593,7 @@ export function mockEngine(): EngineApi {
       const mixed = main + media;
       return { main, media, chat: 0, "main:before-eq": main, "media:before-eq": media, "chat:before-eq": 0, mixed, unlimited: mixed, out: Math.min(1, mixed) * ((window as any).outputVolume ?? 1), ...(window as any).mockMix };
     },
-    // Something that moves like music: a pink-ish slope, a bass pulse, a wandering presence bump.
-    spectrum: async (bands) => {
-      if (state.status.state !== "running") return null;
-      const t = performance.now() / 1000;
-      return Array.from({ length: bands }, (_, i) => {
-        const octave = (i / bands) * 10;
-        const bass = 14 * Math.exp(-((octave - 1.6) ** 2)) * (0.6 + 0.4 * Math.sin(t * 7));
-        const presence = 9 * Math.exp(-((octave - 6.5 - Math.sin(t * 0.7)) ** 2) / 1.5);
-        return -34 - octave * 3.2 + bass + presence + 4 * Math.sin(i * 1.7 + t * 9);
-      });
-    },
+    spectrum: async (bands) => (state.status.state === "running" ? music(bands) : null),
     channelReduction: async () => (state.status.state === "running" ? 6 * Math.abs(Math.sin(performance.now() / 700)) : 0),
     setProbe: async () => {},
     // What plays, for the journeys. `length` in seconds.
@@ -611,8 +601,8 @@ export function mockEngine(): EngineApi {
     stopDemo: async () => void ((window as any).demo = null),
     channelSpectrum: async (channel, afterEq, bands) => {
       if (state.status.state !== "running" || !["main", "media", "chat"].includes(channel)) return null;
-      const t = performance.now() / 1000;
-      return Array.from({ length: bands }, (_, i) => -40 - (i / bands) * 30 + (afterEq ? 3 : 0) + 4 * Math.sin(i * 1.3 + t * 7));
+      if ((window as any).silent) return new Array(bands).fill(-120); // the game went quiet, for the journeys
+      return music(bands).map((db) => db + (afterEq ? 3 : 0));
     },
     parsePreset: async (text) => {
       const preset: Preset = { preampDb: 0, bands: [] };
@@ -630,6 +620,17 @@ export function mockEngine(): EngineApi {
       return { preset, skipped };
     },
   };
+}
+
+/** Levels that move like music: a pink-ish slope, a bass pulse, a wandering presence bump. */
+function music(bands: number): number[] {
+  const t = performance.now() / 1000;
+  return Array.from({ length: bands }, (_, i) => {
+    const octave = (i / bands) * 10;
+    const bass = 14 * Math.exp(-((octave - 1.6) ** 2)) * (0.6 + 0.4 * Math.sin(t * 7));
+    const presence = 9 * Math.exp(-((octave - 6.5 - Math.sin(t * 0.7)) ** 2) / 1.5);
+    return -34 - octave * 3.2 + bass + presence + 4 * Math.sin(i * 1.7 + t * 9);
+  });
 }
 
 export function mockStartup(): StartupApi {

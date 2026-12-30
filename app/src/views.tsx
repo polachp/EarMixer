@@ -14,7 +14,7 @@ import type { EarAnswer, EarPoint } from "./eartest";
 import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, DEFAULT_PITCH, PITCH_LIMITS, exportSettings, freeName, importSettings, reservedName, settingsSummary } from "./store";
 import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel, overNow, soften, softenAt, softenLabel, softenPercent, toDb, tune, voiceLevel, volumeBelow } from "./micsetup";
 import type { Levels, Over, Soften, Tuned } from "./micsetup";
-import type { Correction, Fader, NamedPreset, Saved, SavedChannel, SavedMic, SavedOutput } from "./store";
+import type { Correction, Fader, GraphView, NamedPreset, Saved, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
 import { eqIsWhy, holdLevels } from "./headroom";
 import type { LevelsNow } from "./headroom";
@@ -409,6 +409,7 @@ const GRAPH_HELP: [string, string][] = [
   ["Width", "Scroll over a point"],
   ["Type", "Right-click a point"],
   ["Remove", "Double-click a point"],
+  ["Hide a line", "Click its name under the graph"],
 ];
 
 export function Equalizer(p: {
@@ -420,6 +421,10 @@ export function Equalizer(p: {
   accent: string;
   morphKey: string;
   spectrum: (() => Promise<number[] | null>) | null;
+  /** Whose sound that is, for the graph's legend. */
+  source: string;
+  graph: GraphView;
+  onGraph(view: GraphView): void;
   onAnalysing(on: boolean): void;
   onPreset(preset: Preset): void;
   /** Takes the last change back. Null: there is nothing to take back. */
@@ -516,12 +521,15 @@ export function Equalizer(p: {
           accent={p.accent}
           interactive={!morphing}
           spectrum={p.spectrum}
+          source={p.source}
+          view={p.graph}
+          onView={p.onGraph}
           onSelect={setSelected}
           onChange={setBand}
           onRemove={remove}
           onAdd={add}
         />
-        {preset.bands.length === 0 && !morphing && (
+        {preset.bands.length === 0 && !morphing && !p.graph.hidden.includes("eq") && (
           <p className="graph-empty">
             <span className="cap">Flat · double-click the graph to add a band</span>
             <button className="link" onClick={p.onBrowsePresets}>
@@ -3716,6 +3724,8 @@ export function Mic(p: {
   cableWaits: boolean;
   onRestart(): Promise<void>;
   onSetup(): void;
+  graph: GraphView;
+  onGraph(view: GraphView): void;
   /** The outgoing voice, for the Mic EQ's analyser. */
   spectrum: (() => Promise<number[] | null>) | null;
   onAnalysing(on: boolean): void;
@@ -3869,7 +3879,7 @@ export function Mic(p: {
         )}
       </p>
 
-      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} demo={{ ...p.demo, blocked: settingUp ? "Finish Tune to my voice first" : p.demo.blocked }} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
+      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} demo={{ ...p.demo, blocked: settingUp ? "Finish Tune to my voice first" : p.demo.blocked }} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} spectrum={p.spectrum} source="Voice" graph={p.graph} onGraph={p.onGraph} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
 
       <SliderStrip title="Mic volume" caption="Use this, not Windows' slider" value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatMicVolume} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
       <SliderStrip

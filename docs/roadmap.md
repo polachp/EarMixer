@@ -1002,3 +1002,16 @@ Eight presets named after their games, and a new curve for Footsteps. Values, so
 - An older version of the app finds no built-in with these names: a channel keeps its curve, rules that name one do nothing.
 
 Checked: `npm run check` (each preamp cancels its curve's loudest point; the migration, twice in a row) and the journey `game-presets`, on the mock backend and silent. The owner's own eight presets with these names, read from the installed app, hold the same values as the built-in ones, so they merge. **Not checked:** anything heard, any of the games, and the upgrade of the installed app.
+
+## EQ graph: legend, quieter lines and Live (2026-12-30, issue #143)
+
+The owner picked variant B of three mockups with the legend of variant A: a Live bar above the graph, the legend in a row below it. It is on every channel page and the mic's.
+
+- **The channel's own sound:** the graph read the whole mix until now. It now asks for the channel after its EQ (`channel_spectrum`, there since the agent's `listen`), before the channel's volume, the headphone correction and the other channels. The engine is unchanged.
+- **Average:** an exponential power average with a time constant of 1, 3 or 10 s, so a sound that stops is at 1/e after that time, not gone. **Max** rises at once and sinks 0.5 dB a second, as in the mockup: a true hold would stay at the loudest shot of the match. Reset max puts it back to the average.
+- **Silence** (no band above -90 dBFS) and a stopped engine leave the picture as it was. Another channel, another page or switching Live off starts it over.
+- **Saved:** Live, the time and the hidden lines (`graph`), one setting for every channel and the mic, on with 3 s by default. Freeze is not saved. Old settings need no migration.
+- Hiding Your EQ hides its points as well, and a double-click then adds none.
+- The bar and the legend take 82 px. The graph keeps its limits of 200 and 360 px, so in a low window it is shorter than before.
+
+Checked on the mock backend, silent: `npm run check` (the averaging, the maximum, silence), the journeys `graph-live`, `graph-live-mic` and `analyser`, the first two also at 860x600. **Not checked:** the installed app and real sound, so also whether footsteps in a real game stand out, whether 0.5 dB a second and -90 dBFS suit games, and what the extra paint costs behind one.
