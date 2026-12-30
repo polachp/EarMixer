@@ -108,6 +108,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   useEffect(() => void engine.setVolume(outputGain).catch(() => {}), [engine, outputGain]);
   const [bypass, setBypass] = useState(saved.bypass);
   const [loud, setLoud] = useState(saved.loud);
+  const [graph, setGraph] = useState(saved.graph);
   // A blind test always plays through the EQ: bypassed, its two presets would sound the same.
   const testing = comparison !== null;
   useEffect(() => void engine.setBypass(bypass && !testing), [engine, bypass, testing]);
@@ -176,10 +177,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(poll);
   }, [engine]);
 
-  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
+  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, graph, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
   useEffect(
     () => settings.saveSoon(now),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, mic, updates, unreadable],
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, graph, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, mic, updates, unreadable],
   );
 
   const [plan] = useState(() => spaced(PLAN_MS, (next: Plan | null) => void engine.setPlan(next)));
@@ -495,15 +496,14 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     sound: (mixer.main ?? DEFAULT_CHANNEL).presetName,
   });
 
-  // Stable identities: the graph restarts its analyser loop when these change.
-  // Null: nothing is playing, so the graph clears itself and rests.
-  const spectrum = useMemo(() => (audioOn ? () => engine.spectrum(96) : null), [engine, audioOn]);
   // Each for the page that is open and for the agent, who may listen at the same time.
   const [pageLevels, agentLevels] = useMemo(() => shareLevels(engine.levels, 2), [engine]);
   const [pageVoice, agentVoice] = useMemo(() => shareLevels(async () => ({ peak: await p.mic.level() }), 2).map((read) => async () => (await read()).peak), [p.mic]);
   const setAnalysing = useCallback((on: boolean) => void engine.setAnalysing(on), [engine]);
   const micLive = mic.on && micStatus.running; // the status is not asked for while the mic is off, so it goes stale
   const micDemo = demoOn === "mic";
+  // Stable identities, here and for a channel below: the graph restarts its analyser loop when these change.
+  // Null: nothing is playing, so the graph rests.
   const micSpectrum = useMemo(() => (micLive || micDemo ? () => p.mic.spectrum(96, micDemo) : null), [p.mic, micLive, micDemo]);
   const setMicAnalysing = useCallback((on: boolean) => void p.mic.setAnalysing(on).catch(() => {}), [p.mic]);
 
@@ -514,6 +514,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const editing = outputs.find((o) => o.id === listening) ?? outputs[0];
   // The channel whose page is open.
   const editingChannel = channels.find((c) => c.key === editingKey) ?? channels[0];
+  const editedKey = editingChannel?.key;
+  const spectrum = useMemo(() => (audioOn && editedKey ? () => engine.channelSpectrum(editedKey, true, 96) : null), [engine, audioOn, editedKey]);
   const sound = (editingChannel && mixer[editingChannel.key]) ?? DEFAULT_CHANNEL;
   // The hotkeys and the tray work without a window, so they always mean the game's preset, whatever page was open last.
   const mainSound = (channels[0] && mixer[channels[0].key]) ?? DEFAULT_CHANNEL;
@@ -1165,6 +1167,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               onUndo={undoSteps[editingChannel.key]?.length ? () => undo(editingChannel.key) : null}
               muted={unmuteOutput ? { label: "Output", unmute: unmuteOutput } : sound.muted ? { label: editingChannel.label, unmute: () => setMixer({ ...mixer, [editingChannel.key]: { ...sound, muted: false } }) } : undefined}
               spectrum={spectrum}
+              source={editingChannel.label}
+              graph={graph}
+              onGraph={setGraph}
               onAnalysing={setAnalysing}
               onBrowsePresets={() => setPickerOpen(editingChannel.key)}
               loud={loud}
@@ -1348,6 +1353,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             onRestart={p.setup.restartWindows}
             onSetup={() => setView("setup")}
             spectrum={micSpectrum}
+            graph={graph}
+            onGraph={setGraph}
             onAnalysing={setMicAnalysing}
           />
         )}
