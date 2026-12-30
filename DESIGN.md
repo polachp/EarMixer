@@ -287,7 +287,10 @@ Soft and consistent. Panels are 10px, controls (buttons, inputs, selects, segmen
 - **Icon button:** 28px, 6px radius, 12px stroke icon in Dim; Raise fill and Ink stroke on hover, Red stroke for delete.
 
 ### Segmented control
-Toolbar toggles (EQ on / EQ off, Headroom / Loud). A Well tray with a 1px Line border, 8px radius and 2px padding; options are 28px, 6px radius, 12px/500 in Dim. The checked option is a lighter fill (Line 2) with Ink text, not an inverted one.
+Two named choices (Headroom / Loud in Settings). A Well tray with a 1px Line border, 8px radius and 2px padding; options are 28px, 6px radius, 12px/500 in Dim. The checked option is a lighter fill (Line 2) with Ink text, not an inverted one.
+
+### Toolbar switch
+A label (13px/500 Ink) and the 38x22 switch, 10px apart: "EQ, all channels" on a channel, only "EQ" under 1240px, with the rest in the tooltip. On is the Ink fill.
 
 ### Inputs / Fields
 - **Text:** 32px, Well fill, Line 2 border, 6px radius, Faint placeholder; focus lifts the border to Line 3 with a 2px Ink outline at 0.5 alpha.
@@ -321,7 +324,7 @@ The flyout over the tray icon and the desktop widget are windows exactly as larg
 The trigger is a default button reading "Preset" (12px Faint) then the preset name and a chevron. It opens a 380px popover (Popover fill, Line 2 border, 10px radius, 14px padding, the soft shadow): group labels "Built in" and "Yours", 34px rounded rows with the band count right-aligned, Raise on hover, the current row filled Line 2 with weight 600; then a name field with Save, Import file / Copy as text, and a one-line hint linking Devices. The Mixer strips use the same trigger at full strip width.
 
 ### Unsaved changes
-Left of the preset trigger in the toolbar of a channel and the mic, as in HeadShift: a 6px Amber dot and "2 unsaved" (12px Amber), "Revert" (the quiet link) and "Save" (a 28px default button with Amber text), 8px apart. It is there only while something differs from the preset as it was saved, and the trigger then shows the plain name. Each band, the preamp and the compressor count as one; the mic's presets hold only the EQ. When the window is narrower than 1240px, "unsaved", "Preset" and "All channels" give way to the preset's name. After either button the focus goes to the trigger. On a built-in preset and Flat, Save opens the picker at the name field.
+The toolbar of a channel and the mic is HeadShift's, 16px apart: Undo and Redo (32px default buttons with a 16px icon, 4px apart, 0.4 opacity when there is nothing to do), then a 6px Amber dot and "2 unsaved" (12px Amber), "Revert" (the quiet link) and "Save" (a 48x28 default button with Amber text), 8px apart, then the preset trigger and the switch. The amber part is there only while something differs from the preset as it was saved; the trigger shows the plain name. Each band, the preamp and the compressor count as one; the mic's presets hold only the EQ. A sound without a preset (an agent's curve, a deleted preset) says "Unsaved", without a number or Revert. In the picker the same dot stands before the name of every preset with unsaved changes, and its detail says "unsaved". Under 980px "unsaved" and "Preset" give way to the preset's name. After Revert and Save the focus goes to the trigger. On a built-in preset and Flat, Save opens the picker at the name field.
 
 ### New version (Settings)
 The Updates section above About: the version with its build under it, the state in Dim ("Up to date", "Could not check with GitHub") beside the button, and the daily switch. Only a newer version is amber: the notice above the panel, and an 8px dot at the right end of Settings in the rail.
@@ -349,10 +352,10 @@ A Surface panel holding a log-frequency plot over a hairline grid (minor 0.035, 
 
 Above the graph, over a Line rule, a 44px bar: the Live switch and, while it is on, the average's time (1, 3 or 10 s, segmented), Reset max and Freeze (filled Ink while frozen). Below it, under a Line rule, the legend: a 30px entry per line with a 22px sample of it and its name in Dim 12px/500 (Your EQ, Headphone correction when there is one, and the channel's average and max while Live is on). A click hides that line; its name is then Faint and struck through. Hiding Your EQ hides the points too, and a double-click adds none.
 
-The graph with its bar and legend, and its footer, are one Surface card. The footer, under a Line rule, is 48px: on the left a closed "Advanced" fold in the compressor's style, with "Preamp −4.7 dB" in Faint beside it while it is closed and the preamp isn't 0; on the right the round "i" (How to use the graph: Add, Move, Width, Type, Remove, Hide a line) and Undo, both always there. Advanced is closed on every start, not saved, and a click on a point doesn't open it; opened, it comes into view and holds the band table.
+The graph with its bar and legend, and its footer, are one Surface card. The footer, under a Line rule, is 48px: on the left a closed "Advanced" fold in the compressor's style, with "Preamp −4.7 dB" in Faint beside it while it is closed and the preamp isn't 0; on the right the round "i" (How to use the graph: Add, Move, Width, Type, Remove, Hide a line), always there. Advanced is closed on every start, not saved, and a click on a point doesn't open it; opened, it comes into view and holds the band table.
 
 ### Band table
-Inside the EQ card's Advanced, under a Line rule: label row heads (Band, Type, Freq, Gain, Q) at 56px, 38px rows divided by Line, every value a well-filled cell, the selected band's number and cells in the hue, "Add band" as a default button, and Preamp split off by a vertical Line rule (Undo is in the footer, not here). A flat curve has no columns: Add band and Preamp share one row.
+Inside the EQ card's Advanced, under a Line rule: label row heads (Band, Type, Freq, Gain, Q) at 56px, 38px rows divided by Line, every value a well-filled cell, the selected band's number and cells in the hue, "Add band" as a default button, and Preamp split off by a vertical Line rule (Undo is in the toolbar, not here). A flat curve has no columns: Add band and Preamp share one row.
 
 ### Setup steps
 One panel; 24px round step marks (Line 2 fill with the number in Dim; done fills Running Green with a dark check), 15px/600 titles, 18px vertical padding with Line rules between steps.

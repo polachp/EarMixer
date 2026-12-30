@@ -62,7 +62,7 @@ const graphOnly = ["dblclick .graph .grid-zero", "see .handle[aria-label=\"Band 
   "wheel .handle[aria-label=\"Band 1\"] >> -100", "see .handle[aria-label=\"Band 1\"][aria-valuetext$=\"Q 1.55\"]",
   "rclick .handle[aria-label=\"Band 1\"]", "click [role=menu] button::High shelf", "gone [role=menu]", "see .eq-advanced:not([open])"];
 const tableShows = ["value select[aria-label=\"Band 1 type\"] >> highShelf", "see input[aria-label=\"Band 1 gain\"]", "value input[aria-label=\"Band 1 gain\"] >> −18.0 dB", "value input[aria-label=\"Band 1 width (Q)\"] >> 1.55"];
-const removeAndUndo = ["wait 800", "rclick .handle[aria-label=\"Band 1\"]", "click [role=menu] button::Remove", "gone .handle", "click .eq-foot-actions button::Undo", "see .handle[aria-label=\"Band 1\"][aria-valuetext$=\"Q 1.55\"]"];
+const removeAndUndo = ["wait 800", "rclick .handle[aria-label=\"Band 1\"]", "click [role=menu] button::Remove", "gone .handle", "click .toolbar button[aria-label=Undo]", "see .handle[aria-label=\"Band 1\"][aria-valuetext$=\"Q 1.55\"]"];
 // Ten bands from 30 Hz up, for a table wider than its box. `set` puts P where it belongs.
 // One of the user's own presets with five bands, a high shelf last.
 const fiveBands = (url) => [`call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.library = [{ name: "Five bands", preset: { preampDb: -4.7, bands: [["lowShelf", 110, -4, 0.71], ["peak", 250, -2, 1], ["peak", 2500, 4, 1.2], ["peak", 4500, 3, 1.5], ["highShelf", 9000, 1.5, 0.71]].map(([kind, fc, gainDb, q]) => ({ kind, fc, gainDb, q })) } }]; localStorage.setItem("freeseries", JSON.stringify(s)); })()`, `go ${url}`, "see button.status::Playing on"];
@@ -156,16 +156,16 @@ export const journeys = {
     // Storage too full for a copy: the old settings stay, whatever is changed.
     "call (() => { localStorage.clear(); localStorage.setItem('freeseries', '{'.repeat(3e6)); })()", "go /", "see .main > .notice::won't be saved", "shot settings-unreadable-full", "click button.link::Add", "wait 200", "call document.body.dataset.left = localStorage.getItem('freeseries').length", "see body[data-left=\"3000000\"]"],
   "psense-retired": [...playing, `call ${psenseSeed}`, "go /", "see button.status::Playing on", "click button.nav::Everything",
-    "see .preset-trigger-name::PSense Game (edited)", "value input[aria-label=\"Band 1 gain\"] >> +4.5 dB", "click button.preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-picker",
-    "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "click button.preset-trigger", "see button.preset-row::PSense Game (unsaved)", "shot psense-kept", "key Escape",
+    "see .preset-trigger-name::PSense Game", "see .unsaved::Unsaved", "gone .unsaved button::Revert", "value input[aria-label=\"Band 1 gain\"] >> +4.5 dB", "click button.preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-picker",
+    "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "click button.preset-trigger", "see button.preset-row::PSense Game", "see button[aria-label=\"Delete PSense Game\"]", "shot psense-kept", "key Escape",
     "click button.nav::Mixer", "click .preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-mixer", "key Escape",
     "click button.nav::Devices", "see button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels", "shot psense-devices"],
   start: [...playing, "see section[aria-label=\"Output\"]", "shot start-mixer", "go /", "see button.status::Playing on"],
   preset: [...playing, "click button.nav::Everything", "click button.preset-trigger", "see [role=dialog]", "shot preset-picker",
     "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "shot preset-loaded",
     "go /", "see button.nav::Footsteps"],
-  "eq-off": [...playing, "click button.nav::Everything", "click button[role=radio]::EQ off", "see button.status::Playing, EQ off",
-    "see button.nav::EQ off", "shot eq-off", "click button[role=radio]::EQ on", "see button.status::Playing on"],
+  "eq-off": [...playing, "click button.nav::Everything", "click .toolbar-eq input", "see button.status::Playing, EQ off",
+    "see button.nav::EQ off", "shot eq-off", "click .toolbar-eq input", "see button.status::Playing on"],
   // Another window has the focus: the meters and the analyser go on, slowly, and at full rate as soon as it comes back.
   unfocused: [...playing, "click button.nav::Mixer", "see .meter-bar", FRAMES, "see body[data-frames=many]", unfocus, FRAMES, "see body[data-frames=few]", "shot unfocused-mixer", refocus, FRAMES, "see body[data-frames=many]",
     unfocus, "click button.nav::Everything", "see .analyser", "wait 300", FRAMES, "see body[data-frames=few]", "shot unfocused-eq", refocus, FRAMES, "see body[data-frames=many]"],
@@ -274,12 +274,12 @@ export const journeys = {
     "click .effect input[role=switch]", "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", boost("+5.5 dB"), "see .preset-trigger-name::Flat",
     "click button.preset-trigger", "click button.preset-row::Bass boost", boost("+5.5 dB"),
     "click button.preset-trigger", "click input[aria-label=\"Preset name\"]", "type Shooter", "click .row-form button::Save", "see button.preset-row.is-current::2 bands, compressor", "inview .row-form button", "shot preset-compressor-saved", "key Escape",
-    "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "key ArrowRight", "see .unsaved-count::1", "wait 800", "click button::Undo", boost("+5.5 dB"), "gone .unsaved",
+    "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "key ArrowRight", "see .unsaved-count::1", "wait 800", "click .toolbar button[aria-label=Undo]", boost("+5.5 dB"), "gone .unsaved",
     "click .effect input[role=switch]", "gone .effect-sliders", "see .unsaved-count::1",
     "click button.preset-trigger", "click input[aria-label=\"Preset name\"]", "type Calm", "click .row-form button::Save", "see button.preset-row.is-current::2 bands", "gone button.preset-row.is-current::compressor",
     "click button.preset-row::Shooter", boost("+5.5 dB"), "shot preset-compressor-on",
-    "click button.preset-trigger", "click button.preset-row::Flat", boost("+5.5 dB"), "click button::Undo", "see .preset-trigger-name::Shooter",
-    "click button.preset-trigger", "click button.preset-row::Calm", "gone .effect-sliders", "click button::Undo", boost("+5.5 dB"),
+    "click button.preset-trigger", "click button.preset-row::Flat", boost("+5.5 dB"), "click .toolbar button[aria-label=Undo]", "see .preset-trigger-name::Shooter",
+    "click button.preset-trigger", "click button.preset-row::Calm", "gone .effect-sliders", "click .toolbar button[aria-label=Undo]", boost("+5.5 dB"),
     // A game: its preset switches it off, closing it switches it on again.
     "call apps.open('VALORANT-Win64-Shipping')", "wait 5200", "click button.preset-trigger", "click button.preset-row::Calm", "click button.preset-trigger", "pick .app-rule-form select >> VALORANT-Win64-Shipping", "click .app-rule-form button", "see .app-rules li::VALORANT", "key Escape",
     "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "click button.preset-trigger", "click button.preset-row::Shooter", boost("+5.5 dB"),
@@ -293,11 +293,32 @@ export const journeys = {
     "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", boost("+5.5 dB"), "see .unsaved-count::1", "key ArrowLeft", boost("+5.0 dB"), "gone .unsaved", "key ArrowRight",
     "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "see .unsaved-count::2", "inview .unsaved button::Save", "inview .toolbar .preset-trigger", "shot unsaved-both",
     "click .unsaved button::Revert", "gone .unsaved", "see .preset-trigger:focus", boost("+5.0 dB"), "value input[aria-label=\"Band 1 gain\"] >> +6.0 dB", "gone .unsaved",
-    "click button::Undo", "see .unsaved-count::2", boost("+5.5 dB"), "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
+    "click .toolbar button[aria-label=Undo]", "see .unsaved-count::2", boost("+5.5 dB"), "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
     "click .unsaved button::Save", "gone .unsaved", "see .preset-trigger:focus", "wait 500", "go /", "click button.nav::Everything", "see .preset-trigger-name::Shooter", "gone .unsaved", boost("+5.5 dB"), "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
     // A built-in preset can't be saved into: Save asks for a name.
     "click button.preset-trigger", "click button.preset-row::Footsteps", "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "click .unsaved button::Save", "see input[aria-label=\"Preset name\"]:focus", "shot unsaved-built-in",
     "key Escape", "click .unsaved button::Revert", "gone .unsaved", "see .preset-trigger-name::Footsteps"],
+  // Issue #146: unsaved changes wait with their preset, marked in the menu, over a switch and a restart; Undo and Redo go through all of it. No copies are made, and old ones go with one click.
+  "unsaved-stay": [...playing, "click button.nav::Everything", "see button[aria-label=Undo]:disabled", "see button[aria-label=Redo]:disabled", "click button.preset-trigger", "click button.preset-row::Footsteps",
+    "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "see .unsaved-count::1 unsaved", "inview .toolbar .preset-trigger-label", "shot unsaved-stay-bar",
+    "click button.preset-trigger", "see .preset-row.is-current .unsaved-dot", "click button.preset-row::Bass boost", "see .preset-trigger-name::Bass boost", "gone .unsaved",
+    "click button.preset-trigger", "see button.preset-row::Footstepsunsaved", "see .popover::Nothing saved yet", "shot unsaved-stay-menu", "key Escape", "wait 500",
+    "go /", "click button.nav::Everything", "see .preset-trigger-name::Bass boost", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .unsaved-count::1", "click .eq-advanced summary", "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
+    // Picking the preset that is on keeps its changes.
+    "click button.preset-trigger", "click button.preset-row::Footsteps", "see .unsaved-count::1", "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
+    "click .unsaved button::Revert", "gone .unsaved", "click button[aria-label=Undo]", "see .unsaved-count::1", "click button[aria-label=Redo]", "gone .unsaved", "see button[aria-label=Redo]:disabled",
+    "key Ctrl+z", "see .unsaved-count::1", "key Ctrl+z", "see .preset-trigger-name::Bass boost", "key Ctrl+y", "see .preset-trigger-name::Footsteps", "see .unsaved-count::1"],
+  // An agent's curve has no preset: it is a row of its own while it waits, and can be deleted. A deleted preset takes its changes along.
+  "unsaved-loose": [...playing, "click button.nav::Everything", agentCall("set_eq", { channel: "main", bands: [{ type: "peak", fc: 3000, gain_db: 2 }] }), "see .preset-trigger-name::Agent", "see .unsaved::Unsaved", "gone .unsaved button::Revert", "shot unsaved-agent",
+    "click button.preset-trigger", "gone button[aria-label=\"Delete Agent\"]", "click button.preset-row::Bass boost", "click button.preset-trigger", "see button.preset-row::Agentunsaved", "click button[aria-label=\"Delete Agent\"]", "see .popover .notice::Deleted “Agent”.", "gone button.preset-row::Agent",
+    "click .popover .notice button::Undo", "click button.preset-row::Agent", "see .unsaved::Unsaved", "click .unsaved button::Save", "see input[aria-label=\"Preset name\"]:focus", "type Mine", "key Enter", "gone .unsaved", "key Escape",
+    "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 5", "key Tab", "see .unsaved-count::1", "click button.preset-trigger", "click button.preset-row::Bass boost", "click button.preset-trigger",
+    "click button[aria-label=\"Delete Mine\"]", "see .popover .notice::Deleted “Mine” and its unsaved changes.", "gone button.preset-row::Mine", "click .popover .notice button::Undo", "see button.preset-row::Mineunsaved", "click button.preset-row::Mine", "see .unsaved-count::1", "value input[aria-label=\"Band 1 gain\"] >> +5.0 dB"],
+  // Copies earlier versions made stay until one click; one that plays stays then too.
+  "unsaved-old-copies": [...playing, `call (() => { const s = JSON.parse(localStorage.freeseries); const preset = { preampDb: 0, bands: [{ kind: "peak", fc: 1000, gainDb: 3, q: 1 }] };
+      s.library = ["Mine", "Flat (unsaved)", "Footsteps (unsaved 2)", "Flat (before agent)", "Mine (before app closed)"].map((name) => ({ name, preset })); s.channels.main = { ...s.channels.main, presetName: "Flat (unsaved)", preset }; localStorage.freeseries = JSON.stringify(s); })()`,
+    "go /", "click button.nav::Everything", "click button.preset-trigger", "see button.preset-row::Footsteps (unsaved 2)", "inview .popover h3 button", "shot unsaved-old-copies", "click .popover h3 button::Remove 3 old copies", "see .popover .notice::Removed 3 old copies.", "gone button.preset-row::Footsteps (unsaved 2)", "gone button.preset-row::(before",
+    "see button.preset-row::Flat (unsaved)", "see button.preset-row::Mine", "gone .popover h3 button", "click .popover .notice button::Undo", "see button.preset-row::Footsteps (unsaved 2)", "see .popover h3 button::Remove 3"],
   // Issue #138: settings from before it. A game's EQ-only preset is tuned while it runs and saved back with one button; closing the game brings the old compressor back.
   "preset-compressor-old": ["go /?media&chat", "call apps.close('VALORANT-Win64-Shipping')", ...playing.slice(1), "wait 11000",
     `call (() => { const s = JSON.parse(localStorage.freeseries); s.library = [{ name: "Old", preset: { preampDb: 0, bands: [{ kind: "peak", fc: 1000, gainDb: 3, q: 1 }] } }]; s.appPresets = { "VALORANT-Win64-Shipping": "Old" }; localStorage.freeseries = JSON.stringify(s); })()`,
@@ -335,15 +356,15 @@ export const journeys = {
     "click section[aria-label=\"Game channel\"] .preset-trigger", "click button[aria-label=\"Stop loading Footsteps for VALORANT-Win64-Shipping\"]", "gone .app-rules"],
   undo: [...playing, ...fiveBands("/"), "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Five bands", "wait 500",
     "click .eq-advanced summary", "click button[aria-label=\"Select band 5\"]", "click button[aria-label=\"Remove band 5\"]", "gone button[aria-label=\"Select band 5\"]", "key Ctrl+z", "see button[aria-label=\"Select band 5\"]",
-    "click button::Undo", "see .preset-trigger-name::Flat", "see button:disabled::Undo", "shot undone"],
+    "click .toolbar button[aria-label=Undo]", "see .preset-trigger-name::Flat", "see button[aria-label=Undo]:disabled", "shot undone"],
   // Issue #23: a point's type and Remove on a right-click, without the table; both undo. Keeps Freq, Gain and Q.
   "graph-menu": [...playing, ...fiveBands("/"), "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Five bands", "wait 800",
     "rclick .handle[aria-label=\"Band 2\"]", "see [role=menu][aria-label=\"Band 2\"] [aria-checked=true]::Peak", "see .handle.is-selected[aria-label=\"Band 2\"]", "gone .readout", "inview [role=menu]", "shot graph-menu",
     "click [role=menu] button::High shelf", "gone [role=menu]", "value select[aria-label=\"Band 2 type\"] >> highShelf", "value input[aria-label=\"Band 2 frequency\"] >> 250 Hz",
     "value input[aria-label=\"Band 2 gain\"] >> −2.0 dB", "value input[aria-label=\"Band 2 width (Q)\"] >> 1.00", "see .handle[aria-label=\"Band 2\"]:focus", "see .readout",
-    "click button::Undo", "value select[aria-label=\"Band 2 type\"] >> peak", "wait 800",
+    "click .toolbar button[aria-label=Undo]", "value select[aria-label=\"Band 2 type\"] >> peak", "wait 800",
     "rclick .handle[aria-label=\"Band 5\"]", "see [role=menu] [aria-checked=true]::High shelf", "inview [role=menu]", "shot graph-menu-edge", "click [role=menu] button::Remove", "gone .handle[aria-label=\"Band 5\"]", "gone [role=menu]",
-    "click button::Undo", "see .handle[aria-label=\"Band 5\"]",
+    "click .toolbar button[aria-label=Undo]", "see .handle[aria-label=\"Band 5\"]",
     // Closes on a scroll of the page and on a click elsewhere; a click on another point selects that one.
     "rclick .handle[aria-label=\"Band 1\"]", "see [role=menu]", "call document.querySelector('.eq').dispatchEvent(new Event('scroll'))", "gone [role=menu]",
     "rclick .handle[aria-label=\"Band 1\"]", "see [role=menu]", "click .preset-trigger-name", "gone [role=menu]", "key Escape",
@@ -356,17 +377,17 @@ export const journeys = {
     "key Enter", "gone [role=menu]", "gone .handle[aria-label=\"Band 5\"]", "see .handle[aria-label=\"Band 1\"]:focus",
     "key Ctrl+z", "see .handle[aria-label=\"Band 5\"]", "value select[aria-label=\"Band 1 type\"] >> highShelf"],
   "graph-menu-mic": [...micEq, "rclick .handle[aria-label=\"Band 1\"]", "see [role=menu][aria-label=\"Band 1\"]", "inview [role=menu]", "shot graph-menu-mic",
-    "click [role=menu] button::Low shelf", "value select[aria-label=\"Band 1 type\"] >> lowShelf", "value input[aria-label=\"Band 1 frequency\"] >> 120 Hz", "click button::Undo", "value select[aria-label=\"Band 1 type\"] >> peak", "wait 800",
+    "click [role=menu] button::Low shelf", "value select[aria-label=\"Band 1 type\"] >> lowShelf", "value input[aria-label=\"Band 1 frequency\"] >> 120 Hz", "click .toolbar button[aria-label=Undo]", "value select[aria-label=\"Band 1 type\"] >> peak", "wait 800",
     "rclick .handle[aria-label=\"Band 3\"]", "see [role=menu] [aria-checked=true]::High shelf", "inview [role=menu]", "shot graph-menu-mic-edge", "key Escape", "gone [role=menu]", "see .handle[aria-label=\"Band 3\"]:focus",
     "call document.querySelector('.handle[aria-label=\"Band 2\"]').focus()", "key ContextMenu", "key End", "key Enter", "gone .handle[aria-label=\"Band 3\"]", "see .handle[aria-label=\"Band 2\"]:focus",
-    "click button::Undo", "see .handle[aria-label=\"Band 3\"]"],
+    "click .toolbar button[aria-label=Undo]", "see .handle[aria-label=\"Band 3\"]"],
   // The wheel over a point changes its Q and leaves the page where it was; off a point it scrolls the page.
   "graph-wheel-mic": [...micEq, "call document.querySelector('.graph').scrollIntoView({ block: 'center' })", "wait 300", keepScroll, "call document.body.dataset.scrolled = String(Number(document.body.dataset.scroll) > 0)", "see body[data-scrolled=true]",
     "wheel .handle[aria-label=\"Band 2\"] >> -100", "see .handle[aria-label=\"Band 2\"][aria-valuetext$=\"Q 1.55\"]", "wait 500", scrolled("=="), "see body[data-scrolled=true]",
     "wheel .graph .tick >> -100", "wait 500", scrolled("<"), "see body[data-scrolled=true]", "see .handle[aria-label=\"Band 2\"][aria-valuetext$=\"Q 1.55\"]"],
   // Issue #23: only the graph until Advanced is opened. Add, drag, width, type and remove all work on the graph alone,
   // a click on a point leaves Advanced shut, and the table it opens holds what the graph did.
-  "eq-graph-only": [...playing, "click button.nav::Everything", "see .eq-advanced:not([open])", "gone .bands-scroll", "gone .eq-help", "gone .eq-preamp", "see .eq-foot-actions button:disabled::Undo", "shot eq-flat",
+  "eq-graph-only": [...playing, "click button.nav::Everything", "see .eq-advanced:not([open])", "gone .bands-scroll", "gone .eq-help", "gone .eq-preamp", "see .toolbar button[aria-label=Undo]:disabled", "shot eq-flat",
     ...graphOnly, "shot eq-closed", "click .eq-advanced summary", ...tableShows, "inview .eq-advanced", "shot eq-open",
     "click .eq-advanced summary", "see .eq-advanced:not([open])", ...removeAndUndo],
   "mic-eq-graph-only": [...micOn, "see .eq-advanced:not([open])", "gone .bands-scroll", "shot mic-eq-flat",
@@ -379,28 +400,28 @@ export const journeys = {
   // Issues #88 and #90: the notice is measured on the mix right before the limiter. A hot curve alone says nothing; "Lower preamp" only when the EQ is why; not in Loud.
   "eq-loud-notice": [...playing, `call ${tenBands("P.preampDb = 6; s.channels.main = { ...s.channels.main, presetName: 'Hot', preset: P }")}`, "go /", "click button.nav::Everything", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-hot-curve-quiet",
     mixOver({ main: 1.8, before: 1 }), "see .eq-notice::The sound peaked +5.1 dB above full scale", "see .eq-notice button::Lower preamp to −0.1 dB", "inview .eq-notice button", "shot eq-headroom-notice",
-    "click button[role=radio]::Loud", "gone .eq-notice .notice", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-loud-notice", "click button[role=radio]::Headroom", "see .eq-notice button::Lower preamp",
+    "click button.nav::Settings", "click button[role=radio]::Loud", "click button.nav::Everything", "gone .eq-notice .notice", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-loud-notice", "click button.nav::Settings", "click button[role=radio]::Headroom", "click button.nav::Everything", "see .eq-notice button::Lower preamp",
     "call (() => { window.mockMix = undefined; })()", "click .eq-notice button::Lower preamp", "gone .eq-notice .notice", "see .eq-preamp::Preamp −0.1 dB"],
   // Issue #90: over full scale without the EQ being why points at the Boost (when it is on) or the channel volumes, also over the "Plays quieter" hint.
   "eq-over-other": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "see .eq-notice::Plays 6.0 dB quieter",
     mixOver({ main: 1.8, before: 1.8 }), "see .eq-notice::The EQ isn't the main reason: lower a channel's volume in the Mixer", "gone .eq-notice button", "inview .eq-notice .notice", "shot eq-over-volume",
     "click .effect input[role=switch]", "see .eq-notice::lower Boost below or a channel's volume in the Mixer", "gone .eq-notice button", "inview .eq-notice .notice", "shot eq-over-boost",
     "call (() => { window.mockMix = undefined; })()", "click .effect input[role=switch]", "see .eq-notice::Plays 6.0 dB quieter"],
-  // Issue #93: the mic's own presets, EQ only. A curve from before them loads as "Flat (edited)" and is kept when a preset replaces it.
+  // Issue #93: the mic's own presets, EQ only. A curve from before them loads as "Flat (edited)" and waits with Flat when another preset loads (issue #146).
   "mic-presets": [...micOn, "see .toolbar .preset-trigger::Flat", "gone .toolbar .segmented", "click section[aria-label=Pitch] input[role=switch]",
     `call ${micBands}`, `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); delete s.mic.presetName; delete s.mic.library; localStorage.setItem("freeseries", JSON.stringify(s)); })()`, "go /", "click button.nav::Mic", "see .toolbar .preset-trigger::Flat", "see .unsaved-count", "see .handle[aria-label=\"Band 3\"]",
     "click .preset-trigger", "see .popover::Only the EQ", "gone .popover::When an app opens", "gone .popover::Compare two presets", "gone .preset-row::Footsteps", "inview .popover", "shot mic-presets-menu",
     "click .preset-row::Less boomy", "see .preset-trigger::Less boomy", "gone .handle[aria-label=\"Band 3\"]", "see section[aria-label=Pitch] output::50 lower",
-    "click .preset-trigger", "see .preset-row::Flat (unsaved)", "click input[aria-label=\"Preset name\"]", "type My podcast", "click .popover .row-form button::Save", "see .preset-trigger::My podcast", "shot mic-presets-saved",
-    "click button[aria-label=\"Delete My podcast\"]", "see .popover .notice::Deleted", "click .popover .notice button::Undo", "see .preset-row::My podcast", "click .preset-row::Flat (unsaved)", "see .handle[aria-label=\"Band 3\"]", "key Ctrl+z", "gone .handle[aria-label=\"Band 3\"]", "see .preset-trigger::My podcast",
+    "click .preset-trigger", "see .preset-row::Flatunsaved", "gone .popover::(unsaved)", "click input[aria-label=\"Preset name\"]", "type My podcast", "click .popover .row-form button::Save", "see .preset-trigger::My podcast", "shot mic-presets-saved",
+    "click button[aria-label=\"Delete My podcast\"]", "see .popover .notice::Deleted", "click .popover .notice button::Undo", "see .preset-row::My podcast", "click .preset-row::Flat", "see .handle[aria-label=\"Band 3\"]", "see .unsaved-count", "key Ctrl+z", "gone .handle[aria-label=\"Band 3\"]", "see .preset-trigger::My podcast",
     "go /", "click button.nav::Mic", "see .preset-trigger::My podcast", "click button.nav::Everything", "click .preset-trigger", "see .preset-row::Footsteps", "gone .preset-row::My podcast"],
   // Issue #140: the same for the mic's presets, where only the EQ counts.
   "unsaved-mic": [...micOn, "gone .unsaved", "click .preset-trigger", "click .preset-row::Less boomy", "click section[aria-label=Pitch] input[role=switch]", "gone .unsaved",
     "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "see .unsaved-count::1", "inview .unsaved button::Save", "inview .toolbar .preset-trigger", "inview input[aria-label=\"Mic on\"]", "shot unsaved-mic",
     "click .unsaved button::Revert", "gone .unsaved", "see .preset-trigger::Less boomy", "see section[aria-label=Pitch] input:checked"],
   // Issue #93: an agent's set_mic keeps the curve made by hand and can be undone; it saves and loads the mic's presets.
-  "mic-presets-agent": [...micEq, "see .toolbar .preset-trigger::Flat", "see .unsaved-count", agentCall("set_mic", { bands: [{ type: "peak", fc: 3000, gain_db: 2 }] }), "see .preset-trigger::Agent", "gone .handle[aria-label=\"Band 3\"]", "key Ctrl+z", "see .handle[aria-label=\"Band 3\"]", "see .toolbar .preset-trigger::Flat", "see .unsaved-count",
-    agentCall("use_preset", { channel: "mic", name: "Broadcast" }), "see .preset-trigger::Broadcast", agentCall("save_preset", { channel: "mic", name: "Radio" }), "see .preset-trigger::Radio", agentCall("use_preset", { channel: "mic", name: "Flat (before agent)" }), "see .preset-trigger::Flat (before agent)", "see .handle[aria-label=\"Band 3\"]",
+  "mic-presets-agent": [...micEq, "see .toolbar .preset-trigger::Flat", "see .unsaved-count", agentCall("set_mic", { bands: [{ type: "peak", fc: 3000, gain_db: 2 }] }), "see .preset-trigger::Agent", "see .unsaved::Unsaved", "gone .handle[aria-label=\"Band 3\"]", "key Ctrl+z", "see .handle[aria-label=\"Band 3\"]", "see .toolbar .preset-trigger::Flat", "see .unsaved-count",
+    agentCall("use_preset", { channel: "mic", name: "Broadcast" }), "see .preset-trigger::Broadcast", agentCall("save_preset", { channel: "mic", name: "Radio" }), "see .preset-trigger::Radio", agentCall("use_preset", { channel: "mic", name: "Flat" }), "see .preset-trigger::Flat", "see .unsaved-count", "see .handle[aria-label=\"Band 3\"]",
     "click .preset-trigger", "see .preset-row::Radio", "shot mic-presets-agent"],
   "mic-eq-footer": [...micEq, "wait 500", "gone .eq-notice .notice", "gone .eq-preamp", "shot mic-eq-boost-quiet",
     // The notice is about the voice, not the curve: only once it was over full scale, and gone when the volume is down.
@@ -478,7 +499,7 @@ export const journeys = {
     "go /?g535", "see button.status::Playback stopped", "click button.nav::Everything", "see .graph", "gone .graph .curve-base"],
   // Issue #123: a file that is read slowly, and another preset loaded meanwhile: Undo goes back to that one.
   "import-late": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click .popover summary::Import or copy", "call (() => { const read = File.prototype.text; File.prototype.text = async function () { await new Promise((go) => (window.arrive = go)); return read.call(this); }; const el = document.querySelector('.popover input[type=file]'); const d = new DataTransfer(); d.items.add(new File(['Preamp: -3 dB\\nFilter 1: ON PK Fc 100 Hz Gain -4 dB Q 2'], 'room.txt')); el.files = d.files; el.dispatchEvent(new Event('change', { bubbles: true })); })()",
-    "wait 100", "call window.hotkey('next-sound')", "gone .preset-trigger::Flat", "call document.body.dataset.meanwhile = document.querySelector('.preset-trigger').textContent", "call window.arrive()", "see .preset-trigger::room", "click .eq button::Undo", "gone .preset-trigger::room", "call (() => { const now = document.querySelector('.preset-trigger').textContent; if (now !== document.body.dataset.meanwhile) throw new Error(`${now}, not ${document.body.dataset.meanwhile}`); })()"],
+    "wait 100", "call window.hotkey('next-sound')", "gone .preset-trigger::Flat", "call document.body.dataset.meanwhile = document.querySelector('.preset-trigger').textContent", "call window.arrive()", "see .preset-trigger::room", "click .toolbar button[aria-label=Undo]", "gone .preset-trigger::room", "call (() => { const now = document.querySelector('.preset-trigger').textContent; if (now !== document.body.dataset.meanwhile) throw new Error(`${now}, not ${document.body.dataset.meanwhile}`); })()"],
   // Issue #123: a drag. Its first step is saved at once, then four a second, and always the last one, also when the page goes away or into the tray.
   "save-drag": [...playing, "click button.nav::Mixer", "wait 400", `call (async () => { ${setRange} const el = document.querySelector('input[aria-label="Everything volume"]') ?? document.querySelector('.strip-fader input'), saves = [], put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'freeseries') saves.push(JSON.parse(v).channels.main.volume); return put.call(this, k, v); }; window.plans = []; for (let i = 1; i <= 60; i++) { set(el, 1 - i / 100); await wait(8); if (i === 1 && saves[0] !== 0.99) throw new Error('the first step waits'); } const during = saves.length, plans = window.plans.length; await wait(400); Storage.prototype.setItem = put; if (during > 8 || saves.at(-1) !== 0.4) throw new Error(\`\${during} saves, the last \${saves.at(-1)}\`); if (plans > 40 || Math.abs(window.plans.at(-1).channels[0].volume - 0.16) > 1e-6) throw new Error(\`\${plans} plans, the last \${window.plans.at(-1).channels[0].volume}\`); })()`,
     `call (async () => { ${setRange} const el = document.querySelector('.strip-fader input'); set(el, 0.7); await wait(20); set(el, 0.3); await wait(20); location.reload(); })()`, "wait 1000", "see button.status::Playing on", "click button.nav::Mixer", "value .strip-fader input >> 0.3",
@@ -525,7 +546,7 @@ export const journeys = {
     "go /?g535&media&chat&battery=72", "see button.status .battery.is-level:not(.is-low)::72 %", "see section[aria-label=Output] .battery::72 %", "shot battery-mixer", "click button.nav::Devices", "see .row-device:nth-child(1) .battery::72 %", "gone .row-device:nth-child(2) .battery", rowHeights, "see body[data-rows=\"56,56\"]", "gone button::Detect its features", "shot battery-devices",
     "go /?g535&media&chat&battery=18", "see button.status .battery.is-low[aria-label=\"G535, battery: 18 %, low\"]", "shot battery-low-mixer", "click button.nav::Mic", "see .row-device:nth-child(1) .battery.is-low::18 %", rowHeights, "see body[data-rows=\"56,56\"]", "shot battery-low-mic", "click button.nav::Devices", "see .row-device .battery.is-low", "shot battery-low",
     "go /?g535&media&chat&charging", "see button.status .battery.is-charging::Charging", "gone .battery::%", "shot battery-charging-mixer", "click button.nav::Devices", "see .row-device .battery.is-charging::Charging", "shot battery-charging",
-    "click button.nav::Game", "click button[role=radio]::EQ off", "see button.status::Playing, EQ off", "shot battery-charging-eq-off", "click button[role=radio]::EQ on", "click button.nav::Devices",
+    "click button.nav::Game", "click .toolbar-eq input", "see button.status::Playing, EQ off", "shot battery-charging-eq-off", "click .toolbar-eq input", "click button.nav::Devices",
     "call window.headset({ online: false })", "see button.status .battery-away::G535 is off", "see .row-device:nth-child(1) .battery.is-off::Off", "see .row-device:nth-child(2).is-active", "see [aria-label=Microphones] button[aria-label^=\"Arctis Nova Pro Wireless\"][aria-pressed=true]", rowHeights, "see body[data-rows=\"56,56\"]", "shot battery-off",
     "click button.nav::Mixer", "see section[aria-label=Output] .battery::G535 is off", "shot battery-off-mixer",
     "call window.headset({ online: true, charging: false, battery: 0.72 })", "see button.status::Back on", "see button.status .battery::72 %", "shot battery-back", "wait 3500", "see button.status::Playing on"],
@@ -550,7 +571,7 @@ export const journeys = {
     "call window.headset({ connected: true, online: true, battery: 0.72, charging: false })", "see [aria-label=Outputs] button[aria-pressed=true][aria-label^=G535]", "see [aria-label=Microphones].is-live button[aria-pressed=true][aria-label^=G535]"],
   // Issue #70: the agent's get_state names a switched-off headset, the Loud level and settings that can't be saved.
   "agent-state": ["go /?g535&battery=72", ...playing.slice(1), ...agentState, "see body[data-headsets=\"Logitech G535: 72 %\"][data-level=headroom][data-warning=undefined]",
-    "call window.headset({ online: false })", "click button.nav::Everything", "click button[role=radio]::Loud", "wait 300", ...agentState, "see body[data-headsets=\"Logitech G535: Off\"][data-level=loud]",
+    "call window.headset({ online: false })", "click button.nav::Settings", "call document.querySelector('[aria-label=\"Level, every channel\"]').scrollIntoView({ block: 'center' })", "click button[role=radio]::Loud", "see button[aria-checked=true]::Loud", "shot settings-level", "wait 300", ...agentState, "see body[data-headsets=\"Logitech G535: Off\"][data-level=loud]",
     "call (() => { localStorage.clear(); localStorage.setItem('freeseries', '{'.repeat(3e6)); })()", "go /", "click .notice button::Dismiss", "wait 300", ...agentState, "see body[data-warning^=\"Nothing is being saved\"]"],
   // Issue #49: the level as a bar under the headset's icon wherever it stands, and a selected headset that is off isn't green.
   "battery-bar": ["go /?g535", ...playing.slice(1), "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live",
@@ -669,7 +690,7 @@ export const journeys = {
     "go /?media&chat", "click button.nav::Chat", "see .effect-row output::25 %",
     "click button.preset-trigger", "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "see .effect-row output::25 %",
     "click button.preset-trigger", "click button.preset-row::Flat", "see .preset-trigger-name::Flat", "see .effect-row output::25 %",
-    "click button[role=radio]::EQ off", "see button.status::Playing, EQ off", "see .effect-row output::25 %", "click button[role=radio]::EQ on",
+    "click .toolbar-eq input", "see button.status::Playing, EQ off", "see .effect-row output::25 %", "click .toolbar-eq input",
     "click button.nav::Game", "see .effect", "gone .effect-row", "click button.nav::Media", "see .effect", "gone .effect-row",
     "go /?media&chat44", "click button.nav::Chat", "see .effect-row input[type=range]:disabled", "see .effect-row input[role=switch]:disabled", "see .effect-row output::Off", "see .effect-row small::Needs EarShotMixer Chat at 48 kHz in Windows", "inview .effect-row", "shot chat-noise-44k",
     "go /?media&chat", "click button.nav::Chat", "see .effect-row output::25 %",
@@ -698,7 +719,7 @@ export const journeys = {
   // A wide window doesn't stretch a page, it centres it. A channel: 720 px, the graph 360 px, as much space left as right, the toolbar's controls ending with it, the window buttons in the corner. The Mixer: 986 px.
   "wide-window": ["go /?media&chat", ...playing.slice(1), ...fiveBands("/?media&chat"), "click button.nav::Chat", "see .eq-card",
     "call Object.assign(document.querySelector('.window').style, { width: '1900px', height: '1000px' })", "wait 300",
-    `call document.body.dataset.wide = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const right = Math.round(at(".eq-card").right); return [at(".eq-card").width, at(".graph").height, at(".eq-card").left - at(".main").left - at(".main").right + at(".eq-card").right, Math.round(at(".toolbar [aria-label='Level, every channel']").right) - right, Math.round(at(".window-controls").right)].join(); })()`,
+    `call document.body.dataset.wide = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const right = Math.round(at(".eq-card").right); return [at(".eq-card").width, at(".graph").height, at(".eq-card").left - at(".main").left - at(".main").right + at(".eq-card").right, Math.round(at(".toolbar-eq").right) - right, Math.round(at(".window-controls").right)].join(); })()`,
     "see body[data-wide=\"720,360,0,0,1900\"]",
     // Five bands fit in the column without scrolling sideways.
     "click button.preset-trigger", "click button.preset-row::Five bands", "click .eq-advanced summary", "see .bands-scroll th:nth-child(6)",

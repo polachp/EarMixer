@@ -5,8 +5,8 @@
 import type { Band, Kind, Compressor, MicPitch, Preset } from "./api";
 import { MIC_BUILTIN } from "./builtin.ts";
 import { isBroadcast } from "./devices.ts";
-import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, FLAT, PITCH_LIMITS, reservedName } from "./store.ts";
-import type { NamedPreset } from "./store.ts";
+import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, FLAT, PITCH_LIMITS, isUnsaved, reservedName } from "./store.ts";
+import type { NamedPreset, Sound } from "./store.ts";
 import { toDb } from "./micsetup.ts";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, frequencies, peakDb, totalGainDb } from "./eqmath.ts";
 
@@ -65,8 +65,8 @@ export interface AgentHost {
   setCompressor(channel: string, compressor: Compressor): void;
   /** The Chat channel's noise removal, 0 to 1. 0 switches it off and keeps the slider's place. */
   setChatNoiseRemoval(strength: number): void;
-  /** Loads a saved or built-in preset; the channel "mic" is the mic's EQ, here and in savePreset. False: there is none by that name. */
-  usePreset(channel: string, name: string): boolean;
+  /** Loads a saved or built-in preset; the channel "mic" is the mic's EQ, here and in savePreset. Returns what plays then, with the person's unsaved changes if the preset has any. Null: there is none by that name. */
+  usePreset(channel: string, name: string): Sound | null;
   /** Keeps the channel's current sound, compressor included, in the library under that name. */
   savePreset(channel: string, name: string): void;
   /** dBFS per log-spaced band (20 Hz to 20 kHz) of the mix right now, or of one channel before or after its own EQ. Null: silence. */
@@ -78,7 +78,7 @@ export interface AgentHost {
   useCorrection(name: string | null): Promise<boolean>;
   /** The microphone path. `cable`: VB-CABLE is installed, so there is one. */
   mic(): Promise<{ cable: boolean; on: boolean; running: boolean; error: string | null; device: string | null; devices: string[]; strength: number; volumeDb: number; pitch: MicPitch; compressor: Compressor; presetName: string; eq: Preset; presets: string[] }>;
-  /** An `eq` loads as a preset does: an unsaved curve is kept first, and it can be undone. */
+  /** An `eq` loads as a preset does: an unsaved curve waits with its preset, and it can be undone. */
   setMic(change: MicChange): void;
   /** dBFS per log-spaced band of the voice as it leaves (noise removed, effects and EQ applied). Null while the mic is off. */
   micSpectrum(bands: number): Promise<number[] | null>;
@@ -94,8 +94,8 @@ const LISTEN_BANDS = 30; // about third-octave
 
 const INSTRUCTIONS = `EarShotMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound. The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
-Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes. A channel's preset carries its compressor as well as its EQ (so do Footsteps and the built-in game presets; the other built-in ones and imported ones hold only the EQ and leave the compressor as it is).
-The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -100 cents (as low as it goes) before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first. The mic EQ has presets of its own, apart from the channels' (get_mic lists them): get_preset, use_preset and save_preset take channel "mic" for them. They hold the EQ only. An unsaved mic EQ is kept like a channel's when you replace it.
+Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is not lost when you replace it: it waits as unsaved changes to its preset and comes back when that preset is loaded again. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes. A channel's preset carries its compressor as well as its EQ (so do Footsteps and the built-in game presets; the other built-in ones and imported ones hold only the EQ and leave the compressor as it is).
+The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -100 cents (as low as it goes) before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first. The mic EQ has presets of its own, apart from the channels' (get_mic lists them): get_preset, use_preset and save_preset take channel "mic" for them. They hold the EQ only. An unsaved mic EQ waits with its preset like a channel's when you replace it.
 The Chat channel has its own noise removal, for the other people's voices coming in (set_chat_noise_removal, off by default). It is not the mic's: that one cleans the person's own voice on the way out (set_mic).`;
 
 const UNSAVED = "Nothing is being saved: the old settings can't be read and there was no room to copy them. Changes and presets last until EarShotMixer closes.";
@@ -215,7 +215,7 @@ export const TOOLS = [
   {
     name: "use_preset",
     title: "Load a preset into a channel",
-    description: 'Loads a built-in or saved preset by name (see get_state), with the channel compressor it was saved with, if any. "Flat" removes the EQ and leaves the compressor. An unsaved curve the person made is kept in the presets as "(before agent)".',
+    description: 'Loads a built-in or saved preset by name (see get_state), with the channel compressor it was saved with, if any. "Flat" removes the EQ and leaves the compressor. A preset with unsaved changes of the person loads with them, and the answer says so; get_preset reads it as saved. An unsaved curve the person made waits with its own preset.',
     inputSchema: { type: "object", required: ["channel", "name"], properties: { channel: presetChannelArg, name: { type: "string" } } },
   },
   {
@@ -399,6 +399,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
   const headroom = (sound: Preset) => tidy(round(peakDb(combine(state.output?.correction ? played(state.output.correction.preset) : undefined, played(sound)))));
 
   const unsaved = !state.saves && { warning: UNSAVED };
+  const changes = (sound: Sound) => isUnsaved(sound) && { with_unsaved_changes: describe(sound.preset), note: "The person changed this preset and hasn't saved it. It plays with their changes." };
 
   // Windows says spatial sound is on, not which one (Atmos, DTS or Sonic).
   const spatial = (on: boolean | null) => (on === null ? "unknown" : on ? "on (Atmos, DTS or Windows Sonic: Windows doesn't say which)" : "off");
@@ -578,12 +579,13 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     case "use_preset": {
       if (isMic) {
         const { presets } = await micWithCable();
-        if (!host.usePreset("mic", text("name"))) throw new ToolError(`no mic preset "${args.name}". There are: Flat, ${presets.join(", ")}`);
-        return { loaded: text("name"), into: "the mic EQ" };
+        const sound = host.usePreset("mic", text("name"));
+        if (!sound) throw new ToolError(`no mic preset "${args.name}". There are: Flat, ${presets.join(", ")}`);
+        return { loaded: text("name"), into: "the mic EQ", ...changes(sound) };
       }
-      if (!host.usePreset(channel().key, text("name"))) throw new ToolError(`no preset "${args.name}". There are: Flat, ${state.presets.join(", ")}`);
-      const loaded = host.preset(text("name"))?.compressor;
-      return { loaded: text("name"), into: channel().label, ...(loaded && { compressor: effect(loaded, COMPRESSOR_ARGS) }) };
+      const sound = host.usePreset(channel().key, text("name"));
+      if (!sound) throw new ToolError(`no preset "${args.name}". There are: Flat, ${state.presets.join(", ")}`);
+      return { loaded: text("name"), into: channel().label, ...changes(sound), ...(sound.compressor && { compressor: effect(sound.compressor, COMPRESSOR_ARGS) }) };
     }
     case "save_preset": {
       if (isMic) await micWithCable();
