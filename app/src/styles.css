@@ -2298,10 +2298,10 @@ li.row > .row-title:has(> small) {
   /* A taller window goes to the app lists first; the curves and the faders take a quarter each, up to a cap. */
   --taller: calc((100vh - 700px) / 4);
   --curve: clamp(44px, 44px + var(--taller), 96px);
-  --fader: clamp(100px, 125px + var(--taller), 200px);
+  --fader: min(125px + var(--taller), 200px);
 }
 
-/* The channels on one side, the Output they all go into on the other. */
+/* The channels with their balance on one side, the Output they all go into on the other. */
 .mix {
   flex: 1;
   min-height: 0;
@@ -2309,9 +2309,17 @@ li.row > .row-title:has(> small) {
   gap: 36px;
 }
 
-.strips {
+.mix-channels {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.strips {
+  flex: 1;
+  min-height: 0;
   display: flex;
   gap: 12px;
 }
@@ -2697,6 +2705,11 @@ li.row > .row-title:has(> small) {
   background: var(--raise);
 }
 
+/* Taller than the strips by the balance: part goes to the fader, the rest to the list of channels. */
+.mix-channels:has(.crossfade) + .strip-out {
+  grid-template-rows: auto auto minmax(34px, 1fr) calc(var(--fader) + 27px) auto;
+}
+
 /* The arrow from the channels, in the middle of the gap. */
 .strip-out::before {
   content: "";
@@ -2747,38 +2760,34 @@ li.row > .row-title:has(> small) {
   color: var(--dim);
 }
 
-/* The balance sits with the channels it acts on. The rule under it says the volume below is another thing. */
-.strip-out:has(.crossfade) {
-  grid-template-rows: auto auto minmax(34px, auto) 1fr var(--fader) auto;
-}
-
+/* The balance, one row: its name, then the two sides around a slider. Each side says how much quieter it is. */
 .crossfade {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  gap: 4px 0;
-  padding: 10px 0 4px;
-  border: solid var(--line-2);
-  border-width: 1px 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
   font-size: 12px;
   font-weight: 600;
 }
 
 .crossfade b {
-  grid-column: 1 / -1;
+  width: 72px;
   font-size: 13px;
   font-weight: 600;
 }
 
-/* The words may be wider than half: the two sides are never long at once. */
+/* A fixed width, so the slider stays put while the words change. */
 .balance-side {
-  display: flex;
-  flex-direction: column;
-  white-space: nowrap;
+  flex: none;
+  display: grid;
+  width: 104px;
 }
 
 .balance-side:last-child {
-  align-items: flex-end;
+  text-align: right;
 }
 
 .balance-side small {
@@ -2793,7 +2802,7 @@ li.row > .row-title:has(> small) {
 
 .balance-track {
   position: relative;
-  grid-area: 3 / 1 / auto / -1;
+  flex: 1;
   height: 24px;
 }
 
@@ -2974,7 +2983,7 @@ li.row > .row-title:has(> small) {
   }
 
   .strip-out {
-    flex: 0 0 152px;
+    flex: 0 0 144px;
   }
 
   .strip-out .strip-foot {
@@ -2987,45 +2996,32 @@ li.row > .row-title:has(> small) {
     height: 10px;
   }
 
+  .crossfade b {
+    width: 52px;
+  }
+
   .strip-foot output {
     font-size: 16px;
   }
 }
 
-/* The "EQ is off" notice takes 61px from the strips: the faders give some, and the Output its curve, which does nothing now. */
+/* The "EQ is off" notice takes 61px from the strips: the faders give some of it. */
 @media (max-height: 840px) {
   .console.is-bypassed {
     --fader: clamp(76px, 100px + var(--taller), 200px);
   }
-
-  .is-bypassed .strip-out:has(.crossfade) .eq-thumb-button {
-    display: none;
-  }
-}
-
-/* Under the default height. */
-@media (max-height: 699px) {
-  /* The Output holds its channels and the balance: what is above and between them shrinks. */
-  .strip-col {
-    row-gap: 8px;
-  }
-
-  .strip-out .strip-correction {
-    height: 20px;
-    line-height: 20px;
-  }
-
-  .strip-in li {
-    height: 22px;
-  }
-
-  .crossfade {
-    padding: 6px 0 2px;
-    row-gap: 0;
-  }
 }
 
 @media (max-height: 660px) {
+  /* The balance takes height from the channels: its padding shrinks, and the faders leave the rest to the app lists. */
+  .console {
+    --fader: 80px;
+  }
+
+  .crossfade {
+    padding: 8px 14px;
+  }
+
   /* The sidebar at 860x600 with Game, Media, Chat, a headset battery and the mic: every page stays in view. */
   .brand {
     margin-bottom: 4px;
@@ -3096,11 +3092,16 @@ li.row > .row-title:has(> small) {
   }
 
   .strip-col {
+    gap: 8px;
     padding-block: 12px;
   }
 
   .strip-col .eq-thumb {
     height: 28px;
+  }
+
+  .strip-in li {
+    height: 22px;
   }
 
   /* -12 and -36: a short meter has no room for every label. */
