@@ -64,6 +64,8 @@ const graphOnly = ["dblclick .graph .grid-zero", "see .handle[aria-label=\"Band 
 const tableShows = ["value select[aria-label=\"Band 1 type\"] >> highShelf", "see input[aria-label=\"Band 1 gain\"]", "value input[aria-label=\"Band 1 gain\"] >> −18.0 dB", "value input[aria-label=\"Band 1 width (Q)\"] >> 1.55"];
 const removeAndUndo = ["wait 800", "rclick .handle[aria-label=\"Band 1\"]", "click [role=menu] button::Remove", "gone .handle", "click .eq-foot-actions button::Undo", "see .handle[aria-label=\"Band 1\"][aria-valuetext$=\"Q 1.55\"]"];
 // Ten bands from 30 Hz up, for a table wider than its box. `set` puts P where it belongs.
+// One of the user's own presets with five bands, a high shelf last.
+const fiveBands = (url) => [`call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.library = [{ name: "Five bands", preset: { preampDb: -4.7, bands: [["lowShelf", 110, -4, 0.71], ["peak", 250, -2, 1], ["peak", 2500, 4, 1.2], ["peak", 4500, 3, 1.5], ["highShelf", 9000, 1.5, 0.71]].map(([kind, fc, gainDb, q]) => ({ kind, fc, gainDb, q })) } }]; localStorage.setItem("freeseries", JSON.stringify(s)); })()`, `go ${url}`, "see button.status::Playing on"];
 const tenBands = (set) => `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); const P = { preampDb: -2, bands: [30, 60, 120, 250, 500, 1000, 2000, 4000, 8000, 16000].map((fc, i) => ({ kind: "peak", fc, gainDb: i % 2 ? 2 : -2, q: 1.41 })) }; ${set}; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 const columnShown = "call (() => { const box = document.querySelector('.bands-scroll').getBoundingClientRect(); const th = document.querySelector('.bands th.is-selected').getBoundingClientRect(); document.body.dataset.column = box.width > 0 && th.left >= box.left && th.right <= box.right + 0.5 ? 'yes' : JSON.stringify([box.left, box.right, th.left, th.right]); })()";
 
@@ -188,7 +190,7 @@ export const journeys = {
   // One per channel: set on Game, it must not show up on Chat, and it survives a preset and a restart.
   compressor: ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .effect-sliders", "shot compressor-off", "click .effect input[role=switch]", "see .effect-sliders output::50 %", "see .effect small::Now ",
     "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "inview .effect", "shot compressor-on",
-    "click button.nav::Chat", "see .effect", "gone .effect-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "shot compressor-bands",
+    "click button.nav::Chat", "see .effect", "gone .effect-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Voice clarity", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "shot compressor-bands",
     "go /?media&chat", "click button.nav::Game", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB"],
   // Issue #47: the sidebar's device in use is green, like its row in Devices and Mic, only while it plays or records.
   "rail-live": [...playing.slice(0, 3), "see [aria-label=Outputs]:not(.is-live) > .device-button[aria-pressed=true]", "shot rail-stopped",
@@ -300,6 +302,19 @@ export const journeys = {
     "go /?media&chat", "click button.nav::Game", "see .preset-trigger-name::Old", "gone .effect-sliders", "click .effect input[role=switch]", boost("+5.0 dB"), "see .unsaved-count::1",
     "click button.preset-trigger", "shot preset-compressor-old", "click .popover > button::Save changes", "see button.preset-row.is-current::1 band, compressor", "key Escape",
     "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "see .preset-trigger-name::Flat", "gone .effect-sliders"],
+  // Issue #137: the built-in game presets bring their compressor, and settings from before them: the old Footsteps moves on, a preset of one's own with a built-in name merges when it is the same and keeps its rule under a free name when not.
+  "game-presets": ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .effect-sliders", "click button.preset-trigger", "see .preset-row::Apex Legends", "inview .preset-row::Wardogs", "shot game-presets-menu",
+    "click button.preset-row::Rainbow Six Siege", "see .preset-trigger-name::Rainbow Six Siege + ARC Raiders", boost("+5.0 dB"), "shot game-presets-long",
+    "click button.nav::Mixer", "see section[aria-label=\"Game channel\"] .preset-trigger::Rainbow Six Siege", "shot game-presets-mixer", "click button.nav::Game",
+    "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .preset-trigger-name::Rainbow Six Siege + ARC Raiders", "see .unsaved-count", "shot game-presets-edited",
+    "click button.preset-trigger", "click button.preset-row::Bass boost", boost("+5.5 dB"),
+    `call (() => { const s = JSON.parse(localStorage.freeseries); const pk = (fc, gainDb, q) => ({ kind: "peak", fc, gainDb, q }); const ls = (fc, gainDb, q) => ({ kind: "lowShelf", fc, gainDb, q }); const hs = (fc, gainDb, q) => ({ kind: "highShelf", fc, gainDb, q });
+      s.library = [{ name: "Delta Force", preset: { preampDb: -6.1, bands: [ls(68, -18, 1.05), hs(2000, 6, 0.71)] }, compressor: { on: true, thresholdDb: -24, ratio: 2.5, attackMs: 5, releaseMs: 120, makeupDb: 5 } }, { name: "PUBG", preset: { preampDb: 0, bands: [pk(900, 2, 1)] } }];
+      s.channels.main = { volume: 1, muted: false, presetName: "Footsteps", preset: { preampDb: -4.7, bands: [ls(110, -4, 0.71), pk(250, -2, 1), pk(2500, 4, 1.2), pk(4500, 3, 1.5), hs(9000, 1.5, 0.71)] } };
+      s.channels.chat = { volume: 1, muted: false, presetName: "PUBG", preset: s.library[1].preset }; s.outputs[0].presets = { media: "PUBG" }; localStorage.freeseries = JSON.stringify(s); })()`,
+    "go /?media&chat", "click button.nav::Game", "see .preset-trigger-name::Footsteps", "see .eq-preamp::Preamp −4.1 dB", boost("+5.0 dB"), "shot game-presets-upgraded",
+    "click button.preset-trigger", "see button[aria-label=\"Delete PUBG 2\"]", "gone button[aria-label^=\"Delete Delta Force\"]", "inview button[aria-label=\"Delete PUBG 2\"]", "shot game-presets-own", "key Escape",
+    "click button.nav::Chat", "see .preset-trigger-name::PUBG 2", "click button.nav::Devices", "see .preset-labels::PUBG 2"],
   // Picking a preset in the Mixer used to throw you onto the channel's page.
   "mixer-preset": ["go /?media&chat", ...playing.slice(1), "click section[aria-label=\"Chat channel\"] .preset-trigger", "see [role=dialog][aria-label=\"Presets for Chat\"]", "inview .popover", "shot mixer-picker",
     "click button.preset-row::Footsteps", "gone .popover", "see h2.toolbar-title::Mixer", "see section[aria-label=\"Chat channel\"] .preset-trigger:focus", "see section[aria-label=\"Chat channel\"] .preset-trigger::Footsteps", "see section[aria-label=\"Game channel\"] .preset-trigger::Flat",
@@ -316,11 +331,11 @@ export const journeys = {
     "go /?media&chat", "see section[aria-label=\"Game channel\"] .preset-trigger::Footsteps",
     "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "see section[aria-label=\"Game channel\"] .preset-trigger::Bass boost", "shot app-closed",
     "click section[aria-label=\"Game channel\"] .preset-trigger", "click button[aria-label=\"Stop loading Footsteps for VALORANT-Win64-Shipping\"]", "gone .app-rules"],
-  undo: [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 500",
+  undo: [...playing, ...fiveBands("/"), "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Five bands", "wait 500",
     "click .eq-advanced summary", "click button[aria-label=\"Select band 5\"]", "click button[aria-label=\"Remove band 5\"]", "gone button[aria-label=\"Select band 5\"]", "key Ctrl+z", "see button[aria-label=\"Select band 5\"]",
     "click button::Undo", "see .preset-trigger-name::Flat", "see button:disabled::Undo", "shot undone"],
   // Issue #23: a point's type and Remove on a right-click, without the table; both undo. Keeps Freq, Gain and Q.
-  "graph-menu": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 800",
+  "graph-menu": [...playing, ...fiveBands("/"), "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Five bands", "wait 800",
     "rclick .handle[aria-label=\"Band 2\"]", "see [role=menu][aria-label=\"Band 2\"] [aria-checked=true]::Peak", "see .handle.is-selected[aria-label=\"Band 2\"]", "gone .readout", "inview [role=menu]", "shot graph-menu",
     "click [role=menu] button::High shelf", "gone [role=menu]", "value select[aria-label=\"Band 2 type\"] >> highShelf", "value input[aria-label=\"Band 2 frequency\"] >> 250 Hz",
     "value input[aria-label=\"Band 2 gain\"] >> −2.0 dB", "value input[aria-label=\"Band 2 width (Q)\"] >> 1.00", "see .handle[aria-label=\"Band 2\"]:focus", "see .readout",
@@ -331,7 +346,7 @@ export const journeys = {
     "rclick .handle[aria-label=\"Band 1\"]", "see [role=menu]", "call document.querySelector('.eq').dispatchEvent(new Event('scroll'))", "gone [role=menu]",
     "rclick .handle[aria-label=\"Band 1\"]", "see [role=menu]", "click .preset-trigger-name", "gone [role=menu]", "key Escape",
     "rclick .handle[aria-label=\"Band 1\"]", "click .handle[aria-label=\"Band 3\"]", "gone [role=menu]", "see .handle.is-selected[aria-label=\"Band 3\"]"],
-  "graph-menu-keys": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 800",
+  "graph-menu-keys": [...playing, ...fiveBands("/"), "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Five bands", "wait 800",
     "call document.querySelector('.handle[aria-label=\"Band 1\"]').focus()", "key Shift+F10", "see [role=menu] button:focus::Low shelf",
     "key ArrowDown", "key ArrowDown", "see [role=menu] button:focus::High shelf", "key Enter", "gone [role=menu]", "value select[aria-label=\"Band 1 type\"] >> highShelf", "see .handle[aria-label=\"Band 1\"]:focus",
     "key ContextMenu", "see [role=menu] button:focus::High shelf", "key Escape", "gone [role=menu]", "see .handle[aria-label=\"Band 1\"]:focus", "value select[aria-label=\"Band 1 type\"] >> highShelf", "wait 800",
@@ -356,19 +371,19 @@ export const journeys = {
     ...graphOnly, "shot mic-eq-closed", "click .eq-advanced summary", ...tableShows, "inview .eq-advanced", "shot mic-eq-open",
     "click .eq-advanced summary", ...removeAndUndo],
   // Closed, the preamp is said beside Advanced; "Lower preamp" works without opening it. The "i" says how to use the graph.
-  "eq-footer": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .eq-preamp::Preamp −4.7 dB",
+  "eq-footer": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .eq-preamp::Preamp −4.1 dB",
     "hover button[aria-label=\"How to use the graph\"]", "see .info-tip::Right-click a point", "inview .info-tip", "shot eq-info", "key Escape", "gone .info-tip",
-    "click .eq-advanced summary", "gone .eq-preamp", "see .bands-side button::Add band", "gone .bands-side button::Undo", "value input[aria-label=Preamp] >> −4.7 dB"],
+    "click .eq-advanced summary", "gone .eq-preamp", "see .bands-side button::Add band", "gone .bands-side button::Undo", "value input[aria-label=Preamp] >> −4.1 dB"],
   // Issues #88 and #90: the notice is measured on the mix right before the limiter. A hot curve alone says nothing; "Lower preamp" only when the EQ is why; not in Loud.
   "eq-loud-notice": [...playing, `call ${tenBands("P.preampDb = 6; s.channels.main = { ...s.channels.main, presetName: 'Hot', preset: P }")}`, "go /", "click button.nav::Everything", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-hot-curve-quiet",
     mixOver({ main: 1.8, before: 1 }), "see .eq-notice::The sound peaked +5.1 dB above full scale", "see .eq-notice button::Lower preamp to −0.1 dB", "inview .eq-notice button", "shot eq-headroom-notice",
     "click button[role=radio]::Loud", "gone .eq-notice .notice", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-loud-notice", "click button[role=radio]::Headroom", "see .eq-notice button::Lower preamp",
     "call (() => { window.mockMix = undefined; })()", "click .eq-notice button::Lower preamp", "gone .eq-notice .notice", "see .eq-preamp::Preamp −0.1 dB"],
   // Issue #90: over full scale without the EQ being why points at the Boost (when it is on) or the channel volumes, also over the "Plays quieter" hint.
-  "eq-over-other": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .eq-notice::Plays 4.7 dB quieter",
+  "eq-over-other": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "see .eq-notice::Plays 6.0 dB quieter",
     mixOver({ main: 1.8, before: 1.8 }), "see .eq-notice::The EQ isn't the main reason: lower a channel's volume in the Mixer", "gone .eq-notice button", "inview .eq-notice .notice", "shot eq-over-volume",
     "click .effect input[role=switch]", "see .eq-notice::lower Boost below or a channel's volume in the Mixer", "gone .eq-notice button", "inview .eq-notice .notice", "shot eq-over-boost",
-    "call (() => { window.mockMix = undefined; })()", "click .effect input[role=switch]", "see .eq-notice::Plays 4.7 dB quieter"],
+    "call (() => { window.mockMix = undefined; })()", "click .effect input[role=switch]", "see .eq-notice::Plays 6.0 dB quieter"],
   // Issue #93: the mic's own presets, EQ only. A curve from before them loads as "Flat (edited)" and is kept when a preset replaces it.
   "mic-presets": [...micOn, "see .toolbar .preset-trigger::Flat", "gone .toolbar .segmented", "click section[aria-label=Pitch] input[role=switch]",
     `call ${micBands}`, `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); delete s.mic.presetName; delete s.mic.library; localStorage.setItem("freeseries", JSON.stringify(s)); })()`, "go /", "click button.nav::Mic", "see .toolbar .preset-trigger::Flat", "see .unsaved-count", "see .handle[aria-label=\"Band 3\"]",
@@ -670,12 +685,12 @@ export const journeys = {
     `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.channels.chat = { volume: 1, muted: false, presetName: "Flat", preset: { preampDb: 0, bands: [] }, noiseRemoval: ${strength} }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`,
     "go /?media&chat", "click button.nav::Chat", `see .effect-row output::${strength ? "40 %" : "Off"}`]), "click .effect-row input[role=switch]", "see .effect-row output::100 %"],
   // A wide window doesn't stretch a page, it centres it. A channel: 720 px, the graph 359 px plus the card's border, as much space left as right, the toolbar's controls ending with it, the window buttons in the corner. The Mixer: 986 px.
-  "wide-window": ["go /?media&chat", ...playing.slice(1), "click button.nav::Chat", "see .eq-card",
+  "wide-window": ["go /?media&chat", ...playing.slice(1), ...fiveBands("/?media&chat"), "click button.nav::Chat", "see .eq-card",
     "call Object.assign(document.querySelector('.window').style, { width: '1900px', height: '1000px' })", "wait 300",
     `call document.body.dataset.wide = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const right = Math.round(at(".eq-card").right); return [at(".eq-card").width, at(".eq-stage").height, at(".eq-card").left - at(".main").left - at(".main").right + at(".eq-card").right, Math.round(at(".toolbar [aria-label='Level, every channel']").right) - right, Math.round(at(".window-controls").right)].join(); })()`,
     "see body[data-wide=\"720,359,0,0,1900\"]",
-    // A starter preset's five bands fit in the column without scrolling sideways.
-    "click button.preset-trigger", "click button.preset-row::Footsteps", "click .eq-advanced summary", "see .bands-scroll th:nth-child(6)",
+    // Five bands fit in the column without scrolling sideways.
+    "click button.preset-trigger", "click button.preset-row::Five bands", "click .eq-advanced summary", "see .bands-scroll th:nth-child(6)",
     "call document.body.dataset.fits = (() => { const b = document.querySelector('.bands-scroll'); return b.clientWidth > 0 && b.scrollWidth <= b.clientWidth; })()", "see body[data-fits=true]", "shot wide-channel",
     "click button.nav::Mixer", "see .strips",
     `call document.body.dataset.mixer = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const c = at(".mix"), m = at(".main"); return [c.width, c.left - m.left - m.right + c.right].join(); })()`,

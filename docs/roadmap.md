@@ -992,6 +992,17 @@ The owner asked for what HeadShift, their other project, does: an amber dot, "2 
 
 Checked on the mock backend, silent: `npm run check`, the journeys `unsaved` and `unsaved-mic`, also at 860x600 and 1300x760. At 860 with the single channel "Everything" the preset's name is cut to a letter or two; the sidebar shows it. **Not checked:** the installed app, anything heard, and the owner's own settings.
 
+## Presets for games are built in (2026-12-30, issue #137)
+
+Eight presets named after their games, and a new curve for Footsteps. Values, sources and what is unverified: [game-audio.md](game-audio.md). Unlike the other built-ins these nine carry a compressor (threshold -24 dB, 2.5:1, 5 ms, 120 ms, makeup 5 dB), so one that is changed over them counts as unsaved.
+
+- **Footsteps:** a channel that still plays the old curve gets the new one, compressor included, at the first start; so does a sound a game will go back to. Rules load by name and need nothing. If the compressor was on with the old one, that sound is kept as "Footsteps (before update)". A Footsteps tuned by hand stays as it is; Revert goes to the new one.
+- **Presets of one's own with a name that is now built in** (`meetBuiltins` in `store.ts`, at every load and import): the same EQ and compressor merge into the built-in one, and rules and channels go on with it. Any difference, also only in the compressor, and it is kept as "PUBG 2", and the channels, app rules, output rules and held sounds that used it follow it there. Until now such a preset was renamed and its rules were left on the built-in one.
+- Picking Flat or another built-in after one of these leaves the compressor on, as issue #138 decided.
+- An older version of the app finds no built-in with these names: a channel keeps its curve, rules that name one do nothing.
+
+Checked: `npm run check` (each preamp cancels its curve's loudest point; the migration, twice in a row) and the journey `game-presets`, on the mock backend and silent. The owner's own eight presets with these names, read from the installed app, hold the same values as the built-in ones, so they merge. **Not checked:** anything heard, any of the games, and the upgrade of the installed app.
+
 ## The correction section follows the output in use (2026-12-30, issue #142)
 
 The owner switched from the headset to the speakers and the headset's correction stayed in the graph. It was drawn rightly: the speakers had that correction stored as their own. Devices, opened from the Mixer's Output strip, kept its Headphone correction section on the output it was opened for, also after a switch and on later visits, so Remove and Use could change an output that wasn't playing. The owner's saved settings show Remove taking it from the headset while the speakers played.

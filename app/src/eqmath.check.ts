@@ -179,9 +179,9 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
     makeup(step(under, []), want, `after it, ${name}'s`);
   }
 
-  // Changing it edits a preset of one's own, so it can be saved back and isn't lost; Flat and a built-in one carry none.
+  // Changing it edits a preset of one's own, so it can be saved back and isn't lost; Flat and most built-in ones carry none.
   const on = (name: string) => withCompressor({ ...ch(name), preset: band }, night, library).presetName;
-  if ([on("Shooter"), on("Shooter (edited)"), on("Flat"), on("Footsteps")].join() !== "Shooter (edited),Shooter (edited),Flat,Footsteps") throw new Error("which names a compressor change edits");
+  if ([on("Shooter"), on("Shooter (edited)"), on("Flat"), on("Bass boost"), on("Footsteps")].join() !== "Shooter (edited),Shooter (edited),Flat,Bass boost,Footsteps (edited)") throw new Error("which names a compressor change edits");
   const edited = channelSound(withCompressor({ ...ch("Shooter"), preset: band }, night, library));
   if (keepUnsaved(library, edited, "unsaved")[3]?.compressor !== night) throw new Error("a changed compressor alone is worth keeping");
   if (keepUnsaved(library, { ...edited, compressor: loud }, "unsaved") !== library) throw new Error("the same curve and compressor are kept already");
@@ -859,9 +859,43 @@ import { BUILTIN } from "./builtin.ts";
   // Their own preset called "PSense Game": nothing about it changes; "PSense Media" is still retired.
   const own = dropRetired({ ...before, library: [{ name: "PSense Game", preset: curve }] });
   if (own.channels.main.presetName !== "PSense Game" || own.outputs[0].presets.main !== "PSense Game" || own.appPresets["game.exe"] !== "PSense Game" || own.held.main[0].before.presetName !== "PSense Media (edited)") throw new Error(`their own preset stays: ${JSON.stringify(own)}`);
-  if (BUILTIN.map((n) => n.name).join() !== "Footsteps,Bass boost,Voice clarity,Late night") throw new Error(`built in: ${BUILTIN.map((n) => n.name)}`);
+  if (BUILTIN.map((n) => n.name).join() !== "Footsteps,Bass boost,Voice clarity,Late night,Escape from Tarkov,Apex Legends,Arena Breakout,Delta Force,PUBG,Call of Duty,Rainbow Six Siege + ARC Raiders,Wardogs + Battlefield 6") throw new Error(`built in: ${BUILTIN.map((n) => n.name)}`);
 }
 console.log("retired presets ok");
+
+// Issue #137: the game presets are built in, and Footsteps has a new curve. Presets of one's own with those names, and whoever used them.
+import { meetBuiltins } from "./store.ts";
+import { OLD_FOOTSTEPS } from "./builtin.ts";
+{
+  for (const { name, preset } of BUILTIN) if (Math.abs(peakDb(preset)) > 0.35) throw new Error(`${name}'s preamp cancels its loudest point: ${peakDb(preset)}`);
+  const builtIn = (name: string) => BUILTIN.find((b) => b.name === name)!;
+  const [apex, footsteps] = [builtIn("Apex Legends"), builtIn("Footsteps")];
+  const mine = { preampDb: 0, bands: [{ kind: "peak" as const, fc: 900, gainDb: 2, q: 1 }] };
+  const soft = { on: true, thresholdDb: -30, ratio: 4, attackMs: 5, releaseMs: 120, makeupDb: 10 };
+  // The same preset with its fields in another order, as an import and the sliders write it.
+  const twin = { compressor: Object.fromEntries(Object.entries(apex.compressor!).reverse()) as unknown as typeof soft, preset: { bands: apex.preset.bands.map(({ q, ...b }) => ({ q, ...b })), preampDb: apex.preset.preampDb }, name: "Apex Legends" };
+  const on = (presetName: string, preset: typeof mine | typeof apex.preset, compressor?: typeof soft) => ({ volume: 0.7, muted: false, presetName, preset, compressor });
+  const after = meetBuiltins({
+    library: [twin, { name: "pubg", preset: mine }, { name: "Delta Force", preset: builtIn("Delta Force").preset }, { name: "Footsteps (video)", preset: footsteps.preset }] as typeof BUILTIN,
+    channels: { main: on("pubg", mine), media: on("pubg (edited)", FLAT), chat: on("Footsteps", OLD_FOOTSTEPS, soft) },
+    held: { main: [{ app: "p.exe", preset: "pubg", before: { presetName: "Footsteps", preset: OLD_FOOTSTEPS } }] },
+    outputs: [{ id: "a", name: "A", presets: { main: "Footsteps", media: "pubg", chat: "Apex Legends" } }, { id: "c", name: "C" }],
+    removed: [{ id: "b", name: "B", presets: { main: "Delta Force" } }],
+    appPresets: { "a.exe": "Apex Legends", "p.exe": "pubg" },
+  });
+  const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+  is(after.library.map((n) => n.name), ["pubg 2", "Delta Force 2", "Footsteps (video)", "Footsteps (before update)"], "the same one becomes the built-in, one that differs (also only in the compressor) gets a free name");
+  is([after.channels.main.presetName, after.channels.media.presetName, after.channels.main.preset], ["pubg 2", "pubg 2 (edited)", mine], "channels follow their preset");
+  is([after.channels.chat.presetName, after.channels.chat.preset, after.channels.chat.compressor, after.channels.chat.volume], ["Footsteps", footsteps.preset, footsteps.compressor, 0.7], "the old Footsteps becomes the new one");
+  is([after.library[3].preset, after.library[3].compressor], [OLD_FOOTSTEPS, soft], "a compressor that was on with it is kept");
+  is([after.outputs[0].presets, after.removed[0].presets, after.appPresets], [{ main: "Footsteps", media: "pubg 2", chat: "Apex Legends" }, { main: "Delta Force 2" }, { "a.exe": "Apex Legends", "p.exe": "pubg 2" }], "rules follow their preset");
+  is(meetBuiltins(after), after, "a second load changes nothing");
+  // The game that was open closes: back to the new Footsteps, compressor and all.
+  const closed = followApps(after.channels, after.held, [], after.appPresets, () => "main", (name) => [...BUILTIN, ...after.library].find((n) => n.name === name) ?? null, after.library)!;
+  is([closed.channels.main.presetName, closed.channels.main.preset, closed.channels.main.compressor], ["Footsteps", footsteps.preset, footsteps.compressor], "a held sound moves on too");
+  is(meetBuiltins({ ...after, channels: { main: on("Footsteps (edited)", mine) } }).channels.main.preset, mine, "an edited Footsteps stays as it was tuned");
+}
+console.log("game presets ok");
 
 // Settings that can't be read are copied before anything is saved over them (issue #54).
 import { localSettings } from "./store.ts";

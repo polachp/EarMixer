@@ -16,7 +16,7 @@ Game, Media and Chat each have their own volume; you add Media and Chat when you
 
 ![The equalizer on the Game channel](docs/images/equalizer.png)
 
-- **Every channel has its own parametric EQ.** Drag the curve over a live spectrum, or start from a preset such as Footsteps or Voice clarity.
+- **Every channel has its own parametric EQ.** Drag the curve over a live spectrum, or start from a preset such as Footsteps, Voice clarity or one made for your game.
 - **Presets load by themselves**, for a game when it opens or for a headset when it starts playing.
 - **Blind A/B** plays two presets at matched loudness and hides their names until you pick.
 - **Headphone correction** comes from the AutoEq database: search for your model and pick it.
@@ -70,6 +70,7 @@ If you use spatial sound, turn it on for the EarShotMixer device and off for you
 ## More
 
 - [What every part does](docs/guide.md), with how it works and the latency it adds
+- [The presets for games](docs/game-audio.md): their sources, and what to set in each game
 - [Supported headsets, and how to add one](docs/headsets.md)
 - [Building and developing](docs/development.md)
 - [Roadmap](docs/roadmap.md): what was built, measured and is still unproven. The app is used daily on one PC so far.
