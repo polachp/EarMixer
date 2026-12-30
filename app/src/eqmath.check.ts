@@ -1,7 +1,7 @@
 // Runnable check that the drawn curve matches the engine's filters: `npm run check`.
 import { eqIsWhy, holdLevels, shareLevels } from "./headroom.ts";
 import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, peakDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
-import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
+import { FLAT, channelSound, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
@@ -103,7 +103,7 @@ if (ownNames([{ name: "Footsteps", preset: band }, { name: "Mine", preset: band 
 // Presets that follow the output: a rule loads its preset, an unsaved edit is kept as a preset first,
 // a channel already on the rule's preset (even edited) and a rule naming a deleted preset change nothing.
 const footsteps = { preampDb: -3, bands: [] };
-const find = (name: string) => (name === "Footsteps" ? footsteps : null);
+const find = (name: string) => (name === "Footsteps" ? { name, preset: footsteps } : null);
 const ch = (presetName: string) => ({ volume: 0.7, muted: false, presetName, preset: curve });
 const followed = followOutput({ main: ch("Music (edited)"), media: ch("Footsteps (edited)"), chat: ch("Flat") }, { main: "Footsteps", media: "Footsteps", chat: "Gone" }, find, [{ name: "Music (before switching output)", preset: band }]);
 if (!followed || followed.channels.main.preset !== footsteps || followed.channels.main.presetName !== "Footsteps" || followed.channels.main.volume !== 0.7) throw new Error(`a rule loads its preset: ${JSON.stringify(followed)}`);
@@ -111,7 +111,7 @@ if (followed.library.length !== 2 || followed.library[0].preset !== band || foll
 if (followed.channels.media.presetName !== "Footsteps (edited)" || followed.channels.chat.presetName !== "Flat") throw new Error("a channel already on it, and a deleted preset, are left alone");
 if (followOutput({ main: ch("Flat") }, undefined, find, []) !== null || followOutput({ main: ch("Footsteps") }, { main: "Footsteps" }, find, []) !== null) throw new Error("nothing to do is null");
 if (followOutput({}, { main: "Footsteps" }, find, [])?.channels.main.presetName !== "Footsteps") throw new Error("a channel never touched still follows");
-// Chat's noise removal (issue #20) and a channel's compressor belong to the channel: a preset loaded by a rule leaves them.
+// Chat's noise removal (issue #20) and a channel's compressor belong to the channel: a preset without a compressor, loaded by a rule, leaves them.
 {
   const own = { ...ch("Flat"), noiseRemoval: 0.6, compressor: { ...DEFAULT_COMPRESSOR, on: true } };
   const byOutput = followOutput({ chat: own }, { chat: "Footsteps" }, find, [])!.channels.chat;
@@ -127,10 +127,72 @@ if (followOutput({}, { main: "Footsteps" }, find, [])?.channels.main.presetName 
   if (plannedNoiseRemoval("chat", off) !== 0 || chatNoise(off).strength !== 0.6 || plannedNoiseRemoval("chat", { ...off, denoise: true }) !== 0.6 || plannedNoiseRemoval("chat", withChatNoise(off, 0.3)) !== 0.3) throw new Error(`off keeps Chat's strength: ${JSON.stringify(off)}`);
 }
 
+// Issue #138: a preset carries the channel's compressor. One without (built-in, imported, saved before) leaves it alone.
+const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
+{
+  const mine = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 2 };
+  const night = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 9 };
+  const library = [{ name: "Shooter", preset: band, compressor: loud }, { name: "Night", preset: other, compressor: night }, { name: "Plain", preset: footsteps }];
+  const look = (name: string) => library.find((n) => n.name === name) ?? null;
+  const rules: Record<string, string> = { Game: "Shooter", Film: "Night", Old: "Plain" };
+  type State = NonNullable<ReturnType<typeof followApps>>;
+  const step = (s: State, open: string[], r = rules): State => followApps(s.channels, s.held, open, r, () => "main", look, s.library) ?? s;
+  const makeup = (s: { channels: State["channels"] }, want: number | undefined, what: string) => {
+    if (s.channels.main.compressor?.makeupDb !== want) throw new Error(`${what}: ${JSON.stringify(s)}`);
+  };
+  const idle: State = { channels: { main: { ...ch("Mine"), compressor: mine } }, held: {}, library };
+  makeup(step(idle, ["Game"]), 8, "a game's preset brings its compressor");
+  makeup(step(JSON.parse(JSON.stringify(step(idle, ["Game"]))), []), 2, "closing it brings the one from before back, also after a restart");
+  const untouched = step(step({ ...idle, channels: { main: ch("Mine") } }, ["Game"]), []);
+  if (untouched.channels.main.compressor?.on !== false) throw new Error("a compressor nobody had touched goes back to off");
+  makeup(step(idle, ["Old"]), 2, "a preset without a compressor leaves it");
+  const moved = step(idle, ["Old"]);
+  makeup(step({ ...moved, channels: { main: { ...moved.channels.main, compressor: night } } }, []), 9, "and so does closing its app: a change made meanwhile stays");
+  // Tuned while the game runs, then saved into its preset, which had no compressor until then.
+  const resaved = library.map((n) => (n.name === "Plain" ? { ...n, compressor: night } : n));
+  const after = followApps({ main: { ...moved.channels.main, compressor: night } }, moved.held, [], rules, () => "main", (name) => resaved.find((n) => n.name === name) ?? null, resaved)!;
+  makeup(after, 2, "a compressor saved into the game's preset meanwhile goes with it");
+  // An open app's rule moves to a preset with a compressor, under an app whose preset has none.
+  const swapped = { Old: "Shooter", Film: "Plain" };
+  const beneath = step(step(step(idle, ["Old"], { Old: "Night", Film: "Plain" }), ["Old", "Film"], { Old: "Night", Film: "Plain" }), ["Old", "Film"], swapped);
+  makeup(step(beneath, ["Old"], swapped), 8, "closing the one on top loads the changed one's");
+  makeup(step(step(beneath, ["Old"], swapped), [], swapped), 2, "and then the first one");
+  // Two apps on one channel, one of them without a compressor, closing in either order.
+  for (const [a, b] of [["Game", "Old"], ["Old", "Game"], ["Game", "Film"]] as const)
+    for (const left of [a, b]) makeup(step(step(step(step(idle, [a]), [a, b]), [left]), []), 2, `${a}, then ${b}, ${left} closing last`);
+  // The rule of an open app changes to a preset with a compressor, alone and under another app.
+  const shooter = { ...rules, Old: "Shooter" };
+  makeup(step(step(idle, ["Old"]), ["Old"], shooter), 8, "a changed rule brings the compressor");
+  makeup(step(step(step(idle, ["Old"]), ["Old"], shooter), [], shooter), 2, "and goes back to the one from before");
+  const below = step(step(step(idle, ["Old"]), ["Old", "Film"]), ["Old", "Film"], shooter);
+  makeup(below, 9, "the app on top keeps its own");
+  makeup(step(below, ["Old"], shooter), 8, "the changed one is there under it");
+  makeup(step(step(below, ["Old"], shooter), [], shooter), 2, "and the first one under both");
+
+  // Outputs: the rule brings it, and during a game it becomes the one to go back to.
+  makeup(followOutput(idle.channels, { main: "Shooter" }, look, library)!, 8, "an output's preset brings its compressor");
+  makeup(followOutput(idle.channels, { main: "Plain" }, look, library)!, 2, "or leaves it");
+  const playing = step(idle, ["Game"]);
+  for (const [name, want] of [["Night", 9], ["Plain", 2]] as const) {
+    const under = followOutput(playing.channels, { main: name }, look, library, playing.held)! as State;
+    makeup(under, 8, "the game keeps its compressor when the output changes");
+    makeup(step(under, []), want, `after it, ${name}'s`);
+  }
+
+  // Changing it edits a preset of one's own, so it can be saved back and isn't lost; Flat and a built-in one carry none.
+  const on = (name: string) => withCompressor({ ...ch(name), preset: band }, night, library).presetName;
+  if ([on("Shooter"), on("Shooter (edited)"), on("Flat"), on("Footsteps")].join() !== "Shooter (edited),Shooter (edited),Flat,Footsteps") throw new Error("which names a compressor change edits");
+  const edited = channelSound(withCompressor({ ...ch("Shooter"), preset: band }, night, library));
+  if (keepUnsaved(library, edited, "unsaved")[3]?.compressor !== night) throw new Error("a changed compressor alone is worth keeping");
+  if (keepUnsaved(library, { ...edited, compressor: loud }, "unsaved") !== library) throw new Error("the same curve and compressor are kept already");
+  const step1 = pushUndo([], channelSound(idle.channels.main), 0, true)[0].sound;
+  if (withSound(step(idle, ["Game"]).channels.main, step1).compressor !== mine) throw new Error("undo brings the compressor back");
+}
+
 // Presets that follow an app: opening it loads its preset, closing it brings back the sound from before.
 {
   const bass = { preampDb: -5, bands: [] };
-  const look = (name: string) => ({ Footsteps: footsteps, Bass: bass })[name] ?? null;
+  const look = (name: string) => (name === "Footsteps" ? { name, preset: footsteps } : name === "Bass" ? { name, preset: bass } : null);
   const rules = { Game: "Footsteps", Music: "Bass" };
   const onMain = () => "main";
   const start = { main: ch("Mine") };
@@ -199,7 +261,7 @@ if (followOutput({}, { main: "Footsteps" }, find, [])?.channels.main.presetName 
 import { createAgent, toPreset } from "./agent.ts";
 import type { AgentHost } from "./agent.ts";
 const applied: { channel: string; name: string; preset: ReturnType<typeof toPreset> }[] = [];
-const saved: { name: string; preset: ReturnType<typeof toPreset> }[] = [];
+const saved: { name: string; preset: ReturnType<typeof toPreset>; compressor?: typeof DEFAULT_COMPRESSOR }[] = [];
 const listened: unknown[] = [];
 const rules: [string, string | null][] = [];
 const appRules: [string, string | null][] = [];
@@ -215,12 +277,12 @@ let mic = { strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_
 const micCalls: unknown[] = [];
 const host = {
   state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] }, ...outputFader }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null, demo: { channel: "main", sound: "Firefight" } }),
-  preset: (name: string, mic?: boolean) => (name === (mic ? "Clear voice" : "Footsteps") ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
-  saveCurve: (name: string, preset: ReturnType<typeof toPreset>, mic?: boolean) => void (mic ? micCalls.push(["curve", name, preset.preampDb]) : saved.push({ name, preset })),
+  preset: (name: string, mic?: boolean) => (name === (mic ? "Clear voice" : "Footsteps") ? { name, preset: { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } } : name === "Night" && !mic ? { name, preset: FLAT, compressor: loud } : null),
+  saveCurve: (name: string, preset: ReturnType<typeof toPreset>, mic?: boolean, compressor?: typeof DEFAULT_COMPRESSOR) => void (mic ? micCalls.push(["curve", name, preset.preampDb]) : saved.push({ name, preset, compressor })),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
   setCompressor: (channel: string, compressor: typeof DEFAULT_COMPRESSOR) => void compressed.push([channel, compressor]),
   setChatNoiseRemoval: (strength: number) => void (chatSet.push(strength), chat && (chat = { ...chat, noiseRemoval: strength })),
-  usePreset: (key: string, name: string) => key === "mic" && name === "Clear voice" && !!micCalls.push(["use", name]),
+  usePreset: (key: string, name: string) => key === "mic" && name === "Clear voice" ? !!micCalls.push(["use", name]) : key === "main" && name === "Night",
   savePreset: (key: string, name: string) => void micCalls.push(["save", key, name]),
   openEarTest: () => void (earOpened = true),
   startComparison: (channel: string, a: { name: string }, b: { name: string }) => void (comparing = [channel, a.name, b.name]),
@@ -322,6 +384,11 @@ if (!(await tool("preview_eq", { channel: "nope", bands: [] })).error) throw new
 const stored = await tool("save_preset", { name: "Silent", bands: [{ type: "low_shelf", fc: 100, gain_db: -3 }] });
 if (stored.error || saved.length !== 1 || saved[0].name !== "Silent" || applied.length !== 1) throw new Error(`save_preset with bands saves silently: ${JSON.stringify(stored)}`);
 if (!(await tool("save_preset", { name: "Footsteps", bands: [] })).error || !(await tool("set_eq", { channel: "main", name: "Flat", bands: [] })).error || saved.length !== 1 || applied.length !== 1) throw new Error("an agent can't take a built-in preset's name");
+// Issue #138: with a compressor of its own, or the one the replaced preset had; the mic's presets have none.
+const quietSave = async (args: object) => ((await tool("save_preset", args)).error ? "refused" : saved.pop()!.compressor?.makeupDb);
+if (saved[0].compressor || (await quietSave({ name: "Night", bands: [] })) !== 8 || (await quietSave({ name: "Night", bands: [], compressor: { makeup_db: 3 } })) !== 3 || (await quietSave({ name: "New", bands: [], compressor: { on: false } })) !== 5) throw new Error("save_preset with a compressor");
+if ((await quietSave({ name: "New", channel: "main", compressor: { on: true } })) !== "refused" || (await quietSave({ name: "New", channel: "mic", bands: [], compressor: { on: true } })) !== "refused") throw new Error("a compressor goes with bands, and not to the mic");
+if ((await tool("get_preset", { name: "Night" })).compressor.makeup_db !== 8 || (await tool("use_preset", { channel: "main", name: "Night" })).compressor.makeup_db !== 8 || "compressor" in (await tool("get_preset", { name: "Footsteps" }))) throw new Error("get_preset and use_preset say which compressor comes with it");
 const read = await tool("get_preset", { name: "Footsteps" });
 if (read.error || read.bands[0].fc !== 3000 || !(await tool("get_preset", { name: "Nope" })).error) throw new Error(`get_preset: ${JSON.stringify(read)}`);
 const state = await tool("get_state", {});
@@ -859,7 +926,7 @@ import type { Saved } from "./store.ts";
   else delete (globalThis as { localStorage?: unknown }).localStorage;
   const curve = { preampDb: -2, bands: [{ kind: "peak" as const, fc: 1000, gainDb: 3, q: 1 }] };
   const mine: Saved = {
-    ...fresh, source: "cable", running: true, agent: true, agentToken: "secret", updates: { auto: true, checked: 5, latest: "9.0.0" }, library: [{ name: "Night", preset: curve }], mic: { ...fresh.mic, presetName: "Podcast", eq: { ...curve, preampDb: 0 }, library: [{ name: "Podcast", preset: { ...curve, preampDb: 0 } }] },
+    ...fresh, source: "cable", running: true, agent: true, agentToken: "secret", updates: { auto: true, checked: 5, latest: "9.0.0" }, library: [{ name: "Night", preset: curve, compressor: loud }], mic: { ...fresh.mic, presetName: "Podcast", eq: { ...curve, preampDb: 0 }, library: [{ name: "Podcast", preset: { ...curve, preampDb: 0 } }] },
     outputs: [{ id: "a", name: "A", correction: { name: "HD 560S", preset: curve }, presets: { main: "Night" } }, { id: "b", name: "B" }],
     channels: { main: { volume: 0.5, muted: false, presetName: "Night", preset: curve } }, assignments: { Discord: "chat" }, appPresets: { Discord: "Night", cs2: "Night" },
     held: { main: [{ app: "cs2", preset: "Night", before: { presetName: "Flat", preset: fresh.mic.eq } }] },
@@ -872,11 +939,12 @@ import type { Saved } from "./store.ts";
   if (there.agentToken !== "other" || there.running || there.source !== null || there.updates.auto || there.library[0].name !== "Night") throw new Error("another PC keeps its own token, state and cable");
   if (settingsSummary(next) !== "2 presets, 1 headphone correction, 2 app rules, 2 outputs and 0 mics.") throw new Error(settingsSummary(next));
   const file = (change: object) => JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(text).settings, ...change } });
+  if (importSettings(file({ library: [{ name: "Night", preset: curve }] })).library[0].compressor) throw new Error("a preset from before issue #138 stays without a compressor");
   importSettings(file({ screen: undefined })); // from a version that didn't have it yet
   if (JSON.stringify(importSettings(file({ outputFader: undefined })).outputFader) !== '{"volume":1,"muted":false}') throw new Error("settings from before issue #74 play at full volume");
   if (JSON.stringify(importSettings(file({ lowTold: ["G535"], batteryAlerts: undefined })).lowTold) !== '{"G535":20}') throw new Error("settings from before issue #82 keep who was warned");
   const refused = ["", "{", "null", "[]", "{}", '{"app":"EarShotMixer"}', '{"app":"EarShotMixer","settings":[]}', text.replace("EarShotMixer", "Other"),
-    file({ library: [{ name: "x" }] }), file({ library: [{ name: "x", preset: { preampDb: 0, bands: [{ kind: "peak" }] } }] }), file({ outputs: [{ id: 1 }] }), file({ outputs: [{ id: "a", name: "A", correction: {} }] }),
+    file({ library: [{ name: "x" }] }), file({ library: [{ name: "x", preset: curve, compressor: { on: true } }] }), file({ held: { main: [{ app: "cs2", preset: "Night", before: { presetName: "Flat", preset: curve, compressor: "x" } }] } }), file({ library: [{ name: "x", preset: { preampDb: 0, bands: [{ kind: "peak" }] } }] }), file({ outputs: [{ id: 1 }] }), file({ outputs: [{ id: "a", name: "A", correction: {} }] }),
     file({ channels: { main: { presetName: "Flat", preset: {} } } }), file({ held: { main: [{}] } }), file({ balance: "0" }), file({ outputFader: { volume: "1", muted: false } }), file({ appPresets: { cs2: 1 } }), file({ mic: { list: "x" } }), file({ mic: { library: [{ name: "x" }] } }), file({ batteryAlerts: { G535: 20 } }), file({ lowTold: { G535: "20" } })];
   for (const bad of refused) {
     let took = true;

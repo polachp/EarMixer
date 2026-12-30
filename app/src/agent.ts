@@ -5,7 +5,8 @@
 import type { Band, Kind, Compressor, MicPitch, Preset } from "./api";
 import { MIC_BUILTIN } from "./builtin.ts";
 import { isBroadcast } from "./devices.ts";
-import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, PITCH_LIMITS, reservedName } from "./store.ts";
+import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, FLAT, PITCH_LIMITS, reservedName } from "./store.ts";
+import type { NamedPreset } from "./store.ts";
 import { toDb } from "./micsetup.ts";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, frequencies, peakDb, totalGainDb } from "./eqmath.ts";
 
@@ -48,25 +49,25 @@ export interface AgentHost {
   /** Opens the ear test on the person's screen. They run it; the result lands on the output. */
   openEarTest(): void;
   /** Opens the channel page with a blind A/B of the two, level matched, in a random order. */
-  startComparison(channel: string, a: { name: string; preset: Preset }, b: { name: string; preset: Preset }): void;
+  startComparison(channel: string, a: NamedPreset, b: NamedPreset): void;
   /** Ends it, loading 1 or 2 when given. Null: there was none. */
   endComparison(keep: 1 | 2 | null): { one: string; two: string; kept: string | null } | null;
   /** A built-in or saved preset by name, without loading it. `mic`: from the mic's own list. */
-  preset(name: string, mic?: boolean): Preset | null;
+  preset(name: string, mic?: boolean): NamedPreset | null;
   /** Keeps a curve in the user's presets (or the mic's) under that name. Touches no channel. */
-  saveCurve(name: string, preset: Preset, mic?: boolean): void;
+  saveCurve(name: string, preset: Preset, mic?: boolean, compressor?: Compressor): void;
   /** Makes the playing output load this preset into the channel whenever it starts playing. Null removes the rule. */
   setDevicePreset(channel: string, name: string | null): void;
   /** Makes an app load this preset into its channel while it is open. Null removes the rule. */
   setAppPreset(app: string, name: string | null): void;
-  /** Replaces a channel's sound. */
+  /** Replaces a channel's EQ. */
   setSound(channel: string, name: string, preset: Preset): void;
   setCompressor(channel: string, compressor: Compressor): void;
   /** The Chat channel's noise removal, 0 to 1. 0 switches it off and keeps the slider's place. */
   setChatNoiseRemoval(strength: number): void;
   /** Loads a saved or built-in preset; the channel "mic" is the mic's EQ, here and in savePreset. False: there is none by that name. */
   usePreset(channel: string, name: string): boolean;
-  /** Keeps the channel's current sound in the library under that name. */
+  /** Keeps the channel's current sound, compressor included, in the library under that name. */
   savePreset(channel: string, name: string): void;
   /** dBFS per log-spaced band (20 Hz to 20 kHz) of the mix right now, or of one channel before or after its own EQ. Null: silence. */
   spectrum(bands: number, channel?: { key: string; afterEq: boolean }): Promise<number[] | null>;
@@ -93,7 +94,7 @@ const LISTEN_BANDS = 30; // about third-octave
 
 const INSTRUCTIONS = `EarShotMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound. The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
-Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
+Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes. A channel's preset carries its compressor as well as its EQ (built-in and imported ones only the EQ, and those leave the compressor as it is).
 The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -100 cents (as low as it goes) before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first. The mic EQ has presets of its own, apart from the channels' (get_mic lists them): get_preset, use_preset and save_preset take channel "mic" for them. They hold the EQ only. An unsaved mic EQ is kept like a channel's when you replace it.
 The Chat channel has its own noise removal, for the other people's voices coming in (set_chat_noise_removal, off by default). It is not the mic's: that one cleans the person's own voice on the way out (set_mic).`;
 
@@ -208,13 +209,13 @@ export const TOOLS = [
   {
     name: "get_preset",
     title: "Read a preset without loading it",
-    description: `The bands, preamp and curve of a built-in or saved preset (names in get_state). Changes nothing. ${CURVE_ONLY}`,
+    description: `The bands, preamp and curve of a built-in or saved preset (names in get_state), and the compressor it switches the channel to; without one it leaves the channel's compressor alone. Changes nothing. ${CURVE_ONLY}`,
     inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, channel: { type: "string", description: 'Only "mic" matters: it reads one of the mic EQ\'s own presets (names in get_mic).' } } },
   },
   {
     name: "use_preset",
     title: "Load a preset into a channel",
-    description: 'Loads a built-in or saved preset by name (see get_state). "Flat" removes the EQ. An unsaved curve the person made is kept in the presets as "(before agent)".',
+    description: 'Loads a built-in or saved preset by name (see get_state), with the channel compressor it was saved with, if any. "Flat" removes the EQ and leaves the compressor. An unsaved curve the person made is kept in the presets as "(before agent)".',
     inputSchema: { type: "object", required: ["channel", "name"], properties: { channel: presetChannelArg, name: { type: "string" } } },
   },
   {
@@ -226,7 +227,7 @@ export const TOOLS = [
   {
     name: "compare_presets",
     title: "Blind A/B of two presets",
-    description: "Opens a blind comparison on the person's screen: the two presets play as 1 and 2 in a random order, the louder one turned down so both are equally loud (louder nearly always sounds better, so an unmatched comparison misleads). The person swaps with one button or Space. You don't learn which is which either. Ask them which number they prefer, then call end_comparison. Their own sound comes back when it ends without keeping one.",
+    description: "Opens a blind comparison on the person's screen: the two presets play as 1 and 2 in a random order, the louder one turned down so both are equally loud (louder nearly always sounds better, so an unmatched comparison misleads). Only the EQ is compared: the channel's compressor stays as it is until one with its own compressor is kept. The person swaps with one button or Space. You don't learn which is which either. Ask them which number they prefer, then call end_comparison. Their own sound comes back when it ends without keeping one.",
     inputSchema: { type: "object", required: ["channel", "a", "b"], properties: { channel: channelArg, a: { type: "string", description: 'A preset from get_state, or "Flat".' }, b: { type: "string" } } },
   },
   {
@@ -250,8 +251,8 @@ export const TOOLS = [
   {
     name: "save_preset",
     title: "Save a channel's sound as a preset",
-    description: "Keeps a sound in the user's presets under this name, replacing a saved preset of the same name. With bands: saves that curve and changes nothing anyone hears. Without: saves the channel's current sound.",
-    inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, channel: presetChannelArg, preamp_db: { type: "number", description: "With bands. Leave out to cancel the loudest boost. Not for the mic, whose EQ has no preamp." }, bands: bandsArg } },
+    description: "Keeps a sound in the user's presets under this name, replacing a saved preset of the same name. With bands: saves that curve and changes nothing anyone hears; compressor goes with it, and left out, a preset that is replaced keeps the one it had. Without bands: saves the channel's current EQ and compressor. The mic's presets hold the EQ only.",
+    inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" }, channel: presetChannelArg, preamp_db: { type: "number", description: "With bands. Leave out to cancel the loudest boost. Not for the mic, whose EQ has no preamp." }, bands: bandsArg, compressor: { ...effectArg(COMPRESSOR_ARGS), description: "With bands: the channel compressor the preset switches to, as in set_compressor. on: false makes it switch the compressor off." } } },
   },
   {
     name: "search_headphones",
@@ -268,7 +269,7 @@ export const TOOLS = [
   {
     name: "set_compressor",
     title: "Set a channel's compressor",
-    description: "The compressor, called \"Loudness equalization (compressor)\" in the app. Evens out loud and quiet on one channel (Game, Media or Chat), before its EQ: quiet sounds come up by the makeup, loud ones are held down. Each channel has its own. Give only the values to change; that switches it on, on: false switches it off. Applies at once. The mic's compressor is in set_mic.",
+    description: "The compressor, called \"Loudness equalization (compressor)\" in the app. Evens out loud and quiet on one channel (Game, Media or Chat), before its EQ: quiet sounds come up by the makeup, loud ones are held down. Each channel has its own. Give only the values to change; that switches it on, on: false switches it off. Applies at once. A preset saved from the channel carries it. The mic's compressor is in set_mic.",
     inputSchema: { type: "object", required: ["channel"], properties: { channel: channelArg, ...effectArg(COMPRESSOR_ARGS).properties } },
   },
   {
@@ -411,9 +412,10 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     }
     case "get_preset": {
       const wanted = text("name");
-      const preset = wanted === "Flat" ? { preampDb: 0, bands: [] } : host.preset(wanted, isMic);
-      if (!preset) throw new ToolError(`no preset "${wanted}". There are: Flat, ${(isMic ? (await host.mic()).presets : state.presets).join(", ")}`);
-      return { name: wanted, ...describe(preset), loudest_point_db: tidy(round(peakDb(preset))), curve: curve(preset) };
+      const named = wanted === "Flat" ? { preset: FLAT, compressor: undefined } : host.preset(wanted, isMic);
+      if (!named) throw new ToolError(`no preset "${wanted}". There are: Flat, ${(isMic ? (await host.mic()).presets : state.presets).join(", ")}`);
+      const { preset, compressor } = named;
+      return { name: wanted, ...describe(preset), ...(compressor && { compressor: effect(compressor, COMPRESSOR_ARGS) }), loudest_point_db: tidy(round(peakDb(preset))), curve: curve(preset) };
     }
     case "get_state":
       return {
@@ -543,9 +545,9 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     case "compare_presets": {
       const key = channel().key;
       const [a, b] = [text("a"), text("b")].map((name) => {
-        const preset = name === "Flat" ? { preampDb: 0, bands: [] } : host.preset(name);
-        if (!preset) throw new ToolError(`no preset "${name}". There are: Flat, ${state.presets.join(", ")}`);
-        return { name, preset };
+        const named = name === "Flat" ? { name, preset: FLAT } : host.preset(name);
+        if (!named) throw new ToolError(`no preset "${name}". There are: Flat, ${state.presets.join(", ")}`);
+        return named;
       });
       if (a.name === b.name) throw new ToolError("a and b are the same preset");
       host.startComparison(key, a, b);
@@ -573,21 +575,26 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       host.setAppPreset(app.name, wanted);
       return wanted === null ? { removed: `${app.name} no longer changes ${app.channel}` } : { rule: `${app.channel} loads ${wanted} while ${app.name} is open`, loaded_now: app.open };
     }
-    case "use_preset":
+    case "use_preset": {
       if (isMic) {
         const { presets } = await micWithCable();
         if (!host.usePreset("mic", text("name"))) throw new ToolError(`no mic preset "${args.name}". There are: Flat, ${presets.join(", ")}`);
         return { loaded: text("name"), into: "the mic EQ" };
       }
       if (!host.usePreset(channel().key, text("name"))) throw new ToolError(`no preset "${args.name}". There are: Flat, ${state.presets.join(", ")}`);
-      return { loaded: text("name"), into: channel().label };
+      const loaded = host.preset(text("name"))?.compressor;
+      return { loaded: text("name"), into: channel().label, ...(loaded && { compressor: effect(loaded, COMPRESSOR_ARGS) }) };
+    }
     case "save_preset": {
       if (isMic) await micWithCable();
+      if (args.compressor !== undefined && (isMic || args.bands === undefined)) throw new ToolError(isMic ? "the mic's presets hold the EQ only, its compressor is in set_mic" : "compressor goes with bands; without them the channel's current one is saved");
       if (isMic && args.preamp_db !== undefined) throw new ToolError("the mic EQ has no preamp, use set_mic's volume_db");
       if (args.bands !== undefined) {
         const preset = toPreset(isMic ? { ...args, preamp_db: 0 } : args);
-        host.saveCurve(ownName(), preset, isMic);
-        return { saved: text("name"), ...describe(preset), applied: false, ...unsaved };
+        const had = isMic ? undefined : host.preset(ownName())?.compressor;
+        const compressor = args.compressor === undefined ? had : toEffect("compressor", had ?? DEFAULT_COMPRESSOR, args.compressor, COMPRESSOR_ARGS);
+        host.saveCurve(ownName(), preset, isMic, compressor);
+        return { saved: text("name"), ...describe(preset), ...(compressor && { compressor: effect(compressor, COMPRESSOR_ARGS) }), applied: false, ...unsaved };
       }
       const from = isMic ? { key: "mic", label: "the mic EQ" } : channel();
       host.savePreset(from.key, ownName());

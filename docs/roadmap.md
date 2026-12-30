@@ -966,3 +966,16 @@ A row between the EQ and the effects on Game, Media, Chat and Mic (variant B of 
 Measured offline, no audio device: each file through RNNoise at 100 % and, apart from that, the compressor at its defaults. RNNoise takes the clean voices for speech in 75 to 90 % of the frames and leaves their level alone; in the noisy one it takes the stretches of traffic alone from about -39 dBFS to -59 and below. The compressor lifts the quiet voice by 5 dB and turns the loudest moments of the loud ones, the shots and the explosion down by 8 to 11 dB.
 
 Checked: the unit tests (the live sound comes back bit for bit, the pitch at 44.1 and 96 kHz, the mic's chain follows its settings and fades to nothing) and the journeys `demo-channel`, `demo-stopped` and `demo-mic`, which decode every file. **Not checked, because nothing was to be heard on the PC:** anything heard, the engine on real devices (also whether a demo plays on a channel where no app does), the hand-over of the samples from the window to the engine, how the Mic demo sounds on a real output, and the installed app.
+
+## A preset carries the compressor (2026-12-30, issue #138)
+
+The owner tunes game presets by listening, and the compressor stayed where it was when a preset loaded. `NamedPreset` now has an optional `compressor`; saving on a channel always writes it, on or off.
+
+- **Applied** wherever a preset is: picked by hand, the hotkeys, app rules, output rules, `use_preset`. A preset without one (built-in, imported, saved before, the ear test's) and Flat leave the compressor alone, so after such a pick the last preset's compressor stays.
+- **Going back:** an app's preset that carries one gives back the one it replaced (`Hold.before.compressor`), also through several apps on one channel, an output change and a restart, and when the compressor was only saved into the preset while the game ran. If another sound was picked by hand during the game, nothing goes back, as with the EQ.
+- **Changing the compressor** makes a preset of one's own "(edited)", so "Save changes" offers itself and an unsaved change is kept as a copy like an unsaved curve. It is also an Undo step now, on the page and for an agent. On a built-in preset or Flat the name stays; loading a preset with a compressor over it replaces those settings, and only Undo brings them back.
+- **Agent:** `get_preset` and `use_preset` say which compressor comes with a preset, `save_preset` takes one beside `bands`. Left out, a preset that is replaced keeps the one it had.
+- **Blind A/B** still compares the EQ at the channel's own compressor. How loud a compressor makes something depends on what plays, so the two could not be matched beforehand. Keeping one loads its compressor.
+- The mic's presets stay EQ only. Equalizer APO text can't hold a compressor; the preset menu says so.
+
+Checked: `npm run check` (rules, apps closing in either order, old settings, a damaged file, the agent's tools) and the journeys `preset-compressor` and `preset-compressor-old`, all on the mock backend and silent. **Not checked:** anything heard, whether the switch clicks or jumps in level during a game, a real game opening and closing, and the installed app.
