@@ -50,6 +50,13 @@ export interface EngineApi {
   channelSpectrum(channel: string, afterEq: boolean, bands: number): Promise<number[] | null>;
   /** Plays the ear test's signal in place of everything else; null puts the audio back. Levels are RMS dBFS. */
   setProbe(tone: { hz: number; db: number; referenceDb: number } | null): Promise<void>;
+  /**
+   * Plays a demo sound (`demos.ts`) over and over in place of `channel`'s live sound, through all its effects, instead of any demo before it.
+   * "mic": through the mic's effects on `output`, and never into the virtual microphone.
+   */
+  playDemo(channel: string, samples: Float32Array, output: string): Promise<void>;
+  /** The live sound is back everywhere. */
+  stopDemo(): Promise<void>;
   /** The most a channel's compressor turned it down by since the last call, in dB. */
   channelReduction(channel: string): Promise<number>;
   /**
@@ -303,15 +310,15 @@ export interface MicApi {
   setEq(preset: Preset): Promise<void>;
   /** The analyser behind `spectrum` only runs while on. */
   setAnalysing(on: boolean): Promise<void>;
-  /** dBFS per log-spaced band (20 Hz to 20 kHz) of the voice as it leaves. Null while the analyser is off. */
-  spectrum(bands: number): Promise<number[] | null>;
+  /** dBFS per log-spaced band (20 Hz to 20 kHz) of the voice as it leaves, or of the demo voice. Null while the analyser is off. */
+  spectrum(bands: number, demo?: boolean): Promise<number[] | null>;
   snapshot(): Promise<MicSnapshot>;
   /** Peak of the cleaned-up voice since the last call, linear: 1 is full scale. Read before the limiter, so it can be over 1. */
   level(): Promise<number>;
   /** Peak of the voice at the compressor's input (above 80 Hz, before the EQ and the volume) since the last call, linear, whether or not the compressor is on. */
   inputLevel(): Promise<number>;
-  /** The most the compressor turned the voice down by since the last call, in dB. */
-  reduction(): Promise<number>;
+  /** The most the compressor turned the voice (or the demo voice) down by since the last call, in dB. */
+  reduction(demo?: boolean): Promise<number>;
   openCableSite(): Promise<void>;
 }
 
@@ -348,6 +355,13 @@ export function parseAutoEqIndex(markdown: string): AutoEqEntry[] {
 
 export async function tauriEngine(): Promise<EngineApi> {
   const { invoke } = await import("@tauri-apps/api/core");
+  // One after the other: a Stop must not overtake the Play before it, or the demo would go on for good.
+  let demo: Promise<unknown> = Promise.resolve();
+  const inTurn = (call: () => Promise<void>) => {
+    const done = demo.then(call);
+    demo = done.catch(() => {});
+    return done;
+  };
   return {
     listOutputs: () => invoke("list_outputs"),
     snapshot: () => invoke("snapshot"),
@@ -361,6 +375,8 @@ export async function tauriEngine(): Promise<EngineApi> {
     channelSpectrum: (channel, afterEq, bands) => invoke("channel_spectrum", { channel, afterEq, bands }),
     channelReduction: (channel) => invoke("channel_reduction", { channel }),
     setProbe: (tone) => invoke("set_probe", { tone }),
+    playDemo: (channel, samples, output) => inTurn(() => invoke("play_demo", new Uint8Array(samples.buffer), { headers: { channel, output } })),
+    stopDemo: () => inTurn(() => invoke("stop_demo")),
     levels: () => invoke("levels"),
     parsePreset: (text) => invoke("parse_preset", { text }),
   };
@@ -590,6 +606,9 @@ export function mockEngine(): EngineApi {
     },
     channelReduction: async () => (state.status.state === "running" ? 6 * Math.abs(Math.sin(performance.now() / 700)) : 0),
     setProbe: async () => {},
+    // What plays, for the journeys. `length` in seconds.
+    playDemo: async (channel, samples, output) => void ((window as any).demo = { channel, output, length: samples.length / 96000, peak: samples.reduce((m, x) => Math.max(m, Math.abs(x)), 0) }),
+    stopDemo: async () => void ((window as any).demo = null),
     channelSpectrum: async (channel, afterEq, bands) => {
       if (state.status.state !== "running" || !["main", "media", "chat"].includes(channel)) return null;
       const t = performance.now() / 1000;
@@ -880,7 +899,7 @@ export const mockLog = (): LogApi => ({
   openFolder: async () => {},
 });
 
-export const mockWindow = (): WindowApi => ({ minimize() {}, toggleMaximize() {}, close() {}, quit: () => void (document.body.dataset.quit = "yes"), onHidden: async () => () => {} });
+export const mockWindow = (): WindowApi => ({ minimize() {}, toggleMaximize() {}, close() {}, quit: () => void (document.body.dataset.quit = "yes"), onHidden: async (callback) => (window.addEventListener("mock-hidden", callback), () => window.removeEventListener("mock-hidden", callback)) });
 
 export async function tauriMic(): Promise<MicApi> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -893,11 +912,11 @@ export async function tauriMic(): Promise<MicApi> {
     setCompressor: (compressor) => invoke("set_mic_compressor", { compressor }),
     setEq: (preset) => invoke("set_mic_eq", { preset }),
     setAnalysing: (on) => invoke("set_mic_analysing", { on }),
-    spectrum: (bands) => invoke("mic_spectrum", { bands }),
+    spectrum: (bands, demo = false) => invoke("mic_spectrum", { bands, demo }),
     snapshot: () => invoke("mic_snapshot"),
     level: () => invoke("mic_level"),
     inputLevel: () => invoke("mic_input_level"),
-    reduction: () => invoke("mic_reduction"),
+    reduction: (demo = false) => invoke("mic_reduction", { demo }),
     openCableSite: () => invoke("open_cable_site"),
   };
 }
@@ -935,11 +954,11 @@ export function mockMic(): MicApi {
     setEq: async () => {},
     setAnalysing: async () => {},
     // A voice: energy from 100 Hz to 4 kHz, a room below and hiss above.
-    spectrum: async (bands) => (running ? Array.from({ length: bands }, (_, i) => -70 + 30 * Math.exp(-(((i / bands) * 10 - 4) ** 2) / 4) + 6 * Math.sin(i * 1.3 + performance.now() / 150)) : null),
+    spectrum: async (bands, demo) => (running || demo ? Array.from({ length: bands }, (_, i) => -70 + 30 * Math.exp(-(((i / bands) * 10 - 4) ** 2) / 4) + 6 * Math.sin(i * 1.3 + performance.now() / 150)) : null),
     snapshot: async () => (preview.micfail && running ? { running: false, error: "the microphone isn't plugged in (0x88890004)" } : { running, error: null }),
     level: async () => (!running ? 0 : voiceDb === null ? moving() : out(held())),
     inputLevel: async () => (!running ? 0 : voiceDb === null ? moving() : 10 ** (held() / 20)),
-    reduction: async () => (running ? 8 * Math.abs(Math.sin(performance.now() / 500)) : 0),
+    reduction: async (demo) => (running || demo ? 8 * Math.abs(Math.sin(performance.now() / 500)) : 0),
     openCableSite: async () => void window.open("https://vb-audio.com/Cable/", "_blank"),
   };
 }

@@ -1,4 +1,5 @@
 pub mod default_output;
+pub mod demo;
 pub mod denoise;
 pub mod engine;
 pub mod headset;

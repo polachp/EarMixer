@@ -462,6 +462,7 @@ unsafe fn drain(c: &mut Capture, playback: &mut Playback, lane: usize, dsp: &Dsp
                 c.scratch.extend(fit(frame, out_ch));
             }
         }
+        c.dsp.demo.over(&mut c.scratch, out_ch, rate);
         let analysing = dsp.analysing();
         if analysing {
             c.dsp.tap(false, &c.scratch, out_ch, rate);
@@ -529,6 +530,7 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
         // they are expected to move everything you hear.
         // ponytail: Main is assumed to be the Windows default (EarShotMixer makes it so); follow the actual default if users move it.
         let master = s.captures.iter_mut().find(|c| c.channel == MAIN).and_then(|c| c.windows_volume.as_mut()).map_or(1.0, |v| v.gain(now_ms));
+        dsp.set_windows_volume(master);
         let playback = &mut s.playback;
         if let Some(e) = s.captures.iter_mut().enumerate().find_map(|(lane, c)| {
             let own = if c.channel == MAIN { 1.0 } else { c.windows_volume.as_mut().map_or(1.0, |v| v.gain(now_ms)) };
@@ -574,6 +576,7 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
             break Err(format!("output: {e}"));
         }
     };
+    dsp.set_windows_volume(1.0);
     let _ = s.render.Stop();
     for c in &s.captures {
         let _ = c.client.Stop();

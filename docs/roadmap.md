@@ -953,3 +953,16 @@ The owner liked it better there than in the Output, where issue #56 had put it t
 The app lists pay for it at the default 1040x700: Game shows four apps again, not six. At 860x600 it shows four. Taller windows keep what issue #56 gave them: five apps at 1040x800, six at 1040x900, where it was three before.
 
 Checked on the mock backend: the journey `mixer-room` at the same sizes as before, and the default size measured against the version before issue #56 (the same heights for the lists, the faders and the Balance). **Not checked:** the installed app and Windows display scaling.
+
+## Demo sounds to set the effects by (2026-12-30, issue #135)
+
+A row between the EQ and the effects on Game, Media, Chat and Mic (variant B of the mockups): a dropdown and Play / Stop. The last pick lasts as long as the app runs; it isn't saved.
+
+- **Channels:** `demo.rs` puts the samples over the captured packet, before noise removal, the compressor and the EQ, so everything behind it is the code a game goes through. It fades over within one packet both ways. It needs packets from the channel's loopback, which come while the engine keeps the device awake (`keep_awake`).
+- **Mic:** `mic::play_demo` runs the mic's chain (`Voice`, now shared with the live mic) on a thread of its own, with a copy of the settings, and opens only the output in use. The cable isn't known to it. It follows the Output's volume and Windows' volume keys, but gets no headphone correction, like "Test mic". The live mic goes on, so out of speakers it can pick the demo up.
+- It ends with Stop, on another page, when a blind test starts, when the output changes or audio stops, on closing to the tray, and with the app. A page that is loaded again stops whatever the one before it left. An agent sees it in `get_state`.
+- **The sounds** are placeholders computed by `app/scripts/demo-sounds.mjs`, 3.7 MB of 24 kHz WAV. How to replace one: `docs/development.md`.
+
+Measured offline, no audio device: each file through RNNoise at 100 % and, apart from that, the compressor at its defaults. RNNoise takes the clean voices for speech in 75 to 90 % of the frames and leaves their level alone; in the noisy one it takes the stretches of traffic alone from about -39 dBFS to -59 and below. The compressor lifts the quiet voice by 5 dB and turns the loudest moments of the loud ones, the shots and the explosion down by 8 to 11 dB.
+
+Checked: the unit tests (the live sound comes back bit for bit, the pitch at 44.1 and 96 kHz, the mic's chain follows its settings and fades to nothing) and the journeys `demo-channel`, `demo-stopped` and `demo-mic`, which decode every file. **Not checked, because nothing was to be heard on the PC:** anything heard, the engine on real devices (also whether a demo plays on a channel where no app does), the hand-over of the samples from the window to the engine, how the Mic demo sounds on a real output, and the installed app.

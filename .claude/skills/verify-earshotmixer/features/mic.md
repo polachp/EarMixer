@@ -12,6 +12,7 @@ Turn the cleaned-up mic on, or be told VB-CABLE is missing.
 - `mic-migrate` loads settings from before the noise switch and with a mic preamp: noise at 0 is switched off, the preamp is in Mic volume.
 - `mic-nocable` sends you to Setup for VB-CABLE, names VB-Audio with a Donate link, and shows no switch.
 - `mic-test` starts and stops Test mic, finds it off after leaving the page and after a reload, and measures that the row stays in view under the toolbar at the Mic EQ. `mic-test-nooutput` shows it disabled without an output.
+- `demo-mic` (issue #135): the demo voice goes to the output in use, takes turns with Test mic, works with the mic switched off and stops on leaving the page.
 - `mic-column` measures that every panel on the page shares its edges and every slider and the meter line up (`getBoundingClientRect`), and that switching Pitch on doesn't move its panel.
 - `advanced-mic` opens Advanced under Loudness equalization (compressor), moves Reaction, sees "(changed)", and Reset brings it back.
 - `reset-mic` changes the pitch and the compressor; a double-click and Reset put them back without switching it off or touching the mic volume.

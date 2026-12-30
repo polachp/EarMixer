@@ -7,6 +7,7 @@ import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
 import { MIC_BUILTIN } from "./builtin.ts";
 import type { SavedMic } from "./store.ts";
+import { DEMOS } from "./demos.ts";
 import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, micSound, withMicSound, migrateMic, plannedNoiseRemoval, chatNoise, withChatNoise } from "./store.ts";
 
 const near = (actual: number, expected: number, what: string) => {
@@ -213,7 +214,7 @@ const chatSet: number[] = [];
 let mic = { strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset>, presets: ["Clear voice"] };
 const micCalls: unknown[] = [];
 const host = {
-  state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] }, ...outputFader }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
+  state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] }, ...outputFader }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null, demo: { channel: "main", sound: "Firefight" } }),
   preset: (name: string, mic?: boolean) => (name === (mic ? "Clear voice" : "Footsteps") ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
   saveCurve: (name: string, preset: ReturnType<typeof toPreset>, mic?: boolean) => void (mic ? micCalls.push(["curve", name, preset.preampDb]) : saved.push({ name, preset })),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
@@ -1000,3 +1001,11 @@ import { alertSteps, batteryBeside, batteryLabel, batteryOf, batteryWords, isOff
   if (alertSteps(8) !== "This headset reports its battery in steps: 25 %, 13 %, 0 %. 20 % warns at 13 %; 10 % and 5 % warn together at 0 %.") throw new Error(alertSteps(8));
 }
 console.log("battery ok");
+
+const { existsSync } = await import("node:fs" as string); // no Node types in this project
+// Every demo sound in a dropdown has its file, and each channel and the mic has some.
+for (const key of ["main", "media", "chat", "mic"]) {
+  if (!DEMOS[key]?.length) throw new Error(`no demo sounds for ${key}`);
+  for (const { file } of DEMOS[key]) if (!existsSync(new URL(`../public/demo/${file}.wav`, import.meta.url))) throw new Error(`public/demo/${file}.wav is missing`);
+}
+console.log("demo sounds ok");

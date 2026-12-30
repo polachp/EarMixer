@@ -9,6 +9,7 @@ Free game audio for Windows: a parametric EQ that sits after the user's own spat
 | `src/` | The audio engine crate. WASAPI, EQ, mixing, routing, mic, headset protocol. `src/headsets/` has one table per headset. `cargo run` is a CLI for it. |
 | `app/src-tauri/` | The Tauri 2 shell: commands, setup, autostart, the quick controls' windows, the MCP server, handing the Windows default back. |
 | `app/src/` | The React UI. `App.tsx` holds the state, `views.tsx` the pages, `api.ts` the Tauri and mock backends. |
+| `app/public/demo/` | The demo sounds, one file each. Replacing one: [docs/development.md](docs/development.md). |
 | `examples/` | Hardware probes and measurement tools (`latency.rs`, `soak.rs`, `wakes.rs`, `miclatency.rs`). |
 | `tools/` | PowerShell for load, stall and mic tests. |
 | `.claude/skills/verify-earshotmixer/` | Drives the UI in headless Chrome: `journeys.mjs` has the journeys, `features/` what each page should do. |

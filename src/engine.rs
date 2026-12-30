@@ -6,6 +6,7 @@
 //! when that changes (headset switched off, device unplugged, headset back on). It also reopens
 //! the session when the OS invalidates it (spatial sound toggled, format changed).
 
+use crate::demo::Demo;
 use crate::effects::CompressorSettings;
 use crate::eq::{Eq, Preset};
 use crate::probe::{Probe, Tone};
@@ -252,6 +253,8 @@ pub const CHAT: &str = "chat";
 pub struct ChannelDsp {
     pub eq: PresetCell,
     pub compressor: PresetCell<CompressorSettings>,
+    /// Plays in place of what the channel captures.
+    pub demo: Demo,
     volume: AtomicU32,
     /// RNNoise strength, 0 to 1, as f32 bits.
     noise_removal: AtomicU32,
@@ -270,6 +273,7 @@ impl Default for ChannelDsp {
         ChannelDsp {
             eq: PresetCell::default(),
             compressor: PresetCell::default(),
+            demo: Demo::default(),
             volume: AtomicU32::new(1f32.to_bits()),
             noise_removal: AtomicU32::new(0f32.to_bits()),
             meter: PeakMeter::default(),
@@ -323,6 +327,8 @@ pub struct Dsp {
     tap: Mutex<Tap>,
     /// Linear gain over the whole mix, 0 (muted) to 1.
     volume: AtomicU32,
+    /// What Windows' own volume of the default device makes of the mix, linear: the volume keys. 1 while nothing plays.
+    windows: AtomicU32,
     /// What goes to the device, after the output EQ, the limiter and the volume.
     pub meter: PeakMeter,
     /// The sum of the channels, before the output EQ.
@@ -343,6 +349,7 @@ impl Default for Dsp {
             analysing: AtomicBool::default(),
             tap: Mutex::default(),
             volume: AtomicU32::new(1f32.to_bits()),
+            windows: AtomicU32::new(1f32.to_bits()),
             meter: PeakMeter::default(),
             mixed: PeakMeter::default(),
             unlimited: PeakMeter::default(),
@@ -359,6 +366,16 @@ impl Dsp {
 
     pub fn volume(&self) -> f32 {
         f32::from_bits(self.volume.load(Relaxed))
+    }
+
+    /// For the audio backend.
+    pub(crate) fn set_windows_volume(&self, gain: f32) {
+        self.windows.store(gain.to_bits(), Relaxed);
+    }
+
+    /// The volume of everything: ours and Windows' together. For what plays next to the mix.
+    pub fn whole_volume(&self) -> f32 {
+        self.volume() * f32::from_bits(self.windows.load(Relaxed))
     }
 
     /// For the output callback: the output's own EQ (headphone correction) over the mix, then the limiter.
@@ -403,6 +420,11 @@ impl Dsp {
     /// The settings of one channel, created on first use.
     pub fn channel(&self, id: &str) -> Arc<ChannelDsp> {
         self.channels.lock().unwrap().entry(id.to_string()).or_default().clone()
+    }
+
+    /// Every channel plays its live sound again, except `but`.
+    pub fn stop_demos(&self, but: Option<&str>) {
+        self.channels.lock().unwrap().iter().filter(|(id, _)| Some(id.as_str()) != but).for_each(|(_, c)| c.demo.stop());
     }
 
     /// Peak levels since the last call, linear. Per channel as it enters the mix, and "<channel>:before-eq" the same without its EQ.
