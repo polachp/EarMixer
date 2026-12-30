@@ -1,7 +1,7 @@
 // Runnable check that the drawn curve matches the engine's filters: `npm run check`.
 import { eqIsWhy, holdLevels, shareLevels } from "./headroom.ts";
 import { bandGainDb, combine, formatPreset, followLevels, levelMatch, loudnessDb, peakDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
-import { FLAT, channelSound, countChanges, savedSound, settled, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
+import { FLAT, channelSound, countChanges, savedSound, settled, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, relabel, freeName, isOldCopy, isUnsaved, keepPlace, loadOver, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
@@ -90,43 +90,71 @@ if (old.channels!.main.preset !== curve || old.outputs![0].id !== "a") throw new
 const current = { outputs: [{ id: "a", name: "A" }], channels: { main: { volume: 1, muted: false, presetName: "Flat", preset: curve } } };
 if (migrate(current) !== current) throw new Error("current settings are left alone");
 
-// A curve drawn by hand says so, from Flat too, and loading another preset keeps it under a free name.
+// A curve drawn by hand says so, from Flat too, and it stays with its preset (issue #146, below).
 const band = { preampDb: 0, bands: [{ kind: "peak" as const, fc: 1000, gainDb: 3, q: 1 }] };
 if (editedName("Flat", band) !== "Flat (edited)" || editedName("Footsteps (edited)", band) !== "Footsteps (edited)" || editedName("Footsteps", FLAT) !== "Flat") throw new Error("editedName");
 const tuned = { volume: 1, muted: false, presetName: "Flat (edited)", preset: band };
-const once = keepUnsaved([], tuned, "unsaved");
-if (once.length !== 1 || once[0].name !== "Flat (unsaved)" || once[0].preset !== band) throw new Error(`keeps the curve: ${JSON.stringify(once)}`);
-if (keepUnsaved(once, tuned, "unsaved") !== once || keepUnsaved(once, { ...tuned, presetName: "Footsteps" }, "unsaved") !== once) throw new Error("a kept curve and a saved preset aren't kept again");
 const other = { ...band, preampDb: -1 };
-if (keepUnsaved(once, { ...tuned, preset: other }, "unsaved").map((n) => n.name).join() !== "Flat (unsaved),Flat (unsaved 2)") throw new Error("a second curve doesn't overwrite the first");
-if (keepUnsaved(once, { ...tuned, presetName: "Flat (unsaved) (edited)", preset: other }, "unsaved")[1].name !== "Flat (unsaved 2)") throw new Error("suffixes don't pile up");
 const renamed = nameCustomFlat({ main: { ...tuned, presetName: "Flat" }, chat: { ...tuned, presetName: "Flat", preset: FLAT } });
 if (renamed.main.presetName !== "Flat (edited)" || renamed.chat.presetName !== "Flat") throw new Error("a curve stored as Flat by older versions is marked");
 
-// A curve from an agent is kept when a person loads over it, not each time the agent tunes it again.
-const byAgent = { ...tuned, presetName: "Agent", agent: true as const };
-if (keepUnsaved([], byAgent, "unsaved")[0]?.name !== "Agent (unsaved)" || keepUnsaved([], byAgent, "before agent").length) throw new Error("an agent's curve");
+// Issue #146: unsaved changes wait with their preset while another one is on, and nothing puts copies among the presets.
+{
+  const saved = [{ name: "Footsteps", preset: { preampDb: -3, bands: [] } }, { name: "Shooter", preset: other, compressor: { ...DEFAULT_COMPRESSOR, on: true } }];
+  const look = (name: string) => saved.find((n) => n.name === name) ?? null;
+  const load = (name: string) => ({ presetName: name, preset: look(name)?.preset ?? FLAT, compressor: look(name)?.compressor });
+  const mine = { presetName: "Shooter (edited)", preset: band, compressor: DEFAULT_COMPRESSOR };
+  const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+  const names = (list: { presetName: string }[]) => list.map((d) => d.presetName);
+
+  const away = loadOver(mine, [], load("Footsteps"), look);
+  is([away.sound.presetName, names(away.drafts)], ["Footsteps", ["Shooter (edited)"]], "the changes wait");
+  const back = loadOver(away.sound, away.drafts, load("Shooter"), look);
+  is([back.sound.presetName, back.sound.preset, back.sound.compressor, back.drafts], ["Shooter (edited)", band, DEFAULT_COMPRESSOR, []], "and come back, compressor too");
+  if (loadOver(mine, [], load("Shooter"), look).sound !== mine) throw new Error("picking the preset that is on keeps its changes");
+  is(loadOver(load("Shooter"), [], load("Footsteps"), look).drafts, [], "a saved preset leaves nothing");
+  // Over a preset without a compressor the channel's own plays, so it isn't part of the changes.
+  is("compressor" in loadOver({ ...mine, presetName: "Footsteps (edited)" }, [], load("Shooter"), look).drafts[0], false, "no compressor of its own");
+  // The result of a blind test is the preset as saved; the changes go on waiting, and new ones take nothing's place.
+  const exact = loadOver(mine, [], load("Shooter"), look, true);
+  is([exact.sound.presetName, names(exact.drafts)], ["Shooter", ["Shooter (edited)"]], "as it was saved");
+  is(names(loadOver({ ...mine, preset: other }, exact.drafts, load("Footsteps"), look).drafts), ["Shooter (edited)", "Shooter 2 (edited)"], "a second set of changes doesn't overwrite the first");
+  is(names(loadOver(mine, exact.drafts, load("Footsteps"), look).drafts), ["Shooter (edited)"], "the same ones aren't kept twice");
+  // Saved in the meantime: what waits is the preset itself.
+  is(loadOver(load("Footsteps"), [{ ...load("Shooter"), presetName: "Shooter (edited)" }], load("Shooter"), look).sound.presetName, "Shooter", "nothing unsaved about it");
+  is([relabel(load("Shooter"), look).presetName, relabel({ ...mine, presetName: "Shooter" }, look).presetName, relabel({ ...mine, presetName: "Gone (edited)" }, look).presetName], ["Shooter", "Shooter (edited)", "Gone (edited)"], "undo past a save shows what is unsaved now");
+
+  // An agent's curve has no preset. It waits when a person loads over it, not each time the agent tunes it again.
+  const byAgent = { presetName: "Agent", preset: band, agent: true as const };
+  if (!isUnsaved(byAgent) || isUnsaved({ ...byAgent, preset: FLAT }) || isUnsaved(load("Shooter"))) throw new Error("isUnsaved");
+  is(names(loadOver(byAgent, [], load("Shooter"), look).drafts), ["Agent (edited)"], "an agent's curve waits");
+  is(loadOver(byAgent, [], { ...byAgent, preset: other }, look, true), { sound: { ...byAgent, preset: other }, drafts: [] }, "but not from the agent");
+  is(names(loadOver({ ...byAgent, presetName: "Agent (edited)" }, [], { ...byAgent, preset: other }, look, true).drafts), ["Agent (edited)"], "one the person changed does");
+  is(names(loadOver(mine, [], byAgent, look, true).drafts), ["Shooter (edited)"], "what the person had is not lost to an agent");
+
+  is(["Flat (unsaved)", "Mine (unsaved 2)", "A (before agent)", "A (before app opened 3)", "A (before switching output)", "unsaved", "Mine (before)", "Night (loud)"].map(isOldCopy), [true, true, true, true, true, false, false, false], "copies from before");
+}
 // A preset of one's own can't share a name with a built-in one: every lookup by name would find the built-in.
 if (!reservedName("Footsteps") || !reservedName("flat") || !reservedName("Mine (edited)") || reservedName("Mine")) throw new Error("reservedName");
 if (freeName([{ name: "Arctis", preset: band }], "Arctis") !== "Arctis 2" || freeName([], "Footsteps") !== "Footsteps 2" || freeName([], "Arctis") !== "Arctis") throw new Error("freeName");
 if (ownNames([{ name: "Footsteps", preset: band }, { name: "Mine", preset: band }]).map((n) => n.name).join() !== "Footsteps 2,Mine") throw new Error("a stored preset hidden behind a built-in gets a name of its own");
 
-// Presets that follow the output: a rule loads its preset, an unsaved edit is kept as a preset first,
+// Presets that follow the output: a rule loads its preset, an unsaved edit waits with its own,
 // a channel already on the rule's preset (even edited) and a rule naming a deleted preset change nothing.
 const footsteps = { preampDb: -3, bands: [] };
 const find = (name: string) => (name === "Footsteps" ? { name, preset: footsteps } : null);
 const ch = (presetName: string) => ({ volume: 0.7, muted: false, presetName, preset: curve });
-const followed = followOutput({ main: ch("Music (edited)"), media: ch("Footsteps (edited)"), chat: ch("Flat") }, { main: "Footsteps", media: "Footsteps", chat: "Gone" }, find, [{ name: "Music (before switching output)", preset: band }]);
+const followed = followOutput({ main: ch("Music (edited)"), media: ch("Footsteps (edited)"), chat: ch("Flat") }, { main: "Footsteps", media: "Footsteps", chat: "Gone" }, find);
 if (!followed || followed.channels.main.preset !== footsteps || followed.channels.main.presetName !== "Footsteps" || followed.channels.main.volume !== 0.7) throw new Error(`a rule loads its preset: ${JSON.stringify(followed)}`);
-if (followed.library.length !== 2 || followed.library[0].preset !== band || followed.library[1].name !== "Music (before switching output 2)" || followed.library[1].preset !== curve) throw new Error(`an unsaved edit is kept, and so is the one before it: ${JSON.stringify(followed.library)}`);
+if (followed.channels.main.drafts?.length !== 1 || followed.channels.main.drafts[0].presetName !== "Music (edited)" || followed.channels.main.drafts[0].preset !== curve) throw new Error(`an unsaved edit waits: ${JSON.stringify(followed)}`);
 if (followed.channels.media.presetName !== "Footsteps (edited)" || followed.channels.chat.presetName !== "Flat") throw new Error("a channel already on it, and a deleted preset, are left alone");
-if (followOutput({ main: ch("Flat") }, undefined, find, []) !== null || followOutput({ main: ch("Footsteps") }, { main: "Footsteps" }, find, []) !== null) throw new Error("nothing to do is null");
-if (followOutput({}, { main: "Footsteps" }, find, [])?.channels.main.presetName !== "Footsteps") throw new Error("a channel never touched still follows");
+if (followOutput({ main: ch("Flat") }, undefined, find) !== null || followOutput({ main: ch("Footsteps") }, { main: "Footsteps" }, find) !== null) throw new Error("nothing to do is null");
+if (followOutput({}, { main: "Footsteps" }, find)?.channels.main.presetName !== "Footsteps") throw new Error("a channel never touched still follows");
 // Chat's noise removal (issue #20) and a channel's compressor belong to the channel: a preset without a compressor, loaded by a rule, leaves them.
 {
   const own = { ...ch("Flat"), noiseRemoval: 0.6, compressor: { ...DEFAULT_COMPRESSOR, on: true } };
-  const byOutput = followOutput({ chat: own }, { chat: "Footsteps" }, find, [])!.channels.chat;
-  const byApp = followApps({ chat: own }, {}, ["Discord"], { Discord: "Footsteps" }, () => "chat", find, [])!.channels.chat;
+  const byOutput = followOutput({ chat: own }, { chat: "Footsteps" }, find)!.channels.chat;
+  const byApp = followApps({ chat: own }, {}, ["Discord"], { Discord: "Footsteps" }, () => "chat", find)!.channels.chat;
   for (const [how, c] of [["output", byOutput], ["app", byApp]] as const)
     if (c.presetName !== "Footsteps" || c.noiseRemoval !== 0.6 || !c.compressor?.on) throw new Error(`a preset loaded by an ${how} rule keeps the channel's own: ${JSON.stringify(c)}`);
   // Settings from before issue #20 have no value: off. Only Chat's plan carries one.
@@ -147,11 +175,11 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
   const look = (name: string) => library.find((n) => n.name === name) ?? null;
   const rules: Record<string, string> = { Game: "Shooter", Film: "Night", Old: "Plain" };
   type State = NonNullable<ReturnType<typeof followApps>>;
-  const step = (s: State, open: string[], r = rules): State => followApps(s.channels, s.held, open, r, () => "main", look, s.library) ?? s;
+  const step = (s: State, open: string[], r = rules): State => followApps(s.channels, s.held, open, r, () => "main", look) ?? s;
   const makeup = (s: { channels: State["channels"] }, want: number | undefined, what: string) => {
     if (s.channels.main.compressor?.makeupDb !== want) throw new Error(`${what}: ${JSON.stringify(s)}`);
   };
-  const idle: State = { channels: { main: { ...ch("Mine"), compressor: mine } }, held: {}, library };
+  const idle: State = { channels: { main: { ...ch("Mine"), compressor: mine } }, held: {} };
   makeup(step(idle, ["Game"]), 8, "a game's preset brings its compressor");
   makeup(step(JSON.parse(JSON.stringify(step(idle, ["Game"]))), []), 2, "closing it brings the one from before back, also after a restart");
   const untouched = step(step({ ...idle, channels: { main: ch("Mine") } }, ["Game"]), []);
@@ -161,7 +189,7 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
   makeup(step({ ...moved, channels: { main: { ...moved.channels.main, compressor: night } } }, []), 9, "and so does closing its app: a change made meanwhile stays");
   // Tuned while the game runs, then saved into its preset, which had no compressor until then.
   const resaved = library.map((n) => (n.name === "Plain" ? { ...n, compressor: night } : n));
-  const after = followApps({ main: { ...moved.channels.main, compressor: night } }, moved.held, [], rules, () => "main", (name) => resaved.find((n) => n.name === name) ?? null, resaved)!;
+  const after = followApps({ main: { ...moved.channels.main, compressor: night } }, moved.held, [], rules, () => "main", (name) => resaved.find((n) => n.name === name) ?? null)!;
   makeup(after, 2, "a compressor saved into the game's preset meanwhile goes with it");
   // An open app's rule moves to a preset with a compressor, under an app whose preset has none.
   const swapped = { Old: "Shooter", Film: "Plain" };
@@ -181,11 +209,11 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
   makeup(step(step(below, ["Old"], shooter), [], shooter), 2, "and the first one under both");
 
   // Outputs: the rule brings it, and during a game it becomes the one to go back to.
-  makeup(followOutput(idle.channels, { main: "Shooter" }, look, library)!, 8, "an output's preset brings its compressor");
-  makeup(followOutput(idle.channels, { main: "Plain" }, look, library)!, 2, "or leaves it");
+  makeup(followOutput(idle.channels, { main: "Shooter" }, look)!, 8, "an output's preset brings its compressor");
+  makeup(followOutput(idle.channels, { main: "Plain" }, look)!, 2, "or leaves it");
   const playing = step(idle, ["Game"]);
   for (const [name, want] of [["Night", 9], ["Plain", 2]] as const) {
-    const under = followOutput(playing.channels, { main: name }, look, library, playing.held)! as State;
+    const under = followOutput(playing.channels, { main: name }, look, playing.held)! as State;
     makeup(under, 8, "the game keeps its compressor when the output changes");
     makeup(step(under, []), want, `after it, ${name}'s`);
   }
@@ -194,8 +222,7 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
   const on = (name: string) => withCompressor({ ...ch(name), preset: band }, night, library).presetName;
   if ([on("Shooter"), on("Shooter (edited)"), on("Flat"), on("Bass boost"), on("Footsteps")].join() !== "Shooter (edited),Shooter (edited),Flat,Bass boost,Footsteps (edited)") throw new Error("which names a compressor change edits");
   const edited = channelSound(withCompressor({ ...ch("Shooter"), preset: band }, night, library));
-  if (keepUnsaved(library, edited, "unsaved")[3]?.compressor !== night) throw new Error("a changed compressor alone is worth keeping");
-  if (keepUnsaved(library, { ...edited, compressor: loud }, "unsaved") !== library) throw new Error("the same curve and compressor are kept already");
+  if (loadOver(edited, [], { presetName: "Flat", preset: FLAT }, look).drafts[0]?.compressor !== night) throw new Error("a changed compressor alone is worth keeping");
   const step1 = pushUndo([], channelSound(idle.channels.main), 0, true)[0].sound;
   if (withSound(step(idle, ["Game"]).channels.main, step1).compressor !== mine) throw new Error("undo brings the compressor back");
 
@@ -222,12 +249,12 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
   const rules = { Game: "Footsteps", Music: "Bass" };
   const onMain = () => "main";
   const start = { main: ch("Mine") };
-  const step = (s: { channels: Record<string, any>; held: Record<string, any>; library: any[] }, open: string[], r: Record<string, string> = rules, on: (app: string) => string = onMain) => followApps(s.channels, s.held, open, r, on, look, s.library) ?? s;
+  const step = (s: { channels: Record<string, any>; held: Record<string, any> }, open: string[], r: Record<string, string> = rules, on: (app: string) => string = onMain) => followApps(s.channels, s.held, open, r, on, look) ?? s;
   const is = (s: any, name: string, what: string, key = "main") => {
     if (s.channels[key]?.presetName !== name) throw new Error(`${what}: ${JSON.stringify(s)}`);
   };
-  const idle = { channels: start, held: {}, library: [] };
-  if (followApps(start, {}, ["Discord"], rules, onMain, look, []) !== null) throw new Error("an app without a rule changes nothing");
+  const idle = { channels: start, held: {} };
+  if (followApps(start, {}, ["Discord"], rules, onMain, look) !== null) throw new Error("an app without a rule changes nothing");
   const playing = step(idle, ["Discord", "Game"]);
   is(playing, "Footsteps", "opening loads");
   if (playing.channels.main.preset !== footsteps || playing.channels.main.volume !== 0.7) throw new Error("the preset, at the channel's own volume");
@@ -239,14 +266,17 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
   const picked = { ...playing, channels: { main: ch("Bass") } };
   if (step(picked, ["Game"]) !== picked) throw new Error("a pick during the game is not overruled");
   is(step(picked, []), "Bass", "nor taken back afterwards");
-  // Tuned during the game: the old sound comes back and the tuning is kept as a preset.
+  // Tuned during the game: the old sound comes back and the tuning waits with the game's preset.
   const tuning = step({ ...playing, channels: { main: { ...ch("Footsteps (edited)"), preset: band } } }, []);
   is(tuning, "Mine", "a tuned preset still goes back");
-  if (tuning.library.length !== 1 || tuning.library[0].preset !== band) throw new Error(`the tuning is kept: ${JSON.stringify(tuning.library)}`);
-  // An unsaved curve from before the game is kept too, and comes back as it was.
+  if (tuning.channels.main.drafts.length !== 1 || tuning.channels.main.drafts[0].preset !== band) throw new Error(`the tuning is kept: ${JSON.stringify(tuning)}`);
+  is(step(tuning, ["Game"]), "Footsteps (edited)", "and is there when the game opens again");
+  // An unsaved curve from before the game waits too, and comes back as it was, also after a restart.
   const unsaved = step({ ...idle, channels: { main: ch("Mine (edited)") } }, ["Game"]);
-  if (unsaved.library.length !== 1) throw new Error("an unsaved curve is kept when a game loads over it");
-  is(step(unsaved, []), "Mine (edited)", "and comes back");
+  if (unsaved.channels.main.drafts.length !== 1) throw new Error("an unsaved curve waits when a game loads over it");
+  const again = step(JSON.parse(JSON.stringify(unsaved)), []);
+  is(again, "Mine (edited)", "and comes back");
+  if (again.channels.main.drafts.length) throw new Error("once");
   // Two on one channel: the one opened last wins, and each closing uncovers what was under it.
   const two = step(step(idle, ["Music"]), ["Music", "Game"]);
   is(two, "Footsteps", "the one opened last wins");
@@ -270,10 +300,10 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
   is(moved, "Mine", "the old channel goes back");
   is(moved, "Footsteps", "the new one loads", "chat");
   // An output with a rule starts playing during the game: the game keeps its preset, the output's is what it goes back to.
-  const under = followOutput(playing.channels, { main: "Bass" }, look, [], playing.held)!;
+  const under = followOutput(playing.channels, { main: "Bass" }, look, playing.held)!;
   is(under, "Footsteps", "the game's preset stays over the output's");
   is(step(under, []), "Bass", "and the output's is there afterwards");
-  is(followOutput(picked.channels, { main: "Footsteps" }, look, [], picked.held)!, "Footsteps", "unless the game's preset was already replaced by hand");
+  is(followOutput(picked.channels, { main: "Footsteps" }, look, picked.held)!, "Footsteps", "unless the game's preset was already replaced by hand");
 
   // One missed look isn't a closed app: games drop their audio for a moment when the device changes.
   let seen = openNow({}, ["Game"]);
@@ -308,7 +338,7 @@ const host = {
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
   setCompressor: (channel: string, compressor: typeof DEFAULT_COMPRESSOR) => void compressed.push([channel, compressor]),
   setChatNoiseRemoval: (strength: number) => void (chatSet.push(strength), chat && (chat = { ...chat, noiseRemoval: strength })),
-  usePreset: (key: string, name: string) => key === "mic" && name === "Clear voice" ? !!micCalls.push(["use", name]) : key === "main" && name === "Night",
+  usePreset: (key: string, name: string) => key === "mic" && name === "Clear voice" ? (micCalls.push(["use", name]), { presetName: name, preset: FLAT }) : key === "main" && name === "Night" ? { presetName: "Night (edited)", preset: band, compressor: loud } : null,
   savePreset: (key: string, name: string) => void micCalls.push(["save", key, name]),
   openEarTest: () => void (earOpened = true),
   startComparison: (channel: string, a: { name: string }, b: { name: string }) => void (comparing = [channel, a.name, b.name]),
@@ -414,7 +444,7 @@ if (!(await tool("save_preset", { name: "Footsteps", bands: [] })).error || !(aw
 const quietSave = async (args: object) => ((await tool("save_preset", args)).error ? "refused" : saved.pop()!.compressor?.makeupDb);
 if (saved[0].compressor || (await quietSave({ name: "Night", bands: [] })) !== 8 || (await quietSave({ name: "Night", bands: [], compressor: { makeup_db: 3 } })) !== 3 || (await quietSave({ name: "New", bands: [], compressor: { on: false } })) !== 5) throw new Error("save_preset with a compressor");
 if ((await quietSave({ name: "New", channel: "main", compressor: { on: true } })) !== "refused" || (await quietSave({ name: "New", channel: "mic", bands: [], compressor: { on: true } })) !== "refused") throw new Error("a compressor goes with bands, and not to the mic");
-if ((await tool("get_preset", { name: "Night" })).compressor.makeup_db !== 8 || (await tool("use_preset", { channel: "main", name: "Night" })).compressor.makeup_db !== 8 || "compressor" in (await tool("get_preset", { name: "Footsteps" }))) throw new Error("get_preset and use_preset say which compressor comes with it");
+if ((await tool("get_preset", { name: "Night" })).compressor.makeup_db !== 8 || (await tool("use_preset", { channel: "main", name: "Night" })).compressor.makeup_db !== 8 || !(await tool("use_preset", { channel: "main", name: "Night" })).with_unsaved_changes || "note" in (await tool("use_preset", { channel: "mic", name: "Clear voice" })) || "compressor" in (await tool("get_preset", { name: "Footsteps" }))) throw new Error("get_preset and use_preset say which compressor comes with it");
 const read = await tool("get_preset", { name: "Footsteps" });
 if (read.error || read.bands[0].fc !== 3000 || !(await tool("get_preset", { name: "Nope" })).error) throw new Error(`get_preset: ${JSON.stringify(read)}`);
 const state = await tool("get_state", {});
@@ -830,8 +860,8 @@ console.log("compressor defaults ok");
   // Issue #93: a curve from before the mic had presets is unsaved, so the first preset loaded keeps it. Issue #94: the pitch's range.
   const tuned = migrateMic({ list: [], eq: { preampDb: 0, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1 }] }, pitch: { on: true, cents: -300 } }) as SavedMic;
   if (tuned.presetName !== "Flat (edited)" || quiet.presetName !== "Flat" || migrateMic({ ...tuned, presetName: "Mine" }).presetName !== "Mine") throw new Error("migrateMic: the preset's name");
-  const kept = keepUnsaved([], micSound(tuned), "before agent");
-  if (kept[0]?.name !== "Flat (before agent)" || kept[0].preset !== tuned.eq) throw new Error("the mic's curve is kept");
+  const kept = loadOver(micSound(tuned), [], { presetName: "Agent", preset: FLAT, agent: true }, () => null, true).drafts;
+  if (kept[0]?.presetName !== "Flat (edited)" || kept[0].preset !== tuned.eq) throw new Error("the mic's curve is kept");
   if (JSON.stringify(withMicSound(tuned, micSound(tuned))) !== JSON.stringify(tuned)) throw new Error("the mic's sound goes back as it was");
   if (tuned.pitch.cents !== -100 || !tuned.pitch.on || migrateMic({ list: [], pitch: { on: false, cents: 120 } }).pitch!.cents !== 100 || migrateMic({ list: [], pitch: { on: false, cents: -30 } }).pitch!.cents !== -30) throw new Error("migrateMic: the pitch's range");
   for (const { name, preset } of MIC_BUILTIN) if (preset.preampDb !== 0 || !reservedName(name, MIC_BUILTIN) || reservedName(name)) throw new Error(`the mic's built-in ${name}`);
@@ -888,7 +918,7 @@ import { OLD_FOOTSTEPS } from "./builtin.ts";
   const on = (presetName: string, preset: typeof mine | typeof apex.preset, compressor?: typeof soft) => ({ volume: 0.7, muted: false, presetName, preset, compressor });
   const after = meetBuiltins({
     library: [twin, { name: "pubg", preset: mine }, { name: "Delta Force", preset: builtIn("Delta Force").preset }, { name: "Footsteps (video)", preset: footsteps.preset }] as typeof BUILTIN,
-    channels: { main: on("pubg", mine), media: on("pubg (edited)", FLAT), chat: on("Footsteps", OLD_FOOTSTEPS, soft) },
+    channels: { main: on("pubg", mine), media: { ...on("pubg (edited)", FLAT), drafts: [{ presetName: "pubg (edited)", preset: mine }] }, chat: on("Footsteps", OLD_FOOTSTEPS, soft) },
     held: { main: [{ app: "p.exe", preset: "pubg", before: { presetName: "Footsteps", preset: OLD_FOOTSTEPS } }] },
     outputs: [{ id: "a", name: "A", presets: { main: "Footsteps", media: "pubg", chat: "Apex Legends" } }, { id: "c", name: "C" }],
     removed: [{ id: "b", name: "B", presets: { main: "Delta Force" } }],
@@ -897,12 +927,13 @@ import { OLD_FOOTSTEPS } from "./builtin.ts";
   const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
   is(after.library.map((n) => n.name), ["pubg 2", "Delta Force 2", "Footsteps (video)", "Footsteps (before update)"], "the same one becomes the built-in, one that differs (also only in the compressor) gets a free name");
   is([after.channels.main.presetName, after.channels.media.presetName, after.channels.main.preset], ["pubg 2", "pubg 2 (edited)", mine], "channels follow their preset");
+  is(after.channels.media.drafts?.map((d) => d.presetName), ["pubg 2 (edited)"], "and so do unsaved changes that wait");
   is([after.channels.chat.presetName, after.channels.chat.preset, after.channels.chat.compressor, after.channels.chat.volume], ["Footsteps", footsteps.preset, footsteps.compressor, 0.7], "the old Footsteps becomes the new one");
   is([after.library[3].preset, after.library[3].compressor], [OLD_FOOTSTEPS, soft], "a compressor that was on with it is kept");
   is([after.outputs[0].presets, after.removed[0].presets, after.appPresets], [{ main: "Footsteps", media: "pubg 2", chat: "Apex Legends" }, { main: "Delta Force 2" }, { "a.exe": "Apex Legends", "p.exe": "pubg 2" }], "rules follow their preset");
   is(meetBuiltins(after), after, "a second load changes nothing");
   // The game that was open closes: back to the new Footsteps, compressor and all.
-  const closed = followApps(after.channels, after.held, [], after.appPresets, () => "main", (name) => [...BUILTIN, ...after.library].find((n) => n.name === name) ?? null, after.library)!;
+  const closed = followApps(after.channels, after.held, [], after.appPresets, () => "main", (name) => [...BUILTIN, ...after.library].find((n) => n.name === name) ?? null)!;
   is([closed.channels.main.presetName, closed.channels.main.preset, closed.channels.main.compressor], ["Footsteps", footsteps.preset, footsteps.compressor], "a held sound moves on too");
   is(meetBuiltins({ ...after, channels: { main: on("Footsteps (edited)", mine) } }).channels.main.preset, mine, "an edited Footsteps stays as it was tuned");
 }

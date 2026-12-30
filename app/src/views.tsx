@@ -427,8 +427,6 @@ export function Equalizer(p: {
   onGraph(view: GraphView): void;
   onAnalysing(on: boolean): void;
   onPreset(preset: Preset): void;
-  /** Takes the last change back. Null: there is nothing to take back. */
-  onUndo: (() => void) | null;
   /** The channel is muted in the Mixer, which this page would otherwise not show. */
   muted?: { label: string; unmute(): void };
   onBrowsePresets(): void;
@@ -457,18 +455,6 @@ export function Equalizer(p: {
       p.onAnalysing(false);
     };
   }, [p.onAnalysing]);
-  const onUndo = useRef(p.onUndo);
-  onUndo.current = p.onUndo;
-  useEffect(() => {
-    // Ctrl+Z anywhere on the page, except where text is typed that has an undo of its own.
-    const key = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z" || (e.target as HTMLElement).closest(".text")) return;
-      e.preventDefault();
-      onUndo.current?.();
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, []);
   const [selected, setSelected] = useState<number | null>(null);
   // The table waits under a closed Advanced: closed on every start, never saved, and a point picked on the graph doesn't open it.
   const [advanced, setAdvanced] = useState(false);
@@ -625,7 +611,7 @@ export function Equalizer(p: {
             </div>
           </div>
         </details>
-        {/* Outside the fold: both stay in reach whether it is open or not. */}
+        {/* Outside the fold: it stays in reach whether that is open or not. */}
         <div className="eq-foot-actions">
           <InfoTip label="How to use the graph">
             <ul className="info-rows eq-info">
@@ -637,9 +623,6 @@ export function Equalizer(p: {
               ))}
             </ul>
           </InfoTip>
-          <button className="button" disabled={!p.onUndo} onClick={() => p.onUndo?.()} title="Undo the last change (Ctrl+Z)">
-            Undo
-          </button>
         </div>
       </div>
       </div>
@@ -724,17 +707,46 @@ function OverNotice(p: { what: string; db: number; sounds: "distorted" | "squash
   );
 }
 
+/** Undo and Redo in the toolbar, as in HeadShift, and their keys. Null: there is nothing to take back or do again. */
+export function UndoRedo(p: { onUndo: (() => void) | null; onRedo: (() => void) | null }) {
+  const now = useRef(p);
+  now.current = p;
+  useEffect(() => {
+    // Anywhere on the page, except where text is typed that has an undo of its own.
+    const key = (e: KeyboardEvent) => {
+      const letter = e.key.toLowerCase();
+      if (!e.ctrlKey || e.altKey || !(letter === "z" || (letter === "y" && !e.shiftKey)) || (e.target as HTMLElement).closest(".text")) return;
+      e.preventDefault();
+      (letter === "y" || e.shiftKey ? now.current.onRedo : now.current.onUndo)?.();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  return (
+    <div className="undo-redo">
+      <button className="button" disabled={!p.onUndo} onClick={() => p.onUndo?.()} aria-label="Undo" title="Undo (Ctrl+Z)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3l-3 3 3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H7" /></svg>
+      </button>
+      <button className="button" disabled={!p.onRedo} onClick={() => p.onRedo?.()} aria-label="Redo" title="Redo (Ctrl+Y)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3l3 3-3 3M13.5 6H6a3.5 3.5 0 0 0 0 7h3" /></svg>
+      </button>
+    </div>
+  );
+}
+
 /** The unsaved changes to a preset, left of its menu in the toolbar. */
-export function Unsaved(p: { count: number; /** A preset of the user's own: Save writes into it. Else it opens the menu, for a name. */ own: boolean; onRevert(): void; onSave(): void }) {
+export function Unsaved(p: { /** Null, as onRevert: there is no preset to compare with. */ count: number | null; /** A preset of the user's own: Save writes into it. Else it opens the menu, for a name. */ own: boolean; onRevert: (() => void) | null; onSave(): void }) {
   return (
     <div className="unsaved" role="group" aria-label="Unsaved changes">
       <span className="unsaved-count">
         {p.count}
-        <span className="unsaved-word"> unsaved</span>
+        <span className="unsaved-word">{p.count === null ? "Unsaved" : " unsaved"}</span>
       </span>
-      <button className="link link-quiet" onClick={p.onRevert}>
-        Revert
-      </button>
+      {p.onRevert && (
+        <button className="link link-quiet" onClick={p.onRevert}>
+          Revert
+        </button>
+      )}
       <button className="button" onClick={p.onSave} title={p.own ? undefined : "Save as a preset of your own"}>
         Save
       </button>
@@ -755,6 +767,13 @@ export function PresetPicker(p: {
   onOpen(open: boolean): void;
   builtin: NamedPreset[];
   library: NamedPreset[];
+  /** The names with unsaved changes, loaded now or waiting. */
+  unsaved: string[];
+  /** Unsaved sounds without a preset: an agent's curve, or one whose preset was deleted. */
+  loose: NamedPreset[];
+  /** How many copies earlier versions made by themselves (`isOldCopy`) can go, and doing it. */
+  oldCopies: number;
+  onTidy(): void;
   current: string;
   sound: Preset;
   onLoad(named: NamedPreset): void;
@@ -836,6 +855,7 @@ export function PresetPicker(p: {
   const saved = p.current === base && (flat || [...p.builtin, ...p.library].some((n) => n.name === base));
   const addable = (channel?.apps.open ?? []).filter((name) => !channel!.apps.rules.some(([ruled, preset]) => ruled === name && preset === base));
   const onFlat = p.current.replace(/ \(edited\)$/, "") === "Flat";
+  const dot = (name: string) => p.unsaved.includes(name) && <i className="unsaved-dot" aria-hidden="true" />;
   const row = (named: NamedPreset, removable: boolean) => {
     const current = p.current.replace(/ \(edited\)$/, "") === named.name;
     return (
@@ -848,9 +868,9 @@ export function PresetPicker(p: {
             close();
           }}
         >
-          <span className="row-title">{named.name}</span>
+          <span className="row-title">{dot(named.name)}{named.name}</span>
           <span className="row-detail">
-            {current && p.current.endsWith(" (edited)") ? "edited" : named.about ?? `${named.preset.bands.length} ${named.preset.bands.length === 1 ? "band" : "bands"}${named.compressor?.on ? ", compressor" : ""}`}
+            {p.unsaved.includes(named.name) ? "unsaved" : named.about ?? `${named.preset.bands.length} ${named.preset.bands.length === 1 ? "band" : "bands"}${named.compressor?.on ? ", compressor" : ""}`}
           </span>
         </button>
         {removable && (
@@ -867,7 +887,7 @@ export function PresetPicker(p: {
       <button ref={trigger} className="button preset-trigger" aria-label={p.strip ? `Preset for ${p.label}: ${p.current}` : undefined} aria-haspopup="dialog" aria-expanded={p.open} onClick={() => p.onOpen(!p.open)}>
         {!p.strip && <span className="preset-trigger-label">Preset</span>}
         {/* On a page the unsaved bar beside it says that it is edited (Unsaved). */}
-        <span className="preset-trigger-name">{!p.strip && all.some((n) => n.name === base) ? base : p.current}</span>
+        <span className="preset-trigger-name">{p.strip ? p.current : base}</span>
         <svg className="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
       </button>
       {p.open && (
@@ -884,14 +904,21 @@ export function PresetPicker(p: {
                   close();
                 }}
               >
-                <span className="row-title">Flat</span>
-                <span className="row-detail">{onFlat && !flat ? "edited" : "no change"}</span>
+                <span className="row-title">{dot("Flat")}Flat</span>
+                <span className="row-detail">{p.unsaved.includes("Flat") ? "unsaved" : "no change"}</span>
               </button>
             </li>
             {p.builtin.map((named) => row(named, false))}
           </ul>
-          <h3 className="cap">Yours</h3>
-          {p.library.length > 0 ? <ul className="preset-list">{p.library.map((named) => row(named, true))}</ul> : <p className="hint">Nothing saved yet. Tune a curve, then name it below.</p>}
+          <h3 className="cap">
+            Yours
+            {p.oldCopies > 0 && (
+              <button className="link link-quiet" onClick={p.onTidy} title="Earlier versions added them by themselves. Their names end in “(unsaved)” or “(before ...)”.">
+                Remove {p.oldCopies} old {p.oldCopies === 1 ? "copy" : "copies"}
+              </button>
+            )}
+          </h3>
+          {p.library.length + p.loose.length > 0 ? <ul className="preset-list">{p.library.map((named) => row(named, true))}{p.loose.map((named) => row(named, named.name !== base))}</ul> : <p className="hint">Nothing saved yet. Tune a curve, then name it below.</p>}
           {p.lost && (
             <p className="notice" role="status">
               {p.lost.text}
@@ -1948,6 +1975,8 @@ export function Settings(p: {
   onCheckForUpdate(): void;
   onOpenRelease(): void;
   problems: number;
+  loud: boolean;
+  onLoud(on: boolean): void;
   hotkeysOn: boolean;
   hotkeys: Hotkey[];
   refusedHotkeys: string[];
@@ -2082,6 +2111,21 @@ export function Settings(p: {
         The quick controls on the desktop, below your other windows: your outputs and microphones as icons, and the mic switch. Point at one for its name. Drag it by any free spot; each monitor remembers its place.
       </p>
 
+      <h2>Level</h2>
+      <ul className="group">
+        <li className="row">
+          <span className="row-title">Presets with boosts, on every channel</span>
+          <div className="segmented" role="radiogroup" aria-label="Level, every channel">
+            {[false, true].map((on) => (
+              <button key={String(on)} role="radio" aria-checked={p.loud === on} onClick={() => p.onLoud(on)}>
+                {on ? "Loud" : "Headroom"}
+              </button>
+            ))}
+          </div>
+        </li>
+      </ul>
+      <p className="hint hint-below">Headroom turns a preset down by its preamp to make room for the boosts. Loud plays it at full level, and a limiter turns the loudest moments down.</p>
+
       <h2>AI agents</h2>
       <ul className="group">
         <li>
@@ -2107,7 +2151,7 @@ export function Settings(p: {
       <p className="hint hint-below">
         Tell an agent what bothers you and it tunes the EQ with you: it reads your setup, measures what is playing and how your mic sounds, changes the EQ and mic settings and
         looks up your headphones' correction. It can't install anything or touch other apps, and only programs on this PC with the token can
-        connect. What it replaces is kept in your presets as “(before agent)”.
+        connect. Your unsaved changes stay with their preset when it loads something else.
       </p>
       {p.agent.error && <p className="notice">{p.agent.error}</p>}
 
@@ -3730,7 +3774,6 @@ export function Mic(p: {
   /** The outgoing voice, for the Mic EQ's analyser. */
   spectrum: (() => Promise<number[] | null>) | null;
   onAnalysing(on: boolean): void;
-  onUndoEq: (() => void) | null;
   onBrowsePresets(): void;
   /** Where "Test mic" plays the voice. Null: there is no output yet. */
   listenOn: string | null;
@@ -3880,7 +3923,7 @@ export function Mic(p: {
         )}
       </p>
 
-      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} demo={{ ...p.demo, blocked: settingUp ? "Finish Tune to my voice first" : p.demo.blocked }} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} spectrum={p.spectrum} source="Voice" graph={p.graph} onGraph={p.onGraph} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
+      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} demo={{ ...p.demo, blocked: settingUp ? "Finish Tune to my voice first" : p.demo.blocked }} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} spectrum={p.spectrum} source="Voice" graph={p.graph} onGraph={p.onGraph} onAnalysing={p.onAnalysing} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
 
       <SliderStrip title="Mic volume" caption="Use this, not Windows' slider" value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatMicVolume} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
       <SliderStrip

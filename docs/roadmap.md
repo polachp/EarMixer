@@ -1025,3 +1025,18 @@ The owner switched from the headset to the speakers and the headset's correction
 - **Nothing is migrated:** a correction stored on speakers looks like one chosen for them (a speaker jack may have headphones in it), so it has to be removed there once.
 
 Checked on the mock backend, silent: the journey `correction-output`. **Not checked:** the installed app, anything heard, and how the speakers got the correction in the first place.
+
+## Unsaved changes stay with their preset (2026-12-30, issue #146)
+
+The owner missed the bar from issue #140 and got a pile of "(unsaved)" copies. Now it works as in HeadShift, read in its source (`Main.qml`, `tuning_model.cpp`).
+
+- **Toolbar:** Undo, Redo, the amber dot with "1 unsaved", Revert, Save, the preset menu, a labelled EQ switch, in HeadShift's order and sizes. Undo left the graph's footer. Redo is new: Ctrl+Y or Ctrl+Shift+Z. Headroom / Loud is in Settings under Level.
+- **Drafts:** each channel and the mic keep the changed sounds of presets that aren't loaded (`SavedChannel.drafts`, `loadOver` in `store.ts`). Loading such a preset, by hand, hotkey, app rule, output rule or agent, brings the changes back. Per channel, because the channels share the presets but not the changes. HeadShift keeps them until it closes and asks; here they are saved, so they survive a restart.
+- **No copies any more,** "(before agent)" included: what an agent loads over waits with its preset like anything else, so a copy would only repeat it. An agent's own curve and one whose preset was deleted have no preset; they are rows of their own in the menu until saved or deleted.
+- **`use_preset`** loads a preset with the person's unsaved changes and says so. `get_preset` reads it as saved.
+- **Blind A/B:** keeping a preset loads it as saved, since that is what was heard; its changes go on waiting.
+- **Old copies** are never deleted by themselves. "Remove 6 old copies" beside "Yours" does it, with Undo while the menu is open, and leaves those that play or that a rule loads.
+- **Differs from HeadShift:** Undo steps are per channel and go across a change of preset, as before; HeadShift has them per profile. Neither survives a restart.
+- Removing the last band and preamp still turns the preset into Flat; Undo brings it back.
+
+Checked on the mock backend, silent: `npm run check`, all journeys (new: `unsaved-stay`, `unsaved-loose`, `unsaved-old-copies`), and the toolbar beside the owner's HeadShift screenshot. **Not checked:** the installed app, anything heard, the owner's own settings with their copies, a real game or output change, and an older version reading the new settings.
