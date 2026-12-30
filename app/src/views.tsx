@@ -824,7 +824,7 @@ export function PresetPicker(p: {
         >
           <span className="row-title">{named.name}</span>
           <span className="row-detail">
-            {current && p.current.endsWith(" (edited)") ? "edited" : named.about ?? `${named.preset.bands.length} ${named.preset.bands.length === 1 ? "band" : "bands"}`}
+            {current && p.current.endsWith(" (edited)") ? "edited" : named.about ?? `${named.preset.bands.length} ${named.preset.bands.length === 1 ? "band" : "bands"}${named.compressor?.on ? ", compressor" : ""}`}
           </span>
         </button>
         {removable && (
@@ -1007,7 +1007,7 @@ export function PresetPicker(p: {
             </button>
           </form>
           {p.current.endsWith(" (edited)") && <p className="hint">Your unsaved edit isn't in these lists. Save it above to compare it.</p>}
-          <p className="hint">Plays the two as 1 and 2 in a random order, at the same loudness, so the louder one can't win by being louder.</p>
+          <p className="hint">Plays the two as 1 and 2 in a random order, at the same loudness, so the louder one can't win by being louder. Only the EQ is compared: the compressor stays as it is until you keep one.</p>
           </details>
           </>
           )}
@@ -1037,7 +1037,7 @@ export function PresetPicker(p: {
             </button>
           </div>
           <p className="hint">
-            Files and text in Equalizer APO format, the one Peace and AutoEq use.
+            Files and text in Equalizer APO format, the one Peace and AutoEq use.{channel && " It holds the EQ, not the compressor."}
             {channel && (
               <>
                 {" "}

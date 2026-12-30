@@ -11,6 +11,8 @@ import type { ScreenSettings } from "./screen.ts";
 export interface NamedPreset {
   name: string;
   preset: Preset;
+  /** The channel's compressor, switched with the EQ. Missing (built-in, imported, the mic's, saved before issue #138): loading it leaves the compressor alone. */
+  compressor?: Compressor;
   /** What a built-in one does, in a few words. */
   about?: string;
 }
@@ -68,9 +70,9 @@ export interface Fader {
 export interface SavedChannel extends Fader {
   presetName: string;
   preset: Preset;
-  /** Missing: never touched, so off. Belongs to the channel: loading a preset leaves it alone. */
+  /** Missing: never touched, so off. A preset that carries one replaces it, any other leaves it alone. */
   compressor?: Compressor;
-  /** Chat only: how much RNNoise takes out of the others' voices, 0 to 1. Belongs to the channel like the compressor. Read it with chatNoise. */
+  /** Chat only: how much RNNoise takes out of the others' voices, 0 to 1. Belongs to the channel: no preset changes it. Read it with chatNoise. */
   noiseRemoval?: number;
   /** Chat only: whether it does; off keeps the strength. Missing: settings from before issue #92, where strength 0 or none was off. */
   denoise?: boolean;
@@ -255,8 +257,15 @@ export function freeName(library: NamedPreset[], name: string, builtin = BUILTIN
   return free;
 }
 
-/** What a preset loads over: a channel's sound, or the mic's EQ. */
-export type Sound = Pick<SavedChannel, "presetName" | "preset" | "agent">;
+/** What a preset loads over: a channel's sound, or the mic's EQ (without a compressor: the mic's belongs to no preset). */
+export type Sound = Pick<SavedChannel, "presetName" | "preset" | "agent" | "compressor">;
+/** A channel's sound to keep: with its compressor, also when nobody has touched that. */
+export const channelSound = ({ presetName, preset, agent, compressor = DEFAULT_COMPRESSOR }: SavedChannel): Sound => ({ presetName, preset, agent, compressor });
+/** The channel with this sound in it. A sound without a compressor leaves the channel's. */
+export const withSound = (channel: SavedChannel, { presetName, preset, agent, compressor }: Sound): SavedChannel => ({ ...channel, presetName, preset, agent, ...(compressor && { compressor }) });
+/** The channel with its compressor changed by hand or by an agent. One of the user's own presets is then edited, as after a change to its curve; a built-in one or Flat carries no compressor. */
+export const withCompressor = (channel: SavedChannel, compressor: Compressor, library: NamedPreset[]): SavedChannel =>
+  ({ ...channel, compressor, presetName: library.some((n) => n.name === channel.presetName) ? `${channel.presetName} (edited)` : channel.presetName });
 /** A sound to go back to. */
 export type UndoStep = { sound: Sound; at: number; load: boolean };
 const GESTURE_MS = 700;
@@ -268,7 +277,7 @@ const GESTURE_MS = 700;
 export function pushUndo(steps: UndoStep[], sound: UndoStep["sound"], now: number, load = false): UndoStep[] {
   const last = steps[steps.length - 1];
   if (last && !load && !last.load && now - last.at < GESTURE_MS) return [...steps.slice(0, -1), { ...last, at: now }];
-  return [...steps.slice(-99), { sound: { presetName: sound.presetName, preset: sound.preset, agent: sound.agent }, at: now, load }];
+  return [...steps.slice(-99), { sound: { presetName: sound.presetName, preset: sound.preset, agent: sound.agent, compressor: sound.compressor }, at: now, load }];
 }
 
 /** The list of outputs after the user changed it. What a removed one had set up is kept, and comes back with it. */
@@ -292,23 +301,28 @@ export const dropRules = (outputs: SavedOutput[], name: string): SavedOutput[] =
 export const ownNames = (library: NamedPreset[]) => library.map((n) => (reservedName(n.name) ? { ...n, name: freeName(library, n.name) } : n));
 
 /**
- * The library with a channel's unsaved curve added, for when something else is about to load over it.
+ * The library with a channel's unsaved sound added, for when something else is about to load over it.
  * Takes a free name, so it never overwrites. The same library when there is nothing to keep.
  * An agent's curve is kept too, except from the agent itself: it tunes in many small steps.
  */
 export function keepUnsaved(library: NamedPreset[], channel: Sound, why: string): NamedPreset[] {
-  const same = JSON.stringify(channel.preset);
+  const heard = (s: Pick<Sound, "preset" | "compressor">) => JSON.stringify([s.preset, s.compressor ?? DEFAULT_COMPRESSOR]);
+  const same = heard(channel);
   const unsaved = channel.presetName.endsWith(" (edited)") || (channel.agent && why !== "before agent");
-  if (!unsaved || library.some((n) => JSON.stringify(n.preset) === same)) return library;
+  if (!unsaved || library.some((n) => heard(n) === same)) return library;
   const base = channel.presetName.replace(/ \(edited\)$/, "").replace(new RegExp(` \\(${why}( \\d+)?\\)$`), "");
   let name = `${base} (${why})`;
   for (let i = 2; library.some((n) => n.name === name); i++) name = `${base} (${why} ${i})`;
-  return [...library, { name, preset: channel.preset }];
+  return [...library, { name, preset: channel.preset, ...(channel.compressor && { compressor: channel.compressor }) }];
 }
 
 const baseName = (presetName: string) => presetName.replace(/ \(edited\)$/, "");
-type Find = (name: string) => Preset | null;
-const presetFor = (name: string | undefined, find: Find) => (name === "Flat" ? FLAT : name === undefined ? null : find(name));
+type Find = (name: string) => NamedPreset | null;
+/** What loading a preset puts into a channel. */
+const soundFor = (name: string | undefined, find: Find): Sound | null => {
+  const named = name === "Flat" ? { preset: FLAT, compressor: undefined } : name === undefined ? null : find(name);
+  return named && { presetName: name!, preset: named.preset, compressor: named.compressor };
+};
 
 /**
  * The channels after an output with rules starts playing, and the library with the unsaved curves
@@ -324,12 +338,12 @@ export function followOutput(channels: Record<string, SavedChannel>, rules: Reco
     const channel = channels[key] ?? DEFAULT_CHANNEL;
     const stack = held[key] ?? [];
     const under = stack.length > 0 && baseName(channel.presetName) === stack[stack.length - 1].preset;
-    const sound = under ? { ...channel, agent: undefined, ...stack[0].before } : channel;
-    const preset = presetFor(name, find);
-    if (!preset || baseName(sound.presetName) === name) continue;
-    library = keepUnsaved(library, sound, "before switching output");
-    if (under) holds[key] = [{ ...stack[0], before: { presetName: name, preset } }, ...stack.slice(1)];
-    else next[key] = { ...channel, agent: undefined, presetName: name, preset }; // the compressor and noise removal stay
+    const sound = under ? withSound(channel, stack[0].before) : channel;
+    const loads = soundFor(name, find);
+    if (!loads || baseName(sound.presetName) === name) continue;
+    library = keepUnsaved(library, channelSound(sound), "before switching output");
+    if (under) holds[key] = [{ ...stack[0], compressor: stack[0].compressor || !!loads.compressor, before: { ...loads, compressor: loads.compressor ?? stack[0].before.compressor } }, ...stack.slice(1)];
+    else next[key] = withSound(channel, loads);
     changed = true;
   }
   return changed ? { channels: next, library, held: holds } : null;
@@ -339,7 +353,9 @@ export function followOutput(channels: Record<string, SavedChannel>, rules: Reco
 export interface Hold {
   app: string;
   preset: string;
-  before: UndoStep["sound"];
+  before: Sound;
+  /** A preset replaced the compressor too, so it goes back with the rest. A preset saved with one since counts as well. */
+  compressor?: boolean;
 }
 
 /**
@@ -362,10 +378,11 @@ export function followApps(
   let changed = false;
   for (const key of new Set([...Object.keys(held), ...open.map(channelOf)])) {
     let channel = channels[key] ?? DEFAULT_CHANNEL;
-    const load = (sound: Hold["before"], why: string) => {
-      library = keepUnsaved(library, channel, why);
-      channel = { ...channel, agent: undefined, ...sound }; // the compressor and noise removal stay
+    const load = (sound: Sound, why: string) => {
+      library = keepUnsaved(library, channelSound(channel), why);
+      channel = withSound(channel, sound);
     };
+    const replaced = (hold: Hold) => hold.compressor || !!soundFor(hold.preset, find)?.compressor;
     const here = open.filter((app) => channelOf(app) === key);
     const stack = [...(held[key] ?? [])];
     for (let i = stack.length - 1; i >= 0; i--) {
@@ -373,31 +390,31 @@ export function followApps(
       const above = stack[i + 1];
       const now = above ? above.before : channel;
       const inEffect = baseName(now.presetName) === hold.preset;
-      const preset = presetFor(rules[hold.app], find);
+      const sound = soundFor(rules[hold.app], find);
       const isOpen = here.includes(hold.app);
-      if (isOpen && preset && rules[hold.app] === hold.preset) continue;
+      if (isOpen && sound && rules[hold.app] === hold.preset) continue;
       changed = true;
-      if (isOpen && preset) {
+      if (isOpen && sound) {
         // Its rule names another preset now.
-        const sound = { presetName: rules[hold.app], preset };
-        if (above && inEffect) stack[i + 1] = { ...above, before: sound };
+        if (above && inEffect) stack[i + 1] = { ...above, compressor: above.compressor || !!sound.compressor, before: { ...sound, compressor: sound.compressor ?? above.before.compressor } };
         else if (!above && baseName(channel.presetName) !== sound.presetName) load(sound, "before app opened");
-        stack[i] = { ...hold, preset: sound.presetName };
+        stack[i] = { ...hold, preset: sound.presetName, compressor: replaced(hold) || !!sound.compressor };
         continue;
       }
       // Closed, or moved to another channel. An app that only lost its rule leaves the sound as it is.
       if (!isOpen && inEffect && baseName(hold.before.presetName) !== hold.preset) {
-        if (above) stack[i + 1] = { ...above, before: hold.before };
-        else load(hold.before, "before app closed");
+        const compressor = replaced(hold) ? hold.before.compressor : undefined;
+        if (above) stack[i + 1] = { ...above, compressor: above.compressor || !!compressor, before: { ...hold.before, compressor: compressor ?? above.before.compressor } };
+        else load({ ...hold.before, compressor }, "before app closed");
       }
       stack.splice(i, 1);
     }
     for (const app of here) {
-      const preset = presetFor(rules[app], find);
-      if (!preset || stack.some((h) => h.app === app)) continue;
+      const sound = soundFor(rules[app], find);
+      if (!sound || stack.some((h) => h.app === app)) continue;
       changed = true;
-      stack.push({ app, preset: rules[app], before: { presetName: channel.presetName, preset: channel.preset, agent: channel.agent } });
-      if (baseName(channel.presetName) !== rules[app]) load({ presetName: rules[app], preset }, "before app opened");
+      stack.push({ app, preset: rules[app], before: channelSound(channel), compressor: !!sound.compressor });
+      if (baseName(channel.presetName) !== rules[app]) load(sound, "before app opened");
     }
     if (stack.length) holds[key] = stack;
     if (channel !== (channels[key] ?? DEFAULT_CHANNEL)) next[key] = channel;
@@ -524,8 +541,8 @@ export function importSettings(text: string): Saved {
     all(devices.map((d) => d.presets), {}) &&
     all(devices.map((d) => d.earTest), { date: "", points: [{}] }) &&
     all(next.channels, { ...DEFAULT_CHANNEL, preset }) &&
-    all(Object.values(next.channels).map((c) => c.compressor), DEFAULT_COMPRESSOR) &&
     all(next.held, [{ app: "", preset: "", before: { presetName: "", preset } }]) &&
+    all([...Object.values(next.channels), ...next.library, ...Object.values(next.held).flat().map((h) => h.before)].map((s) => s.compressor), DEFAULT_COMPRESSOR) &&
     all(next.batteryAlerts, [0]) &&
     all(next.lowTold, 0) &&
     all(next.assignments, "") &&

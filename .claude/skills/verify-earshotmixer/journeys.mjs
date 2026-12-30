@@ -79,6 +79,7 @@ const startCheck = ["click .hint button.link::Detect its features", "click butto
 const mixOver = ({ main, before }) => `call (() => { window.mockMix = { main: ${main}, "main:before-eq": ${before}, mixed: ${main}, unlimited: ${main} }; })()`;
 
 /** One tool call by the agent; a refusal fails the step that looks for what it should have done. */
+const boost = (db) => `see .effect > .effect-sliders label:nth-child(2) output::${db}`;
 const agentCall = (name, args) => `call window.agent(${JSON.stringify(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }))})`;
 /** Asks the agent's get_state and leaves the answer on <body>. */
 const agentState = [`call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_state" } })).then((reply) => {
@@ -264,6 +265,30 @@ export const journeys = {
     "click input[aria-label=\"Preset name\"]", "type A name nobody should type but somebody will anyway, 60 lo", "click .row-form button::Save", "inview .row-form button", "inview .popover .icon-button", "shot long-name",
     "key Escape", "click button.nav::Mixer", "inview .strip-out", "shot long-mixer", "click button.nav::Everything",
     "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "click button.preset-trigger", "click .popover > button::Save changes", "see .preset-trigger-name::60 lo", "gone .preset-trigger-name::(edited)"],
+  // Issue #138: a preset of one's own brings the compressor it was saved with, by hand, for an app and through the agent; a built-in one and Flat leave it.
+  "preset-compressor": ["go /?media&chat", "call apps.close('VALORANT-Win64-Shipping')", ...playing.slice(1), "click button.nav::Game",
+    "click .effect input[role=switch]", "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", boost("+5.5 dB"), "see .preset-trigger-name::Flat",
+    "click button.preset-trigger", "click button.preset-row::Bass boost", boost("+5.5 dB"),
+    "click button.preset-trigger", "click input[aria-label=\"Preset name\"]", "type Shooter", "click .row-form button::Save", "see button.preset-row.is-current::2 bands, compressor", "inview .row-form button", "shot preset-compressor-saved", "key Escape",
+    "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .preset-trigger-name::Shooter (edited)", "wait 800", "click button::Undo", boost("+5.5 dB"), "gone .preset-trigger-name::(edited)",
+    "click .effect input[role=switch]", "gone .effect-sliders", "see .preset-trigger-name::Shooter (edited)",
+    "click button.preset-trigger", "click input[aria-label=\"Preset name\"]", "type Calm", "click .row-form button::Save", "see button.preset-row.is-current::2 bands", "gone button.preset-row.is-current::compressor",
+    "click button.preset-row::Shooter", boost("+5.5 dB"), "shot preset-compressor-on",
+    "click button.preset-trigger", "click button.preset-row::Flat", boost("+5.5 dB"), "click button::Undo", "see .preset-trigger-name::Shooter",
+    "click button.preset-trigger", "click button.preset-row::Calm", "gone .effect-sliders", "click button::Undo", boost("+5.5 dB"),
+    // A game: its preset switches it off, closing it switches it on again.
+    "call apps.open('VALORANT-Win64-Shipping')", "wait 5200", "click button.preset-trigger", "click button.preset-row::Calm", "click button.preset-trigger", "pick .app-rule-form select >> VALORANT-Win64-Shipping", "click .app-rule-form button", "see .app-rules li::VALORANT", "key Escape",
+    "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "click button.preset-trigger", "click button.preset-row::Shooter", boost("+5.5 dB"),
+    "call apps.open('VALORANT-Win64-Shipping')", "wait 5200", "see .preset-trigger-name::Calm", "gone .effect-sliders", "shot preset-compressor-app",
+    "go /?media&chat", "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "click button.nav::Game", "see .preset-trigger-name::Shooter", boost("+5.5 dB"),
+    agentCall("use_preset", { channel: "main", name: "Calm" }), "gone .effect-sliders", agentCall("use_preset", { channel: "main", name: "Shooter" }), boost("+5.5 dB"),
+    "click button.preset-trigger", "click .popover summary::Import or copy", "click .popover summary::Compare two presets blind", "call document.querySelector('.popover').scrollTo(0, 1e6)", "wait 200", "shot preset-compressor-hints"],
+  // Issue #138: settings from before it. A game's EQ-only preset is tuned while it runs and saved back with one button; closing the game brings the old compressor back.
+  "preset-compressor-old": ["go /?media&chat", "call apps.close('VALORANT-Win64-Shipping')", ...playing.slice(1), "wait 11000",
+    `call (() => { const s = JSON.parse(localStorage.freeseries); s.library = [{ name: "Old", preset: { preampDb: 0, bands: [{ kind: "peak", fc: 1000, gainDb: 3, q: 1 }] } }]; s.appPresets = { "VALORANT-Win64-Shipping": "Old" }; localStorage.freeseries = JSON.stringify(s); })()`,
+    "go /?media&chat", "click button.nav::Game", "see .preset-trigger-name::Old", "gone .effect-sliders", "click .effect input[role=switch]", boost("+5.0 dB"), "see .preset-trigger-name::Old (edited)",
+    "click button.preset-trigger", "shot preset-compressor-old", "click .popover > button::Save changes", "see button.preset-row.is-current::1 band, compressor", "key Escape",
+    "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "see .preset-trigger-name::Flat", "gone .effect-sliders"],
   // Picking a preset in the Mixer used to throw you onto the channel's page.
   "mixer-preset": ["go /?media&chat", ...playing.slice(1), "click section[aria-label=\"Chat channel\"] .preset-trigger", "see [role=dialog][aria-label=\"Presets for Chat\"]", "inview .popover", "shot mixer-picker",
     "click button.preset-row::Footsteps", "gone .popover", "see h2.toolbar-title::Mixer", "see section[aria-label=\"Chat channel\"] .preset-trigger:focus", "see section[aria-label=\"Chat channel\"] .preset-trigger::Footsteps", "see section[aria-label=\"Game channel\"] .preset-trigger::Flat",

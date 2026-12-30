@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
-import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, AutoEqEntry, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Plan, Preset, SetupApi, Snapshot, StartupApi, Status, TrayApi, WindowApi } from "./api";
+import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, AutoEqEntry, Compressor, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Plan, Preset, SetupApi, Snapshot, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { quickRow, trayPick } from "./tray";
 import type { QuickState } from "./tray";
 import { hotkeysWith } from "./hotkeys";
@@ -14,7 +14,7 @@ import { shareLevels } from "./headroom";
 import { HeadsetCheck } from "./HeadsetCheck";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, chatNoise, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, micSound, onThisPc, plannedNoiseRemoval, pushUndo, spaced, withChatNoise, withMicSound } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, channelSound, chatNoise, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, micSound, onThisPc, plannedNoiseRemoval, pushUndo, spaced, withChatNoise, withCompressor, withMicSound, withSound } from "./store";
 import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, UndoStep } from "./store";
 import { DEMOS, demoSamples } from "./demos";
 import { levelMatch, skippedText } from "./eqmath";
@@ -540,14 +540,18 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   /** An edit to the curve on the page. */
   const applyPreset = (next: Preset) => {
     if (!editingChannel) return;
-    remember(editingChannel.key, sound);
+    remember(editingChannel.key, channelSound(sound));
     setMixer({ ...mixer, [editingChannel.key]: { ...sound, preset: next, presetName: editedName(sound.presetName, next) } });
   };
   // The mic's EQ takes presets like a channel's, under the key "mic", from a list of its own.
-  const soundOf = (key: string): Sound => (key === "mic" ? micSound(mic) : (mixer[key] ?? DEFAULT_CHANNEL));
-  const setSound = (key: string, { presetName, preset, agent }: Sound) => {
-    if (key === "mic") setMicSettings((m) => withMicSound(m, { presetName, preset, agent }));
-    else setMixer((old) => ({ ...old, [key]: { ...(old[key] ?? DEFAULT_CHANNEL), presetName, preset, agent } }));
+  const soundOf = (key: string): Sound => (key === "mic" ? micSound(mic) : channelSound(mixer[key] ?? DEFAULT_CHANNEL));
+  const setSound = (key: string, sound: Sound) => {
+    if (key === "mic") setMicSettings((m) => withMicSound(m, sound));
+    else setMixer((old) => ({ ...old, [key]: withSound(old[key] ?? DEFAULT_CHANNEL, sound) }));
+  };
+  const setCompressor = (key: string, compressor: Compressor) => {
+    remember(key, soundOf(key));
+    setMixer((old) => ({ ...old, [key]: withCompressor(old[key] ?? DEFAULT_CHANNEL, compressor, library) }));
   };
   const presetsOf = (key: string) => (key === "mic" ? { builtin: MIC_BUILTIN, library: mic.library } : { builtin: BUILTIN, library });
   const changeLibrary = (key: string, change: (old: NamedPreset[]) => NamedPreset[]) => (key === "mic" ? setMicSettings((m) => ({ ...m, library: change(m.library) })) : setLibrary(change));
@@ -561,10 +565,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   };
 
   /** Loads a whole preset over a channel's sound or the mic's EQ, from anywhere. A curve tuned by hand and never saved goes into the presets first. */
-  const loadPreset = (key: string, { name, preset }: NamedPreset, why = "unsaved", agent?: true) => {
+  const loadPreset = (key: string, { name, preset, compressor }: NamedPreset, why = "unsaved", agent?: true) => {
     changeLibrary(key, (old) => keepUnsaved(old, soundOf(key), why));
     remember(key, soundOf(key), true);
-    setSound(key, { presetName: name, preset, agent });
+    setSound(key, { presetName: name, preset, agent, compressor });
   };
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -600,10 +604,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       }),
     );
 
-  const findPreset = (name: string) => sounds.find((n) => n.name === name)?.preset ?? null;
+  const findPreset = (name: string) => sounds.find((n) => n.name === name) ?? null;
   /** Takes over the channels a rule changed. Undo takes that back like any other load. */
   const follow = (next: { channels: typeof mixer; library: NamedPreset[]; held: typeof held }) => {
-    for (const key of Object.keys(next.channels)) if (next.channels[key] !== mixer[key]) remember(key, mixer[key] ?? DEFAULT_CHANNEL, true);
+    for (const key of Object.keys(next.channels)) if (next.channels[key] !== mixer[key]) remember(key, soundOf(key), true);
     setMixer(next.channels);
     setLibrary(next.library);
     setHeld(next.held);
@@ -742,15 +746,15 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       apps: [...new Set([...(openApps ?? []), ...Object.keys(appPresets)])].map((app) => ({ name: app, open: openApps?.includes(app) ?? false, channel: channels.find((c) => c.key === channelOfApp(app))?.label ?? "", preset: appPresets[app] ?? null })),
       comparison: comparison && { channel: comparison.channel, playing: comparison.playing ? 2 : 1, revealed: comparison.revealed },
     }),
-    preset: (name, mic) => (mic ? (micPresets.find((n) => n.name === name)?.preset ?? null) : findPreset(name)),
+    preset: (name, mic) => (mic ? (micPresets.find((n) => n.name === name) ?? null) : findPreset(name)),
     startComparison,
     openEarTest: () => setView("ear"),
     endComparison: (keep) => endComparison(keep === null ? null : keep === 1 ? 0 : 1),
     setDevicePreset: (key, name) => activeId && setRule(activeId, key, name),
     setAppPreset: setAppRule,
-    saveCurve: (name, preset, mic) => changeLibrary(mic ? "mic" : "main", (old) => [...old.filter((n) => n.name !== name), { name, preset }]),
+    saveCurve: (name, preset, mic, compressor) => changeLibrary(mic ? "mic" : "main", (old) => [...old.filter((n) => n.name !== name), { name, preset, compressor }]),
     setSound: (key, name, preset) => loadPreset(key, { name, preset }, "before agent", true),
-    setCompressor: (key, compressor) => setMixer((old) => ({ ...old, [key]: { ...(old[key] ?? DEFAULT_CHANNEL), compressor } })),
+    setCompressor,
     setChatNoiseRemoval: (strength) => setMixer((old) => ({ ...old, chat: withChatNoise(old.chat ?? DEFAULT_CHANNEL, strength) })),
     usePreset: (key, name) => {
       const named = (key === "mic" ? [loadable[0], ...micPresets] : loadable).find((n) => n.name === name);
@@ -758,8 +762,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       return !!named;
     },
     savePreset: (key, name) => {
-      const { preset } = soundOf(key);
-      changeLibrary(key, (old) => [...old.filter((n) => n.name !== name), { name, preset }]);
+      const { preset, compressor } = soundOf(key);
+      changeLibrary(key, (old) => [...old.filter((n) => n.name !== name), { name, preset, compressor }]);
       setSound(key, { presetName: name, preset });
     },
     // The analyser only runs while someone looks at it; a channel page keeps it on for itself.
@@ -869,7 +873,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               },
             });
           else setLost(null);
-          changeLibrary(key, (now) => [...now.filter((n) => n.name !== name), { name, preset: sound.preset }]);
+          changeLibrary(key, (now) => [...now.filter((n) => n.name !== name), { name, preset: sound.preset, compressor: sound.compressor }]);
           setSound(key, { presetName: name, preset: sound.preset });
         }}
         onDelete={(name) => {
@@ -1138,7 +1142,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
                 settings: sound.compressor ?? DEFAULT_COMPRESSOR,
                 playing: activeId !== undefined,
                 reduction: () => engine.channelReduction(editingChannel.key),
-                onChange: (compressor) => setMixer({ ...mixer, [editingChannel.key]: { ...sound, compressor } }),
+                onChange: (compressor) => setCompressor(editingChannel.key, compressor),
               }}
               demo={demoOf(editingChannel.key)}
               mix={{ channel: editingChannel.key, playing: activeId !== undefined, levels: pageLevels, settings: mixSettings }}
