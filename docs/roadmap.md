@@ -1015,3 +1015,13 @@ The owner picked variant B of three mockups with the legend of variant A: a Live
 - The bar and the legend take 82 px. The graph keeps its limits of 200 and 360 px, so in a low window it is shorter than before.
 
 Checked on the mock backend, silent: `npm run check` (the averaging, the maximum, silence), the journeys `graph-live`, `graph-live-mic` and `analyser`, the first two also at 860x600. **Not checked:** the installed app and real sound, so also whether footsteps in a real game stand out, whether 0.5 dB a second and -90 dBFS suit games, and what the extra paint costs behind one.
+
+## The correction section follows the output in use (2026-12-30, issue #142)
+
+The owner switched from the headset to the speakers and the headset's correction stayed in the graph. It was drawn rightly: the speakers had that correction stored as their own. Devices, opened from the Mixer's Output strip, kept its Headphone correction section on the output it was opened for, also after a switch and on later visits, so Remove and Use could change an output that wasn't playing. The owner's saved settings show Remove taking it from the headset while the speakers played.
+
+- The section is now always that of the output in use. The picker closes when another output takes over.
+- While stopped, the graph, the Mixer's Output strip and the agent take the output picked by hand, as Devices does, not the first in the list.
+- **Nothing is migrated:** a correction stored on speakers looks like one chosen for them (a speaker jack may have headphones in it), so it has to be removed there once.
+
+Checked on the mock backend, silent: the journey `correction-output`. **Not checked:** the installed app, anything heard, and how the speakers got the correction in the first place.

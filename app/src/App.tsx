@@ -509,9 +509,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
 
   const fullNameOf = (id: string) => devices.find((d) => d.id === id)?.name ?? outputs.find((o) => o.id === id)?.name ?? "Unknown device";
   const nameOf = (id: string) => shortName(fullNameOf(id), devices);
-  // The output whose correction is shown and changed: the one that is playing, or the preferred one while stopped.
+  // The output whose correction is shown and changed: the one that is playing, or the one that would while stopped.
   const activeId = status.state === "running" ? status.output : undefined;
-  const editing = outputs.find((o) => o.id === activeId) ?? outputs[0];
+  const editing = outputs.find((o) => o.id === listening) ?? outputs[0];
   // The channel whose page is open.
   const editingChannel = channels.find((c) => c.key === editingKey) ?? channels[0];
   const editedKey = editingChannel?.key;

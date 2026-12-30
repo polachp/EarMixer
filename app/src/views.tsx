@@ -1585,8 +1585,8 @@ export function Devices(p: {
   onHideCheck(headset: { hardware: string }): void;
 }) {
   const virtual = p.detected?.id ?? p.source;
-  // The output whose correction is open for picking, if any.
-  const [picking, setPicking] = useState<string | null>(p.openCorrection ?? null);
+  // The output the picker was opened for. It shows only while that output is the one in use.
+  const [pickingFor, setPickingFor] = useState<string | null>(p.openCorrection ?? null);
   // Which device Windows plays to can change behind our back, so it is asked again every few seconds.
   const [defaultId, setDefaultId] = useState<string | null>();
   useEffect(() => {
@@ -1607,7 +1607,8 @@ export function Devices(p: {
   const first = pinned ?? p.outputs[0]?.id;
   const shownName = (id: string) => shortName(nameOf(p.outputs.find((o) => o.id === id)!), p.devices);
   // The correction belongs to what you listen on: the output playing, else the one that would.
-  const corrected = p.outputs.find((o) => o.id === (picking ?? p.activeId ?? first));
+  const corrected = p.outputs.find((o) => o.id === (p.activeId ?? first));
+  const picking = !!corrected && pickingFor === corrected.id;
 
   return (
     <div className="page">
@@ -1767,7 +1768,7 @@ export function Devices(p: {
                   Remove
                 </button>
               )}
-              <button className="link" onClick={() => setPicking(picking ? null : corrected.id)}>
+              <button className="link" onClick={() => setPickingFor(picking ? null : corrected.id)}>
                 {picking ? "Done" : corrected.correction ? "Change" : "Find yours"}
               </button>
             </li>

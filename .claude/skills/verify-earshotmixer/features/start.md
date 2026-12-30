@@ -11,6 +11,7 @@ Pick what you listen on and start audio.
 - `start-plays-on` (issue #119): a page that loads while audio runs never tells the engine to stop; one that starts stopped does.
 - `output-stuck` (issue #105): an output that won't open is named on its row in Devices, while another one plays and with nothing else left.
 - `correction-late` (issue #123): a slow correction download keeps an output added meanwhile, and doesn't bring back a removed correction.
+- `correction-output` (issue #142): the correction shown in Devices, drawn in the graph and removed is that of the output in use, also after a switch with the picker open and while stopped.
 - `rail-output` switches the output from its icon in the sidebar; the page stays and the icons keep their order.
 - `rail-live` (issue #47): the icon of the output in use is grey before Start and green while it plays; the mic's is green while it is live and grey when it failed.
 - `rail-more` adds six outputs (`?many`), opens "+3", picks one there, then shows the three that only `?many` lists as offline.
