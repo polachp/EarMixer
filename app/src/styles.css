@@ -1363,7 +1363,8 @@ select.cell {
 }
 
 /* An effect that is one slider ("Mic volume", "Remove background noise", "Pitch"): the same card, one row, a switch at its end if it has one. */
-.effect-row {
+.effect-row,
+.demo-row {
   flex: none;
   display: flex;
   align-items: center;
@@ -1380,16 +1381,44 @@ select.cell {
 }
 
 /* Wraps rather than cuts off: "Needs ... 48 kHz" is the only place that says why the slider is off. */
-.effect-row .effect-row-caption {
+.effect-row .effect-row-caption,
+.demo-row .effect-row-caption {
   flex: 1;
   min-width: 0;
   white-space: normal;
   line-height: 1.3;
 }
 
-.effect-row small {
+.effect-row small,
+.demo-row small {
   font-size: 12px;
   color: var(--dim);
+}
+
+/* Beside the select the button stays put: Play and Stop are the same width. */
+.demo-button {
+  flex: none;
+  width: 88px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.demo-button svg {
+  width: 9px;
+  fill: currentColor;
+}
+
+.demo-button.is-on,
+.demo-button.is-on:hover:not(:disabled) {
+  border-color: var(--accent-channel);
+  background: var(--accent-channel);
+  color: var(--ground);
+}
+
+.demo-button.is-on:hover:not(:disabled) {
+  filter: brightness(1.1);
 }
 
 .effect-row input[type="range"] {

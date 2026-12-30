@@ -539,6 +539,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                 for frame in data.chunks_exact(in_ch) {
                     scratch.extend(fit(frame, out_ch));
                 }
+                channel.demo.over(&mut scratch, out_ch, rate as f32);
                 let analysing = shared.analysing();
                 if analysing {
                     channel.tap(false, &scratch, out_ch, rate as f32);

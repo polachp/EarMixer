@@ -155,6 +155,42 @@ fn set_probe(app: State<App>, tone: Option<freeseries::probe::Tone>) {
     app.engine.dsp.set_probe(tone);
 }
 
+/// The mic page's demo voice, while it plays.
+#[derive(Default)]
+struct MicDemo(std::sync::Mutex<Option<freeseries::mic::Session>>);
+
+/// A demo sound as the UI sends it: left and right in turn, 32-bit float, little-endian.
+fn demo_samples(body: &tauri::ipc::InvokeBody) -> Result<freeseries::demo::Samples, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = body else { return Err("the demo sound didn't arrive as samples".into()) };
+    let side = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    Ok(bytes.chunks_exact(8).map(|b| [side(&b[..4]), side(&b[4..])]).collect())
+}
+
+/// Plays a demo sound (the request's body) over and over in place of the live sound of the channel in the header `channel`.
+/// "mic": through the mic's effects on the output in the header `output`, never into the cable. One demo at a time.
+#[tauri::command(async)]
+fn play_demo(app: State<App>, mic: State<Mic>, demo: State<MicDemo>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or_else(|| format!("the demo sound came without {name}"));
+    let (channel, samples) = (header("channel")?, demo_samples(request.body())?);
+    let mut playing = demo.0.lock().unwrap();
+    *playing = None;
+    app.engine.dsp.stop_demos(Some(channel));
+    if channel == "mic" {
+        let dsp = app.engine.dsp.clone();
+        *playing = Some(freeseries::mic::play_demo(samples, header("output")?, mic.0.demo.clone(), move || dsp.whole_volume())?);
+    } else {
+        app.engine.dsp.channel(channel).demo.play(samples);
+    }
+    Ok(())
+}
+
+/// The live sound is back on every channel.
+#[tauri::command(async)] // waits for the mic's demo to fade out
+fn stop_demo(app: State<App>, demo: State<MicDemo>) {
+    app.engine.dsp.stop_demos(None);
+    *demo.0.lock().unwrap() = None;
+}
+
 /// The same for one channel, before its own EQ or after it (before its volume).
 #[tauri::command]
 fn channel_spectrum(app: State<App>, channel: String, after_eq: bool, bands: usize) -> Option<Vec<f32>> {
@@ -464,6 +500,8 @@ struct Mic(std::sync::Arc<MicShared>);
 #[derive(Default)]
 struct MicShared {
     settings: std::sync::Arc<freeseries::mic::Settings>,
+    /// The same settings for the demo voice: each chain picks up its own changes and keeps its own meters.
+    demo: std::sync::Arc<freeseries::mic::Settings>,
     /// Cleared by the session itself when it dies: that thread must not take the lock below, the
     /// lock holder may be joining it.
     alive: std::sync::atomic::AtomicBool,
@@ -484,6 +522,18 @@ struct MicState {
 struct MicSnapshot {
     running: bool,
     error: Option<String>,
+}
+
+impl MicShared {
+    /// A setting goes to the live voice and to the demo's.
+    fn set(&self, change: impl Fn(&freeseries::mic::Settings)) {
+        change(&self.settings);
+        change(&self.demo);
+    }
+
+    fn of(&self, demo: bool) -> &freeseries::mic::Settings {
+        if demo { &self.demo } else { &self.settings }
+    }
 }
 
 const MIC_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
@@ -550,13 +600,13 @@ fn set_mic(mic: State<Mic>, from: Option<String>, into: Option<String>, monitor:
 /// How much background noise is removed: 0 none, 1 all RNNoise can.
 #[tauri::command]
 fn set_mic_strength(mic: State<Mic>, strength: f32) {
-    mic.0.settings.set_strength(strength);
+    mic.0.set(|s| s.set_strength(strength));
 }
 
 /// The mic's volume, -12 to +12 dB.
 #[tauri::command]
 fn set_mic_volume(mic: State<Mic>, db: f32) {
-    mic.0.settings.set_volume_db(db);
+    mic.0.set(|s| s.set_volume_db(db));
 }
 
 /// Presets play without their headroom cut; a limiter keeps the peaks in.
@@ -575,35 +625,35 @@ fn set_output_volume(app: State<App>, keeper: State<resume::Keeper>, volume: f32
 
 #[tauri::command]
 fn set_mic_eq(mic: State<Mic>, preset: Preset) {
-    mic.0.settings.eq.set(preset);
+    mic.0.set(|s| s.eq.set(preset.clone()));
 }
 
 #[tauri::command]
 fn set_mic_pitch(mic: State<Mic>, pitch: freeseries::effects::PitchSettings) {
-    mic.0.settings.pitch.set(pitch);
+    mic.0.set(|s| s.pitch.set(pitch));
 }
 
 #[tauri::command]
 fn set_mic_compressor(mic: State<Mic>, compressor: freeseries::effects::CompressorSettings) {
-    mic.0.settings.compressor.set(compressor);
+    mic.0.set(|s| s.compressor.set(compressor));
 }
 
-/// The most the compressor turned the voice down by since the last call, in dB.
+/// The most the compressor turned the voice down by since the last call, in dB. `demo`: the demo voice instead of the live one.
 #[tauri::command]
-fn mic_reduction(mic: State<Mic>) -> f32 {
-    mic.0.settings.reduction.take()
+fn mic_reduction(mic: State<Mic>, demo: bool) -> f32 {
+    mic.0.of(demo).reduction.take()
 }
 
 /// Turns the mic's analyser on while an agent listens.
 #[tauri::command]
 fn set_mic_analysing(mic: State<Mic>, on: bool) {
-    mic.0.settings.set_analysing(on);
+    mic.0.set(|s| s.set_analysing(on));
 }
 
-/// dBFS per log-spaced band of the voice as it leaves, or null while the analyser is off.
+/// dBFS per log-spaced band of the voice as it leaves, or null while the analyser is off. `demo` as in `mic_reduction`.
 #[tauri::command]
-fn mic_spectrum(mic: State<Mic>, bands: usize) -> Option<Vec<f32>> {
-    mic.0.settings.spectrum(bands.clamp(8, 256))
+fn mic_spectrum(mic: State<Mic>, bands: usize, demo: bool) -> Option<Vec<f32>> {
+    mic.0.of(demo).spectrum(bands.clamp(8, 256))
 }
 
 #[tauri::command(async)] // waits while the mic is being opened, and the window must not
@@ -1011,6 +1061,7 @@ pub fn run() {
         .manage(learned)
         .manage(Check::default())
         .manage(Mic::default())
+        .manage(MicDemo::default())
         .manage(Hotkeys::default())
         .invoke_handler(tauri::generate_handler![
             list_outputs,
@@ -1023,6 +1074,8 @@ pub fn run() {
             channel_spectrum,
             channel_reduction,
             set_probe,
+            play_demo,
+            stop_demo,
             parse_preset,
             open_log_folder,
             save_export,
@@ -1180,6 +1233,13 @@ mod tests {
         assert!(save("../out.json", "x").is_err(), "only into the folder");
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(save("a.json", "x").is_err(), "no folder is an error, not a loop");
+    }
+
+    #[test]
+    fn a_demo_sound_arrives_as_left_and_right() {
+        let bytes = [0.5f32, -0.25, 1.0, 0.0].iter().flat_map(|x| x.to_le_bytes()).chain([1, 2, 3]).collect();
+        assert_eq!(super::demo_samples(&tauri::ipc::InvokeBody::Raw(bytes)).unwrap(), [[0.5, -0.25], [1.0, 0.0]]);
+        assert!(super::demo_samples(&tauri::ipc::InvokeBody::Json(serde_json::Value::Null)).is_err());
     }
 
     /// The names the UI makes (`hotkeys.ts`), one of each kind.

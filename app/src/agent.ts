@@ -42,6 +42,8 @@ export interface AgentHost {
     apps: { name: string; open: boolean; channel: string; preset: string | null }[];
     /** A blind comparison the person is running. Which preset is 1 stays hidden until it ends. */
     comparison: { channel: string; playing: 1 | 2; revealed: boolean } | null;
+    /** A demo sound the person is playing on a channel's page, or on the Mic page ("mic"). */
+    demo: { channel: string; sound: string } | null;
   };
   /** Opens the ear test on the person's screen. They run it; the result lands on the output. */
   openEarTest(): void;
@@ -166,7 +168,7 @@ export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: `Channels with their sound (bands, preamp, loudest point of the curve), compressor, Chat's noise removal and volume; the output device, the volume over everything EarShotMixer plays (volume_db; the Windows volume comes on top and is not shown), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets. ${CURVE_ONLY}`,
+    description: `Channels with their sound (bands, preamp, loudest point of the curve), compressor, Chat's noise removal and volume; the output device, the volume over everything EarShotMixer plays (volume_db; the Windows volume comes on top and is not shown), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets; a demo sound while the person plays one. ${CURVE_ONLY}`,
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -436,6 +438,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
         headsets: state.headsets,
         presets: ["Flat", ...state.presets],
         apps: state.apps,
+        demo: state.demo && { ...state.demo, note: state.demo.channel === "mic" ? "A demo voice through the mic's effects, on the person's output only. listen_mic still measures their own voice." : "Plays in place of the channel's live sound until the person stops it, so listen measures the demo there." },
         comparison: state.comparison && { ...state.comparison, note: "Blind: which preset is which is told when it ends." },
       };
     case "listen": {

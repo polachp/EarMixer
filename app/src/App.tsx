@@ -16,9 +16,10 @@ import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, chatNoise, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, micSound, onThisPc, plannedNoiseRemoval, pushUndo, spaced, withChatNoise, withMicSound } from "./store";
 import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, UndoStep } from "./store";
+import { DEMOS, demoSamples } from "./demos";
 import { levelMatch, skippedText } from "./eqmath";
 import { checkedToday, isNewer } from "./updates";
-import { BatteryChip, BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
+import { BatteryChip, BlindTest, DemoRow, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
 
 /** Game and Media on the headset display: "GAME + MEDIA" is 96 px in its bold 13 px, beside "CHAT" (35 px) on 124 px it would overlap (measured in Chromium, 2026-12-24). */
 const DISPLAY_LEFT = "Rest";
@@ -220,6 +221,29 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   }, [p.setup, p.mic, engine, unnamed]);
   // "Hear yourself" plays on the output in use, or the first one when the engine is not running.
   const listening = status.state === "running" ? status.output : (outputs.find((o) => o.id === chosenOutput) ?? outputs[0])?.id;
+  // The demo sound on a channel's page or the Mic page. Never saved; it stops when you leave the page, the output
+  // changes or goes, a blind test starts, or the window goes to the tray.
+  const [demoOn, setDemoOn] = useState<string | null>(null);
+  const [demoPicks, setDemoPicks] = useState<Record<string, string>>({});
+  const [demoError, setDemoError] = useState<string | null>(null);
+  const demoPick = (key: string) => DEMOS[key]?.find((d) => d.file === demoPicks[key]) ?? DEMOS[key]?.[0];
+  const demoFile = demoOn && demoPick(demoOn)?.file;
+  const demoPage = view === "mic" ? "mic" : view === "channel" && !comparison ? editingKey : null;
+  const enginePlays = status.state === "running";
+  useEffect(() => (setDemoOn(null), setDemoError(null)), [demoPage, enginePlays, listening]);
+  useEffect(() => {
+    // Also at the start: a page that was reloaded finds no demo of the one before it.
+    if (!demoOn || !demoFile || !listening) return void engine.stopDemo().catch(() => {});
+    let live = true;
+    demoSamples(demoFile)
+      .then((samples) => (live ? engine.playDemo(demoOn, samples, listening) : undefined))
+      .catch((e) => {
+        if (!live) return;
+        setDemoOn(null);
+        setDemoError(`Couldn't play it: ${e instanceof Error ? e.message : e}`);
+      });
+    return () => void (live = false);
+  }, [engine, demoOn, demoFile, listening]);
   // "Test mic": the voice played back on the output in use. Never saved, and it stops when you leave
   // the Mic page, switch the mic off or close the window to the tray (minimizing leaves it on).
   const [micTesting, setMicTesting] = useState(false);
@@ -228,7 +252,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     if (view !== "mic" || !mic.on) setMicTesting(false);
   }, [view, mic.on]);
   useEffect(() => {
-    const off = p.win.onHidden(() => setMicTesting(false));
+    const off = p.win.onHidden(() => (setMicTesting(false), setDemoOn(null)));
     return () => void off.then((unsubscribe) => unsubscribe());
   }, [p.win]);
   useEffect(() => {
@@ -479,7 +503,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const [pageVoice, agentVoice] = useMemo(() => shareLevels(async () => ({ peak: await p.mic.level() }), 2).map((read) => async () => (await read()).peak), [p.mic]);
   const setAnalysing = useCallback((on: boolean) => void engine.setAnalysing(on), [engine]);
   const micLive = mic.on && micStatus.running; // the status is not asked for while the mic is off, so it goes stale
-  const micSpectrum = useMemo(() => (micLive ? () => p.mic.spectrum(96) : null), [p.mic, micLive]);
+  const micDemo = demoOn === "mic";
+  const micSpectrum = useMemo(() => (micLive || micDemo ? () => p.mic.spectrum(96, micDemo) : null), [p.mic, micLive, micDemo]);
   const setMicAnalysing = useCallback((on: boolean) => void p.mic.setAnalysing(on).catch(() => {}), [p.mic]);
 
   const fullNameOf = (id: string) => devices.find((d) => d.id === id)?.name ?? outputs.find((o) => o.id === id)?.name ?? "Unknown device";
@@ -496,6 +521,21 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   // A new object whenever something that shapes the mix changes: what was measured before it no longer counts.
   const correction = editing?.correction?.preset;
   const mixSettings = useMemo(() => ({}), [mixer, balance, correction, activeId, loud, bypass]);
+
+  const demoOf = (key: string): Parameters<typeof DemoRow>[0] => ({
+    sounds: DEMOS[key] ?? [],
+    picked: demoPick(key)?.file ?? "",
+    playing: demoOn === key,
+    // On a channel it goes the way of the game's sound, so that way has to be there.
+    blocked: key === "mic" ? (listening ? null : "Add your headphones in Devices first") : activeId === undefined ? "Start audio in Devices first" : null,
+    caption: demoError ?? (outputGain === 0 ? "The output is muted" : key === "mic" ? "Only you hear it, your microphone goes on as it is" : demoOn === key ? "In place of the live sound" : "Plays through this page's effects"),
+    onPick: (file) => (setDemoError(null), setDemoPicks({ ...demoPicks, [key]: file })),
+    onPlay: (on) => {
+      setDemoError(null);
+      setMicTesting(false);
+      setDemoOn(on ? key : null);
+    },
+  });
 
   /** An edit to the curve on the page. */
   const applyPreset = (next: Preset) => {
@@ -673,6 +713,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const agentHost = useRef<AgentHost>(null!);
   agentHost.current = {
     state: () => ({
+      demo: demoOn === null ? null : { channel: demoOn, sound: demoPick(demoOn)?.name ?? "" },
       running: activeId !== undefined,
       bypass,
       loud,
@@ -1099,6 +1140,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
                 reduction: () => engine.channelReduction(editingChannel.key),
                 onChange: (compressor) => setMixer({ ...mixer, [editingChannel.key]: { ...sound, compressor } }),
               }}
+              demo={demoOf(editingChannel.key)}
               mix={{ channel: editingChannel.key, playing: activeId !== undefined, levels: pageLevels, settings: mixSettings }}
               noiseRemoval={
                 editingChannel.key === "chat"
@@ -1246,7 +1288,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             status={micStatus}
             level={pageVoice}
             inputLevel={p.mic.inputLevel}
-            reduction={p.mic.reduction}
+            reduction={() => p.mic.reduction(micDemo)}
+            demo={demoOf("mic")}
             onMic={(next) => {
               if (next.eq === mic.eq) return setMicSettings(next);
               remember("mic", micSound(mic));
@@ -1256,7 +1299,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             onUndoEq={undoSteps.mic?.length ? () => undo("mic") : null}
             listenOn={listening ? nameOf(listening) : null}
             testing={micTesting}
-            onTesting={setMicTesting}
+            onTesting={(on) => (setDemoOn(null), setMicTesting(on))}
             onRefresh={() => {
               engine.listOutputs().then(setDevices);
               p.mic.listMics().then(setMics, () => {});

@@ -5,7 +5,8 @@
 
 #![allow(unsafe_op_in_unsafe_fn)]
 
-use crate::engine::{apply_gain, sound, DeviceInfo, PeakMeter, PresetCell};
+use crate::demo;
+use crate::engine::{apply_gain, ramp, sound, DeviceInfo, PeakMeter, PresetCell};
 use crate::eq::{self, Eq};
 use crate::native::{at_rate, device, enumerator, format_of, id_of, CAPTURE_BUFFER_HNS, ID_PREFIX};
 use crate::spectrum::Tap;
@@ -15,7 +16,7 @@ use crate::denoise::{Denoiser, Gate, FRAME, RATE as RNNOISE_RATE};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::core::{Interface, PCWSTR};
 use windows::Win32::Devices::FunctionDiscovery::{PKEY_DeviceInterface_FriendlyName, PKEY_Device_FriendlyName};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
@@ -278,12 +279,8 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
     let mut most_lead = 0usize; // and the most: one wake without a packet is not a second of being short
     let mut patience = Patience::default();
     let mut pending: Vec<f32> = Vec::with_capacity(FRAME * 4); // mono, waiting for a whole RNNoise frame
-    let mut cleaner = MicCleaner::new(settings.strength());
-    let mut heard = settings.gain(); // the volume last applied, to ramp from
+    let mut voice = Voice::new(settings);
     let mut clean = [0f32; FRAME];
-    let mut pitch = Pitch::new(&settings.pitch.get().in_range());
-    let mut compressor = Compressor::new(&settings.compressor.get(), s.rate as f32, 1);
-    let mut eq = Eq::new(&settings.eq.get(), s.rate as f64, 1);
     let mut monitor_q: Vec<f32> = Vec::new(); // mono, waiting for the monitor
     // Evidence for a voice that sounds wrong, once a second: packets the mic reported losing, and
     // wakes that found the cable's buffer empty (it played silence to Discord until this write).
@@ -327,32 +324,11 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
                 break 'session Err(format!("mic: {e}"));
             }
         }
-        // Whole frames through RNNoise (it counts in 16-bit units), the strength's share of the raw
-        // voice added back (delayed to line up), the pitch, the compressor, the mic EQ, then out to
-        // every cable channel. The compressor sits before the EQ so a bass boost doesn't set it off, and
-        // the volume comes after it, or turning the mic up would mostly be turned back down.
-        let (strength, gain) = (settings.strength(), settings.gain());
-        if let Some(preset) = settings.eq.take_changed() {
-            eq.retune(&preset);
-        }
-        if let Some(changed) = settings.pitch.take_changed() {
-            pitch.retune(&changed.in_range());
-        }
-        if let Some(changed) = settings.compressor.take_changed() {
-            compressor.retune(&changed);
-        }
+        // Whole frames through the effects, then out to every cable channel.
         let mut q = queue.lock().unwrap();
         let mut taken = 0;
         for frame in pending.chunks_exact(FRAME) {
-            cleaner.process(frame, &mut clean, strength);
-            pitch.process(&mut clean);
-            settings.reduction.feed(&[compressor.process(&mut clean)]);
-            settings.input.feed(&[compressor.take_input()]);
-            apply_gain(&mut clean, 1, &mut heard, gain);
-            eq.process(&mut clean);
-            settings.meter.feed(&clean); // before the limiter, or nothing could tell how far over the voice went
-            eq::limit(&mut clean);
-            settings.tap(&clean, s.rate);
+            voice.process(frame, &mut clean, settings);
             q.extend(clean.iter().flat_map(|&x| std::iter::repeat_n(x, s.out_ch)));
             if s.monitor.is_some() {
                 monitor_q.extend_from_slice(&clean);
@@ -440,6 +416,120 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
     let _ = s.capture.Stop();
     let _ = CloseHandle(s.event);
     result
+}
+
+/// Everything that is done to the voice, a frame at a time at RNNoise's rate.
+struct Voice {
+    cleaner: MicCleaner,
+    pitch: Pitch,
+    compressor: Compressor,
+    eq: Eq,
+    /// The volume last applied, to ramp from.
+    heard: f32,
+}
+
+impl Voice {
+    fn new(settings: &Settings) -> Voice {
+        Voice {
+            cleaner: MicCleaner::new(settings.strength()),
+            pitch: Pitch::new(&settings.pitch.get().in_range()),
+            compressor: Compressor::new(&settings.compressor.get(), RNNOISE_RATE as f32, 1),
+            eq: Eq::new(&settings.eq.get(), RNNOISE_RATE as f64, 1),
+            heard: settings.gain(),
+        }
+    }
+
+    /// RNNoise (it counts in 16-bit units), the strength's share of the raw voice added back (delayed to
+    /// line up), the pitch, the compressor, the mic EQ. The compressor sits before the EQ so a bass boost
+    /// doesn't set it off, and the volume comes after it, or turning the mic up would mostly be turned back down.
+    fn process(&mut self, frame: &[f32], clean: &mut [f32; FRAME], settings: &Settings) {
+        if let Some(preset) = settings.eq.take_changed() {
+            self.eq.retune(&preset);
+        }
+        if let Some(changed) = settings.pitch.take_changed() {
+            self.pitch.retune(&changed.in_range());
+        }
+        if let Some(changed) = settings.compressor.take_changed() {
+            self.compressor.retune(&changed);
+        }
+        self.cleaner.process(frame, clean, settings.strength());
+        self.pitch.process(clean);
+        settings.reduction.feed(&[self.compressor.process(clean)]);
+        settings.input.feed(&[self.compressor.take_input()]);
+        apply_gain(clean, 1, &mut self.heard, settings.gain());
+        self.eq.process(clean);
+        settings.meter.feed(clean); // before the limiter, or nothing could tell how far over the voice went
+        eq::limit(clean);
+        settings.tap(clean, RNNOISE_RATE);
+    }
+}
+
+/// Plays a demo voice through the mic's effects on `output`, over and over until the session is dropped.
+/// It has a chain and `settings` of its own and knows no cable, so it can't reach the virtual microphone.
+/// `volume`: the output's, linear, asked for again and again.
+pub fn play_demo(samples: demo::Samples, output: &str, settings: Arc<Settings>, volume: impl Fn() -> f32 + Send + 'static) -> Result<Session, String> {
+    const { assert!(demo::RATE == RNNOISE_RATE) };
+    if samples.len() < FRAME {
+        return Err("the demo sound is empty".into());
+    }
+    let output = output.to_string();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stopping = stop.clone();
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let thread = std::thread::Builder::new()
+        .name("mic demo".into())
+        .spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let monitor = match unsafe { open_monitor(&output) } {
+                Ok(m) => m,
+                Err(e) => return drop(ready_tx.send(Err(e))),
+            };
+            let _ = ready_tx.send(Ok(()));
+            join_pro_audio();
+            let mut frames = DemoVoice::new(samples, &settings, volume());
+            let mut waiting: Vec<f32> = Vec::new();
+            while !stopping.load(Relaxed) {
+                while waiting.len() < MONITOR_AHEAD as usize {
+                    waiting.extend(frames.next(&settings, volume()));
+                }
+                unsafe { play_back(&monitor, &mut waiting) };
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            // Out with a fade, not a click: what is waiting, one frame down to nothing, and the time the output needs for it.
+            waiting.extend(frames.next(&settings, 0.0));
+            for _ in 0..8 {
+                unsafe { play_back(&monitor, &mut waiting) };
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let _ = unsafe { monitor.client.Stop() };
+        })
+        .map_err(|e| e.to_string())?;
+    ready_rx.recv().map_err(|_| "the demo's thread ended before it started".to_string())??;
+    Ok(Session { stop, thread: Some(thread) })
+}
+
+/// The demo voice as it is heard, frame by frame.
+struct DemoVoice {
+    samples: demo::Samples,
+    at: usize,
+    voice: Voice,
+    heard: f32,
+}
+
+impl DemoVoice {
+    fn new(samples: demo::Samples, settings: &Settings, volume: f32) -> DemoVoice {
+        DemoVoice { samples, at: 0, voice: Voice::new(settings), heard: volume }
+    }
+
+    fn next(&mut self, settings: &Settings, volume: f32) -> [f32; FRAME] {
+        let raw: [f32; FRAME] = std::array::from_fn(|i| sound(self.samples[(self.at + i) % self.samples.len()][0])); // the left side, as from a real mic
+        self.at = (self.at + FRAME) % self.samples.len();
+        let mut clean = [0f32; FRAME];
+        self.voice.process(&raw, &mut clean, settings);
+        ramp(&mut clean, 1, self.heard, volume);
+        self.heard = volume;
+        clean
+    }
 }
 
 /// Writes what the monitor has room for, keeping its buffer MONITOR_AHEAD at most. The monitor runs
@@ -583,6 +673,26 @@ impl Patience {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::peak_of;
+
+    /// No device: the frames `play_demo` writes, with the settings changed while they play.
+    #[test]
+    fn a_demo_voice_follows_the_mic_s_settings_and_fades_out() {
+        let settings = Settings::default();
+        settings.set_strength(0.0);
+        let tone = (0..4800).map(|i| [0.5 * (i as f32 * std::f32::consts::TAU / 48.0).sin(); 2]).collect(); // 1 kHz, 100 ms: it goes round
+        let mut demo = DemoVoice::new(tone, &settings, 1.0);
+        let mut peak = |settings: &Settings, volume: f32| (0..100).map(|_| peak_of(&demo.next(settings, volume))).last().unwrap();
+        assert!((peak(&settings, 1.0) - 0.5).abs() < 0.01);
+        settings.compressor.set(CompressorSettings { on: true, threshold_db: -30.0, ratio: 10.0, makeup_db: 0.0, ..Default::default() });
+        assert!(peak(&settings, 1.0) < 0.1, "the compressor holds it down");
+        assert!(settings.reduction.take() > 15.0);
+        settings.compressor.set(CompressorSettings::default());
+        settings.set_volume_db(-12.0);
+        assert!((peak(&settings, 1.0) - 0.125).abs() < 0.01, "Mic volume");
+        assert!((peak(&settings, 0.5) - 0.063).abs() < 0.01, "the output's volume");
+        assert_eq!(peak(&settings, 0.0), 0.0);
+    }
 
     #[test]
     fn extra_lead_is_eased_out_only_once_it_stays() {

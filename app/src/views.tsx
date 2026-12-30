@@ -18,6 +18,7 @@ import type { Correction, Fader, NamedPreset, Saved, SavedChannel, SavedMic, Sav
 import type { ScreenMode, ScreenSettings } from "./screen";
 import { eqIsWhy, holdLevels } from "./headroom";
 import type { LevelsNow } from "./headroom";
+import type { DemoSound } from "./demos";
 import { paintLoop } from "./paint";
 import { shortcutOf } from "./hotkeys";
 import type { Hotkey } from "./hotkeys";
@@ -436,6 +437,7 @@ export function Equalizer(p: {
   compressor?: Parameters<typeof CompressorStrip>[0];
   /** The channel's place in the mix, for the notice about full scale. `settings`: a new object whenever something that shapes the mix changes. */
   mix?: { channel: string; playing: boolean; levels(): Promise<LevelsNow>; settings: unknown };
+  demo: Parameters<typeof DemoRow>[0];
   /** Chat's noise removal; left out on every other channel. */
   noiseRemoval?: { on: boolean; strength: number; at48k: boolean; onChange(next: { on: boolean; strength: number }): void };
 }) {
@@ -682,6 +684,7 @@ export function Equalizer(p: {
         ) : null}
       </div>
 
+      <DemoRow {...p.demo} />
       {/* Chat's: RNNoise on the others' voices, before the compressor (issue #20). It runs at 48 kHz only; at another rate it reads Off and what is saved waits. */}
       {p.noiseRemoval && (
         <SliderStrip
@@ -3210,6 +3213,24 @@ function SliderStrip({ on = true, onSwitch, ...p }: Slider & { caption: string; 
   );
 }
 
+/** A sound to set the effects by, while nothing suitable plays: pick one, Play, Stop. */
+export function DemoRow(p: { sounds: DemoSound[]; picked: string; playing: boolean; /** Why it can't play now. */ blocked: string | null; caption: string; onPick(file: string): void; onPlay(on: boolean): void }) {
+  const caption = p.blocked ?? p.caption;
+  return (
+    <section className="demo-row" aria-label="Demo sound">
+      <b>Demo sound</b>
+      <small className="effect-row-caption" role="status" title={caption}>{caption}</small>
+      <select aria-label="Demo sound" value={p.picked} onChange={(e) => p.onPick(e.target.value)}>
+        {p.sounds.map((s) => <option key={s.file} value={s.file}>{s.name}</option>)}
+      </select>
+      <button className={`button demo-button${p.playing ? " is-on" : ""}`} disabled={!!p.blocked} onClick={() => p.onPlay(!p.playing)}>
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d={p.playing ? "M1 1h8v8H1z" : "M2 .5v9L9.5 5z"} /></svg>
+        {p.playing ? "Stop" : "Play"}
+      </button>
+    </section>
+  );
+}
+
 /**
  * A round "i" after a heading, with a popover that explains it. It opens on hover, on a click (which keeps it open)
  * and from the keyboard; moving off it (unless clicked), Escape or a click elsewhere closes it. Its Escape is its own,
@@ -3358,7 +3379,7 @@ function CompressorStrip(p: {
   reduction(): Promise<number>;
   onChange(settings: Compressor): void;
   /** The mic's: worded for a voice, with the voice setup, which takes the sliders' place while it runs. */
-  mic?: { voice?: Soften; setup: React.ReactNode; onSetUp(): void };
+  mic?: { /** The microphone runs: `playing` is also true while a demo voice does. */ live: boolean; voice?: Soften; setup: React.ReactNode; onSetUp(): void };
 }) {
   const { settings, mic } = p;
   const reduction = useReduction(p.reduction, p.playing && settings.on);
@@ -3391,7 +3412,7 @@ function CompressorStrip(p: {
             Set it by your voice <small>From four short takes of your voice</small>
           </span>
           {/* Works with the compressor off too: the setup switches it on. */}
-          <button className="button" disabled={!p.playing} onClick={mic.onSetUp} title={p.playing ? "Soften loud sounds, boost and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
+          <button className="button" disabled={!mic.live} onClick={mic.onSetUp} title={mic.live ? "Soften loud sounds, boost and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
             Tune to my voice
           </button>
         </div>
@@ -3685,6 +3706,7 @@ export function Mic(p: {
   listenOn: string | null;
   testing: boolean;
   onTesting(on: boolean): void;
+  demo: Parameters<typeof DemoRow>[0];
 }) {
   const [checked, setChecked] = useState(false);
   const mics = p.mics.filter((d) => !isCable(d)); // the cable's own output is what apps listen to, not a mic to clean
@@ -3828,7 +3850,7 @@ export function Mic(p: {
         )}
       </p>
 
-      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
+      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} demo={{ ...p.demo, blocked: settingUp ? "Finish Tune to my voice first" : p.demo.blocked }} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
 
       <SliderStrip title="Mic volume" caption="Use this, not Windows' slider" value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatMicVolume} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
       <SliderStrip
@@ -3848,13 +3870,14 @@ export function Mic(p: {
       <SliderStrip title="Pitch" caption="Lower also sounds bigger. Adds about 10 ms" detail="In cents, hundredths of a semitone" on={pitch.on} onSwitch={(on) => setPitch({ on })} value={pitch.cents} min={PITCH_LIMITS[0]} max={PITCH_LIMITS[1]} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(cents) => setPitch({ cents })} />
       <CompressorStrip
         settings={compressor}
-        playing={running}
+        playing={running || p.demo.playing}
         reduction={p.reduction}
         onChange={(c) => p.onMic({ ...p.mic, compressor: c })}
         mic={{
+          live: running,
           voice: p.mic.voice,
           setup: settingUp && <VoiceSetup mic={p.mic} inputLevel={p.inputLevel} outputTap={outputTap} onMic={p.onMic} onClose={() => setSettingUp(false)} />,
-          onSetUp: () => setSettingUp(true),
+          onSetUp: () => (p.demo.onPlay(false), setSettingUp(true)),
         }}
       />
       <CableCredit onSite={p.onCableSite} />

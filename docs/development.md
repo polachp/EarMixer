@@ -19,4 +19,6 @@ pwsh -File check.ps1
 
 `cd app && npm run dev` opens the UI in a browser with a mock backend and no audio. `npm run tauri:dev` builds "EarShotMixer dev", which runs beside the installed app.
 
+The demo sounds are `app/public/demo/<name>.wav`. To replace one, put your file there under the same name (any sample rate, mono or stereo; it loops, so it should start and end quietly) and build. The names in the dropdowns are in `app/src/demos.ts`. Those there now are placeholders computed by `node app/scripts/demo-sounds.mjs`, which writes over the files you name, or over all of them.
+
 [AGENTS.md](../AGENTS.md) is the working brief for people and agents: the layout, what can disturb live audio, and what finishing a change means. [architecture.md](architecture.md) has the decisions behind the design.
