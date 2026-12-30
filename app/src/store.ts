@@ -85,6 +85,17 @@ export interface SavedChannel extends Fader {
 /** Where the desktop widget was left on one monitor: from the monitor's corner, in pixels at 100 % scaling. */
 export interface WidgetPlace { monitor: string; x: number; y: number }
 
+/** The lines of the EQ graph, as its legend hides them. */
+export type GraphLine = "eq" | "correction" | "average" | "max";
+/** How the EQ graph shows things, the same on every channel and the mic. */
+export interface GraphView {
+  /** The live spectrum is on. */
+  live: boolean;
+  /** What its average covers. */
+  seconds: number;
+  hidden: GraphLine[];
+}
+
 /** The places with this one as the latest, one per monitor. */
 export const keepPlace = (places: WidgetPlace[], place: WidgetPlace) => [...places.filter((p) => p.monitor !== place.monitor), place];
 
@@ -159,6 +170,7 @@ export interface Saved {
   bypass: boolean;
   /** Play presets at full level, without their headroom cut; the limiter keeps the peaks in. */
   loud: boolean;
+  graph: GraphView;
   library: NamedPreset[];
   /** Which channel an app belongs on, by app name. Apps on the main channel aren't listed: that is where everything plays anyway. */
   assignments: Record<string, string>;
@@ -207,7 +219,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {

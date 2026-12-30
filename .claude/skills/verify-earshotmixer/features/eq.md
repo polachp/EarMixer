@@ -16,7 +16,8 @@ Load a preset into a channel, and switch the EQ off for every channel.
 - `game-presets` (issue #137): the built-in game presets switch the compressor on, a long name fits the menu, the toolbar and the strip, and a changed compressor counts as unsaved. Settings from before them: the old Footsteps becomes the new one, an own preset that is the same as a built-in one merges into it, one that differs becomes "PUBG 2" and its channel and rule follow.
 - `preset-import` (issue #52): a file with filters EarShotMixer has no type for is imported without them, and the menu stays open and says how many and which. A file it takes whole closes the menu.
 - `import-late` (issue #123): a file that is read slowly, with another preset loaded meanwhile: Undo goes back to that one.
-- `analyser` (issue #123): it paints about 30 times a second while something plays, not at all while nothing does, and the engine doesn't analyse for a page in the tray.
+- `graph-live`, `graph-live-mic` (issue #143): the Live bar (time, Reset max, Freeze, off) and the legend that hides lines, both kept over a reload. Silence (`window.silent = true`) and Freeze leave the picture as it was.
+- `analyser` (issue #123): it paints about 30 times a second while something plays, not at all while nothing does (the last picture stays), and the engine doesn't analyse for a page in the tray.
 - `demo-channel` (issue #135): the "Demo sound" row on Game, Media and Chat: every sound is decoded and handed over for its channel, and the live sound is back on another page, on closing to the tray, and when Stop comes before the file is loaded; a file that isn't a sound says so. `demo-stopped`: Play waits for the audio. `window.demo` is what plays (null: nothing).
 - `psense-retired`: settings that used the retired PSense presets keep the curve as an unsaved one and lose the rule (issue #18).
 

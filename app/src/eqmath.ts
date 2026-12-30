@@ -55,6 +55,20 @@ export function peakDb(preset: Preset): number {
   return Math.max(...[...PEAK_FREQS, ...centres].map((hz) => totalGainDb(preset, hz)));
 }
 
+/** What the Live mode of the graph shows, in dBFS per band. */
+export interface LiveLevels { average: number[]; max: number[] }
+/** With no band above this there is nothing to see, and nothing worth averaging. */
+const SILENCE_DB = -90;
+const MAX_FALL_DB = 0.5; // a second: one bang doesn't stand over the rest of the match
+
+/** The live levels `dt` seconds later. Power average over about `seconds`; silence leaves them as they were. */
+export function followLevels(was: LiveLevels | null, now: number[], dt: number, seconds: number): LiveLevels | null {
+  if (Math.max(...now) < SILENCE_DB) return was;
+  const share = 1 - Math.exp(-dt / seconds);
+  const average = was ? now.map((db, i) => 10 * Math.log10((1 - share) * 10 ** (was.average[i] / 10) + share * 10 ** (db / 10))) : now;
+  return { average, max: now.map((db, i) => Math.max(db, average[i], was ? was.max[i] - MAX_FALL_DB * dt : db)) };
+}
+
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** A typed value, in the shapes the fields show: "1200", "1.2k", "2.5 kHz", "−4.0 dB". Null: not a number (yet). */

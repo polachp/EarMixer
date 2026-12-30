@@ -1,6 +1,6 @@
 // Runnable check that the drawn curve matches the engine's filters: `npm run check`.
 import { eqIsWhy, holdLevels, shareLevels } from "./headroom.ts";
-import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, peakDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
+import { bandGainDb, combine, formatPreset, followLevels, levelMatch, loudnessDb, peakDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
 import { FLAT, channelSound, countChanges, savedSound, settled, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
@@ -25,6 +25,17 @@ near(totalGainDb({ preampDb: -3, bands: [{ kind: "peak", fc: 1000, gainDb: 6, q:
 for (const fc of [103, 3050, 9700, 17900]) near(peakDb({ preampDb: -1, bands: [{ kind: "peak", fc, gainDb: 6, q: 10 }] }), 5, `narrow band at ${fc} Hz`);
 near(peakDb({ preampDb: 0, bands: [] }), 0, "flat peaks at 0");
 if (!Number.isFinite(peakDb({ preampDb: 0, bands: [{ kind: "peak", fc: 24000, gainDb: 6, q: 1 }] }))) throw new Error("an imported band above the range doesn't break the search");
+// The graph's Live mode (issue #143).
+{
+  let live = followLevels(null, [-20, -120], 0.1, 3)!;
+  for (let i = 0; i < 30; i++) live = followLevels(live, [-60, -120], 0.1, 3)!;
+  near(live.average[0], -20 - 4.34, "after its 3 seconds a sound is down to 1/e in power");
+  near(live.max[0], -21.5, "the maximum falls half a dB a second");
+  if (followLevels(live, [-120, -95], 0.1, 3) !== live) throw new Error("silence leaves the live levels as they were");
+  if (followLevels(null, [-120, -120], 0.1, 3) !== null) throw new Error("silence is not a first reading");
+  for (let i = 0; i < 3000; i++) live = followLevels(live, [-60, -80], 0.1, 10)!;
+  if (live.max.some((db, i) => db < live.average[i])) throw new Error("the maximum is never under the average");
+}
 // Why the mix is over full scale: this channel's EQ, or something "Lower preamp" can't help with.
 const mixOf = (main: number, before: number, others = 0, correctionGain = 1) => ({ main, "main:before-eq": before, mixed: main + others, unlimited: (main + others) * correctionGain });
 if (!eqIsWhy(mixOf(1.8, 1), "main")) throw new Error("a bass boost without a preamp is the EQ");
