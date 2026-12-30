@@ -29,7 +29,8 @@ const mixerRoom = `call document.body.dataset.room = (() => {
     all(".balance-side > *").some((e) => e.offsetHeight > 20) && "a balance side wraps",
     all(".strip-out *").some((e) => box(e).right > box(e.closest(".strip-out")).right - 10) && "sticks out of the Output",
     all(".strip-col").some((e) => e.scrollHeight > e.clientHeight) && "a strip is cut",
-    new Set(all(".strip-fader").map((e) => Math.round(box(e).top) + "+" + e.offsetHeight)).size > 1 && "the faders don't line up",
+    all(".crossfade").some((e) => Math.abs(box(e).width - box(document.querySelector(".strips")).width) > 1 || box(e).top < box(document.querySelector(".strips")).bottom || Math.abs(box(e).bottom - box(document.querySelector(".strip-out")).bottom) > 1) && "the Balance isn't under the channels",
+    new Set(all(document.querySelector(".crossfade") ? ".strips .strip-fader" : ".strip-fader").map((e) => Math.round(box(e).top) + "+" + e.offsetHeight)).size > 1 && "the faders don't line up",
     innerHeight - box(document.querySelector(".strip-out")).bottom > 24 && "an empty band below",
   ].filter(Boolean);
   list.scrollTop = 0; if (wrong.length) throw new Error(innerWidth + "x" + innerHeight + ": " + wrong.join()); return Math.min(7, [...list.querySelectorAll(".app")].filter((e) => box(e).bottom <= box(list).bottom + 1).length) + "+";
@@ -224,20 +225,22 @@ export const journeys = {
     "click button[aria-label=\"Mute Chat\"]", "see .strip-in li.is-off::ChatMuted", "inview .strip-in li:nth-child(3)", "inview .strip-out .mute", "inview .crossfade", "shot output-master-changed",
     "click button[aria-label=\"Mute Output\"]", "see .strip-out.is-muted output::Muted", "shot output-master-muted",
     "go /?media", "click button.nav::Mixer", "see .strip-in li:nth-child(2)::Media", "gone .strip-in li::Chat", "shot output-master-nochat"],
-  // Issue #56: the app list had room for three or four apps, no more in a tall window, and the page stopped growing at 760 px. The Balance is in the Output now, which has to fit it at every size:
-  // no scrollbar on its channels, no wrapped name, nothing cut or sticking out, all faders in one line, the strips down to the page's end.
+  // Issue #56: the app list had room for three or four apps, no more in a tall window, and the page stopped growing at 760 px. The Balance is under the channels (issue #133), as wide as they are.
+  // At every size: no scrollbar on the Output's channels, no wrapped name, nothing cut or sticking out, the channels' faders in one line, the strips and the Balance down to the page's end.
   "mixer-room": ["go /?g535&media&chat&battery=72&apps", ...playing.slice(1), "click button.nav::Mixer", "drag li.app::Spotify >> section[aria-label=\"Media channel\"]", "see section[aria-label=\"Media channel\"] li.app::Spotify",
     ...["chrome", "VLC"].flatMap((name) => [`drag li.app::${name} >> section[aria-label="Media channel"]`, `see section[aria-label="Media channel"] li.app::${name}`]),
     ...["Discord", "Teams"].flatMap((name) => [`drag li.app::${name} >> section[aria-label="Chat channel"]`, `see section[aria-label="Chat channel"] li.app::${name}`]),
     // 0.95 towards Game + Media: the longest words a side can say.
     "click .crossfade input", "key Home", "key ArrowRight", "see .balance-side:last-child small::52 dB quieter",
-    ...[["860x600", 5], ["1040x600", 5], ["1040x661", 5], ["1040x700", 6], ["1040x800", 7], ["1040x900", 7], ["1920x1080", 7]].flatMap(([size, apps]) => [`size ${size}`, "wait 200", mixerRoom, `see body[data-room="${apps}+"]`, `shot room-${size}`]),
+    ...[["860x600", 4], ["1040x600", 3], ["1040x661", 3], ["1040x700", 4], ["1040x800", 5], ["1040x900", 6], ["1920x1080", 7]].flatMap(([size, apps]) => [`size ${size}`, "wait 200", mixerRoom, `see body[data-room="${apps}+"]`, `shot room-${size}`]),
     // The notice that the EQ is off takes height from all of it.
     "size 1040x700", "wait 300", `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.bypass = true; localStorage.setItem("freeseries", JSON.stringify(s)); })()`, "go /?g535&media&chat&battery=72&apps", "click button.nav::Mixer", "see .notice::The EQ is off",
     ...["860x600", "1040x600", "1040x661", "1040x700", "1040x761", "1040x841", "1040x900"].flatMap((size) => [`size ${size}`, "wait 200", mixerRoom, "see body[data-room$=\"+\"]", `shot room-eqoff-${size}`]),
     "click .notice button::Turn it on", "wait 300",
-    // Without Chat there is no Balance, and the Output's volume still lines up.
-    "go /?g535&media&battery=72&apps", "click button.nav::Mixer", "gone .crossfade", ...["860x600", "1040x700", "1040x900"].flatMap((size) => [`size ${size}`, "wait 200", mixerRoom, "see body[data-room$=\"+\"]", `shot room-nochat-${size}`])],
+    // Without Chat there is no Balance, and the Output's volume lines up with the channels'.
+    "go /?g535&media&battery=72&apps", "click button.nav::Mixer", "gone .crossfade", ...["860x600", "1040x700", "1040x900"].flatMap((size) => [`size ${size}`, "wait 200", mixerRoom, "see body[data-room$=\"+\"]", `shot room-nochat-${size}`]),
+    // The Balance doesn't need an output.
+    "call localStorage.clear()", "go /?media&chat", "click button.nav::Mixer", "see .mix-channels .crossfade", "gone .strip-out", "size 1040x700", "wait 200", "shot room-nooutput"],
   // Media without Chat: no balance, and a balance saved before doesn't turn anything down.
   "balance-nochat": ["go /?media", ...playing.slice(1), "see section[aria-label=\"Media channel\"]", "gone .crossfade", "gone .strip-balance::quieter", "shot balance-nochat"],
   // Panel 2026-12-22. Saving over a preset, and deleting one, lost it without a word.

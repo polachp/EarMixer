@@ -945,3 +945,11 @@ Without any output set up there is no Output panel, so there is no Balance eithe
 Checked on the mock backend: the journey `mixer-room` from 860x600 to 1920x1080, with a headset battery, with and without Chat, with the EQ off (up to 840 px the Output then leaves out its curve to make room for the notice), and apps dragged between the channels. **Not checked:** the installed app and Windows display scaling.
 
 The guided headset check's tone no longer plays in the browser preview, only in the app. The journeys already ran in a muted Chrome.
+
+## The Balance is back under the channels (2026-12-30, issue #133)
+
+The owner liked it better there than in the Output, where issue #56 had put it the day before. It is the panel it was, as wide as the channels, and it shows without an output again. The Output is back to its old width and keeps its curve while the EQ is off.
+
+The app lists pay for it at the default 1040x700: Game shows four apps again, not six. At 860x600 it shows four. Taller windows keep what issue #56 gave them: five apps at 1040x800, six at 1040x900, where it was three before.
+
+Checked on the mock backend: the journey `mixer-room` at the same sizes as before, and the default size measured against the version before issue #56 (the same heights for the lists, the faders and the Balance). **Not checked:** the installed app and Windows display scaling.
