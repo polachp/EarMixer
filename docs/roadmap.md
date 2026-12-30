@@ -979,3 +979,15 @@ The owner tunes game presets by listening, and the compressor stayed where it wa
 - The mic's presets stay EQ only. Equalizer APO text can't hold a compressor; the preset menu says so.
 
 Checked: `npm run check` (rules, apps closing in either order, old settings, a damaged file, the agent's tools) and the journeys `preset-compressor` and `preset-compressor-old`, all on the mock backend and silent. **Not checked:** anything heard, whether the switch clicks or jumps in level during a game, a real game opening and closing, and the installed app.
+
+## Revert and Save beside the preset menu (2026-12-30, issue #140)
+
+The owner asked for what HeadShift, their other project, does: an amber dot, "2 unsaved", "Revert" and "Save" left of the preset menu, only while there is something to save. It is in the toolbar of every channel and the mic, not in the Mixer's strips.
+
+- **What counts:** each band, the preamp and the compressor as one each (HeadShift counts single values). It is compared with the preset as saved, so a value put back by hand counts no more and the preset stops being "(edited)".
+- **Revert** restores the EQ and the compressor and is one Undo step. A preset without a compressor (saved before issue #138, imported) says nothing about it, so the channel remembers the one from before the first change (`compressorWas`). Settings that were already "(edited)" before this version don't have it: there Revert restores the EQ only.
+- **Save** writes into a preset of one's own. A built-in preset and Flat can't be saved into, so it opens the menu at the name field. "Save changes" in the menu stays: the Mixer has no other place for it.
+- **Not covered:** a curve an agent set, or one whose preset was deleted, has nothing to go back to, so the bar doesn't show. A compressor changed over a built-in preset or Flat still doesn't count (issue #138). Removing the last band and preamp still turns the preset into Flat; Undo brings it back.
+- No shortcut: HeadShift has none.
+
+Checked on the mock backend, silent: `npm run check`, the journeys `unsaved` and `unsaved-mic`, also at 860x600 and 1300x760. At 860 with the single channel "Everything" the preset's name is cut to a letter or two; the sidebar shows it. **Not checked:** the installed app, anything heard, and the owner's own settings.

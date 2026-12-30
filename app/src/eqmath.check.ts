@@ -1,7 +1,7 @@
 // Runnable check that the drawn curve matches the engine's filters: `npm run check`.
 import { eqIsWhy, holdLevels, shareLevels } from "./headroom.ts";
 import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, peakDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
-import { FLAT, channelSound, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
+import { FLAT, channelSound, countChanges, savedSound, settled, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
@@ -187,6 +187,21 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
   if (keepUnsaved(library, { ...edited, compressor: loud }, "unsaved") !== library) throw new Error("the same curve and compressor are kept already");
   const step1 = pushUndo([], channelSound(idle.channels.main), 0, true)[0].sound;
   if (withSound(step(idle, ["Game"]).channels.main, step1).compressor !== mine) throw new Error("undo brings the compressor back");
+
+  // Issue #140, Revert: how many things changed, what it goes back to, and that a change put back by hand is none.
+  const shooterSound = channelSound({ ...ch("Shooter"), preset: library[0].preset, compressor: library[0].compressor });
+  const changed = { ...shooterSound, presetName: "Shooter (edited)", compressor: night, preset: { preampDb: -9, bands: [...library[0].preset.bands, ...band.bands] } };
+  const back = savedSound(changed, library)!;
+  if (countChanges(changed, back) !== 3 || back.presetName !== "Shooter" || countChanges(back, shooterSound)) throw new Error(`revert: ${JSON.stringify(back)}`);
+  if (settled({ ...shooterSound, presetName: "Shooter (edited)" }, library).presetName !== "Shooter" || settled(changed, library) !== changed) throw new Error("put back by hand");
+  if (savedSound(shooterSound, library) || savedSound({ ...changed, presetName: "Gone (edited)" }, library)) throw new Error("nothing to revert to");
+  // A preset without a compressor: Revert brings the one from before the first change, and Undo and Save know it too.
+  const plain = library.find((n) => n.name === "Plain")!;
+  const first = withCompressor({ ...ch("Plain"), preset: plain.preset, compressor: mine }, night, library);
+  const second = withCompressor(first, loud, library);
+  if (savedSound(channelSound(second), library)?.compressor !== mine || countChanges(channelSound(second), savedSound(channelSound(second), library)!) !== 1) throw new Error("the compressor from before");
+  if (withCompressor(second, mine, library).presetName !== "Plain") throw new Error("the compressor put back by hand");
+  if (pushUndo([], channelSound(second), 0)[0].sound.compressorWas !== mine || withSound(second, { presetName: "Plain", preset: plain.preset }).compressorWas) throw new Error("kept for undo, gone with the next preset");
 }
 
 // Presets that follow an app: opening it loads its preset, closing it brings back the sound from before.

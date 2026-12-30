@@ -72,6 +72,8 @@ export interface SavedChannel extends Fader {
   preset: Preset;
   /** Missing: never touched, so off. A preset that carries one replaces it, any other leaves it alone. */
   compressor?: Compressor;
+  /** The compressor from before it was changed over a preset that carries none, for Revert. Missing: not changed since the preset loaded. */
+  compressorWas?: Compressor;
   /** Chat only: how much RNNoise takes out of the others' voices, 0 to 1. Belongs to the channel: no preset changes it. Read it with chatNoise. */
   noiseRemoval?: number;
   /** Chat only: whether it does; off keeps the strength. Missing: settings from before issue #92, where strength 0 or none was off. */
@@ -258,14 +260,40 @@ export function freeName(library: NamedPreset[], name: string, builtin = BUILTIN
 }
 
 /** What a preset loads over: a channel's sound, or the mic's EQ (without a compressor: the mic's belongs to no preset). */
-export type Sound = Pick<SavedChannel, "presetName" | "preset" | "agent" | "compressor">;
+export type Sound = Pick<SavedChannel, "presetName" | "preset" | "agent" | "compressor" | "compressorWas">;
 /** A channel's sound to keep: with its compressor, also when nobody has touched that. */
-export const channelSound = ({ presetName, preset, agent, compressor = DEFAULT_COMPRESSOR }: SavedChannel): Sound => ({ presetName, preset, agent, compressor });
+export const channelSound = ({ presetName, preset, agent, compressor = DEFAULT_COMPRESSOR, compressorWas }: SavedChannel): Sound => ({ presetName, preset, agent, compressor, compressorWas });
 /** The channel with this sound in it. A sound without a compressor leaves the channel's. */
-export const withSound = (channel: SavedChannel, { presetName, preset, agent, compressor }: Sound): SavedChannel => ({ ...channel, presetName, preset, agent, ...(compressor && { compressor }) });
+export const withSound = (channel: SavedChannel, { presetName, preset, agent, compressor, compressorWas }: Sound): SavedChannel => ({ ...channel, presetName, preset, agent, compressorWas, ...(compressor && { compressor }) });
 /** The channel with its compressor changed by hand or by an agent. One of the user's own presets is then edited, as after a change to its curve; a built-in one or Flat carries no compressor. */
-export const withCompressor = (channel: SavedChannel, compressor: Compressor, library: NamedPreset[]): SavedChannel =>
-  ({ ...channel, compressor, presetName: library.some((n) => n.name === channel.presetName) ? `${channel.presetName} (edited)` : channel.presetName });
+export const withCompressor = (channel: SavedChannel, compressor: Compressor, library: NamedPreset[]): SavedChannel => {
+  const own = library.find((n) => n.name === baseName(channel.presetName));
+  return settled({ ...channel, compressor, ...(own && { presetName: `${own.name} (edited)` }), ...(own && !own.compressor && { compressorWas: channel.compressorWas ?? channel.compressor ?? DEFAULT_COMPRESSOR }) }, library);
+};
+
+/** What Revert goes back to: the preset an "(edited)" sound came from, as it was saved. Null: not edited, or there is no such preset (an agent's curve, a deleted one). */
+export const savedSound = (sound: Sound, presets: NamedPreset[]): Sound | null => {
+  const named = sound.presetName.endsWith(" (edited)") && presets.find((n) => n.name === baseName(sound.presetName));
+  return named ? { presetName: named.name, preset: named.preset, compressor: named.compressor ?? sound.compressorWas ?? sound.compressor } : null;
+};
+
+/** How many things differ between two sounds: each band, the preamp and the compressor count as one. */
+export function countChanges(a: Sound, b: Sound): number {
+  const same = <T extends object>(x: T, y: T) => (Object.keys(x) as (keyof T)[]).every((key) => x[key] === y[key]);
+  const left = [...b.preset.bands];
+  for (const band of a.preset.bands) {
+    const at = left.findIndex((other) => same(band, other));
+    if (at >= 0) left.splice(at, 1);
+  }
+  const alike = b.preset.bands.length - left.length;
+  return Math.max(a.preset.bands.length, b.preset.bands.length) - alike + Number(a.preset.preampDb !== b.preset.preampDb) + Number(!!a.compressor && !!b.compressor && !same(a.compressor, b.compressor));
+}
+
+/** The sound after a change by hand: one that is back to what its preset holds is no longer "(edited)". */
+export function settled<S extends Sound>(sound: S, presets: NamedPreset[]): S {
+  const saved = savedSound(sound, presets);
+  return saved && !countChanges(sound, saved) ? { ...sound, presetName: saved.presetName, compressorWas: undefined } : sound;
+}
 /** A sound to go back to. */
 export type UndoStep = { sound: Sound; at: number; load: boolean };
 const GESTURE_MS = 700;
@@ -277,7 +305,7 @@ const GESTURE_MS = 700;
 export function pushUndo(steps: UndoStep[], sound: UndoStep["sound"], now: number, load = false): UndoStep[] {
   const last = steps[steps.length - 1];
   if (last && !load && !last.load && now - last.at < GESTURE_MS) return [...steps.slice(0, -1), { ...last, at: now }];
-  return [...steps.slice(-99), { sound: { presetName: sound.presetName, preset: sound.preset, agent: sound.agent, compressor: sound.compressor }, at: now, load }];
+  return [...steps.slice(-99), { sound: { presetName: sound.presetName, preset: sound.preset, agent: sound.agent, compressor: sound.compressor, compressorWas: sound.compressorWas }, at: now, load }];
 }
 
 /** The list of outputs after the user changed it. What a removed one had set up is kept, and comes back with it. */
@@ -542,7 +570,7 @@ export function importSettings(text: string): Saved {
     all(devices.map((d) => d.earTest), { date: "", points: [{}] }) &&
     all(next.channels, { ...DEFAULT_CHANNEL, preset }) &&
     all(next.held, [{ app: "", preset: "", before: { presetName: "", preset } }]) &&
-    all([...Object.values(next.channels), ...next.library, ...Object.values(next.held).flat().map((h) => h.before)].map((s) => s.compressor), DEFAULT_COMPRESSOR) &&
+    all([...Object.values(next.channels), ...next.library, ...Object.values(next.held).flat().map((h) => h.before)].flatMap((s) => [s.compressor, (s as Sound).compressorWas]), DEFAULT_COMPRESSOR) &&
     all(next.batteryAlerts, [0]) &&
     all(next.lowTold, 0) &&
     all(next.assignments, "") &&

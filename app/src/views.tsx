@@ -716,6 +716,24 @@ function OverNotice(p: { what: string; db: number; sounds: "distorted" | "squash
   );
 }
 
+/** The unsaved changes to a preset, left of its menu in the toolbar. */
+export function Unsaved(p: { count: number; /** A preset of the user's own: Save writes into it. Else it opens the menu, for a name. */ own: boolean; onRevert(): void; onSave(): void }) {
+  return (
+    <div className="unsaved" role="group" aria-label="Unsaved changes">
+      <span className="unsaved-count">
+        {p.count}
+        <span className="unsaved-word"> unsaved</span>
+      </span>
+      <button className="link link-quiet" onClick={p.onRevert}>
+        Revert
+      </button>
+      <button className="button" onClick={p.onSave} title={p.own ? undefined : "Save as a preset of your own"}>
+        Save
+      </button>
+    </div>
+  );
+}
+
 /**
  * A channel's presets or the mic's, opened from its toolbar: pick one, save the current sound, import, copy.
  * A popover rather than a page, so choosing a sound never takes you away from the curve it changes.
@@ -840,7 +858,8 @@ export function PresetPicker(p: {
     <div className={`picker-anchor${p.strip ? " is-strip" : ""}`}>
       <button ref={trigger} className="button preset-trigger" aria-label={p.strip ? `Preset for ${p.label}: ${p.current}` : undefined} aria-haspopup="dialog" aria-expanded={p.open} onClick={() => p.onOpen(!p.open)}>
         {!p.strip && <span className="preset-trigger-label">Preset</span>}
-        <span className="preset-trigger-name">{p.current}</span>
+        {/* On a page the unsaved bar beside it says that it is edited (Unsaved). */}
+        <span className="preset-trigger-name">{!p.strip && all.some((n) => n.name === base) ? base : p.current}</span>
         <svg className="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
       </button>
       {p.open && (
