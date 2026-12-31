@@ -2730,10 +2730,9 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   gap: 16px;
   min-height: 0;
   padding: 20px 28px 20px;
-  /* A taller window goes to the app lists first; the curves and the faders take a quarter each, up to a cap. */
+  /* A taller window goes to the app lists; the curves take a quarter of it, up to a cap. */
   --taller: calc((100vh - 700px) / 4);
   --curve: clamp(44px, 44px + var(--taller), 96px);
-  --fader: min(125px + var(--taller), 200px);
 }
 
 /* The channels with their balance on one side, the Output they all go into on the other. */
@@ -2767,7 +2766,7 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(34px, 1fr) var(--fader) auto;
+  grid-template-rows: auto auto minmax(34px, 1fr) auto auto;
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--line);
@@ -2991,61 +2990,70 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
 }
 
 .strip-fader {
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-  min-height: 0;
-  padding: 6px 0;
+  container-type: inline-size;
+  margin-top: -8px; /* the line for the balance, mostly blank, is distance enough */
 }
 
+/* -36 and -12: a narrow strip has no room for every label. */
+@container (max-width: 134px) {
+  .meter-scale span:nth-child(even) {
+    display: none;
+  }
+}
+
+/* The cap's middle travels 6px in from each end: the meter and the scale start and end there too. */
 .meter-scale {
   position: relative;
-  width: 16px;
-  margin-right: -8px;
+  display: block;
+  height: 14px;
+  margin: 3px 6px 0;
   font-size: 11px;
+  line-height: 14px;
   color: var(--faint);
 }
 
 .meter-scale span {
   position: absolute;
-  right: 0;
-  transform: translateY(-50%);
-}
-
-.meter-scale span:first-child {
-  transform: none;
+  transform: translateX(-50%);
 }
 
 .meter {
   position: relative;
-  width: 6px;
+  display: block;
+  height: 6px;
   border-radius: 3px;
   background: var(--well);
   overflow: hidden;
 }
 
-/* The colours are fixed to the scale and the bar is revealed from the bottom, so red only ever
+.strip-fader .meter {
+  margin: 2px 6px 0;
+}
+
+/* The colours are fixed to the scale and the bar is revealed from the left, so red only ever
    shows when the level is actually up there. */
 .meter-bar {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, var(--channel) 0 72%, var(--amber) 88%, var(--red) 100%);
-  clip-path: inset(100% 0 0 0);
+  background: linear-gradient(to right, var(--channel) 0 72%, var(--amber) 88%, var(--red) 100%);
+  clip-path: inset(0 100% 0 0);
 }
 
 .fader {
-  position: relative;
-  writing-mode: vertical-lr;
-  direction: rtl;
+  display: block;
   appearance: none;
-  width: 30px;
-  height: 100%;
+  width: 100%;
+  height: 24px;
   margin: 0;
   background: none;
 }
 
+.fader:focus-visible {
+  outline-offset: 0; /* clear of the meter */
+}
+
 .fader::-webkit-slider-runnable-track {
-  width: 4px;
+  height: 4px;
   border-radius: 2px;
   background: var(--well);
 }
@@ -3053,18 +3061,16 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
 /* A fader cap: a flat bar to line up against the scale. */
 .fader::-webkit-slider-thumb {
   appearance: none;
-  width: 24px;
-  height: 12px;
-  margin-left: -10px;
+  width: 12px;
+  height: 22px;
+  margin-top: -9px;
   border-radius: 3px;
   background: var(--ink);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
 }
 
 .strip-foot {
-  min-height: 45px;
   display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding-top: 12px;
@@ -3074,6 +3080,7 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
 .strip-foot output {
   font-size: 22px;
   font-weight: 400;
+  line-height: 28px; /* Mute's height */
   white-space: nowrap;
 }
 
@@ -3158,11 +3165,6 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   flex: 0 0 200px;
   border-color: var(--line-3);
   background: var(--raise);
-}
-
-/* Taller than the strips by the balance: part goes to the fader, the rest to the list of channels. */
-.mix-channels:has(.crossfade) + .strip-out {
-  grid-template-rows: auto auto minmax(34px, 1fr) calc(var(--fader) + 27px) auto;
 }
 
 /* The arrow from the channels, in the middle of the gap. */
@@ -3314,8 +3316,7 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
 }
 
 .meter-wide {
-  display: block; /* .meter is a span: on its own it needs a box */
-  width: auto;
+  --channel: var(--mic);
   height: 4px;
 }
 
@@ -3336,10 +3337,6 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   border-top: 2px solid var(--dim);
   font-style: normal;
   text-align: center;
-}
-
-.meter-wide .meter-bar {
-  background: linear-gradient(to right, var(--mic) 0 72%, var(--amber) 88%, var(--red) 100%);
 }
 
 /* The equalizer inside a page (the mic EQ) has no window height to fill: give its graph one. */
@@ -3455,19 +3452,8 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   }
 }
 
-/* The "EQ is off" notice takes 61px from the strips: the faders give some of it. */
-@media (max-height: 840px) {
-  .console.is-bypassed {
-    --fader: clamp(76px, 100px + var(--taller), 200px);
-  }
-}
-
 @media (max-height: 660px) {
-  /* The balance takes height from the channels: its padding shrinks, and the faders leave the rest to the app lists. */
-  .console {
-    --fader: 80px;
-  }
-
+  /* The balance takes height from the channels: its padding shrinks. */
   .crossfade {
     padding: 8px 14px;
   }
@@ -3552,11 +3538,6 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
 
   .strip-in li {
     height: 22px;
-  }
-
-  /* -12 and -36: a short meter has no room for every label. */
-  .meter-scale span:nth-child(even) {
-    display: none;
   }
 }
 

@@ -36,16 +36,24 @@ const mixerRoom = `call document.body.dataset.room = (() => {
   list.scrollTop = 0; if (wrong.length) throw new Error(innerWidth + "x" + innerHeight + ": " + wrong.join()); return Math.min(7, [...list.querySelectorAll(".app")].filter((e) => box(e).bottom <= box(list).bottom + 1).length) + "+";
 })()`.replace(/\n\s*/g, " ");
 
-// Drags a strip's fader from the middle up to 0 dB, down to −∞ and back, and throws if anything in the Mixer moved or the volume jumped against the pointer.
+// Drags a strip's fader from the middle right to 0 dB, left to −∞ and back, and throws if anything in the Mixer moved or the volume jumped against the pointer.
 const fader = (strip) => [`call (() => {
   const el = document.querySelector('${strip} .fader'), text = "output, .strip-in small", rect = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
   const look = () => [...document.querySelectorAll(".strip-col *")].filter((e) => !e.matches(".meter-bar")).map((e) => e.matches(text) ? rect(e).filter((_, i) => i % 2) : rect(e)).join("|");
   const before = look(), seen = window.seen = { values: [], moved: "" };
   el.addEventListener("input", () => { seen.values.push(el.valueAsNumber); requestAnimationFrame(() => look() === before || (seen.moved ||= document.querySelector('${strip} output').textContent)); });
-})()`.replace(/\n\s*/g, " "), `drag ${strip} .fader >> ${strip} .strip-eq >> ${strip} .strip-foot >> ${strip} .strip-eq`, "wait 50", `call (() => {
-  const { values, moved } = window.seen, low = values.indexOf(0), rises = (list) => list.every((v, i) => !i || v >= list[i - 1]), top = values.indexOf(1);
+})()`.replace(/\n\s*/g, " "), `drag ${strip} .fader >> .window-controls button:last-child >> .brand >> .window-controls button:last-child`, "wait 50", `call (() => {
+  const { values, moved } = window.seen, low = values.indexOf(-60), rises = (list) => list.every((v, i) => !i || v >= list[i - 1]), top = values.indexOf(0);
   if (moved) throw new Error("${strip.replace(/"/g, "'")} at " + innerWidth + ": the strip moves at " + moved);
-  if (top < 0 || low < top || values.at(-1) !== 1 || !rises(values.slice(top, low + 1).reverse()) || !rises(values.slice(low))) throw new Error("the volume jumps: " + values.join());
+  if (top < 0 || low < top || values.at(-1) !== 0 || !rises(values.slice(top, low + 1).reverse()) || !rises(values.slice(low))) throw new Error("the volume jumps: " + values.join());
+})()`.replace(/\n\s*/g, " ")];
+// Pulls a strip's cap to marks of its scale: the volume is that mark's, the meter spans the same scale, and no two marks touch.
+const scaleFits = (strip) => [...["0", "−24", "−48"].flatMap((mark) => [`drag ${strip} .fader >> ${strip} .meter-scale span::${mark}`, `call (() => {
+  const { valueAsNumber: at } = document.querySelector('${strip} .fader'); if (Math.abs(at - ${mark.replace("−", "-")}) > 0.5) throw new Error(innerWidth + ": at the mark ${mark} the volume is " + at);
+})()`.replace(/\n\s*/g, " ")]), `call (() => {
+  const box = (e) => e.getBoundingClientRect(), m = box(document.querySelector('${strip} .meter')), marks = [...document.querySelectorAll('${strip} .meter-scale span')].filter((e) => e.offsetWidth);
+  for (const e of marks) { const r = box(e), want = m.right + (parseInt(e.textContent.replace("−", "-")) / 60) * m.width; if (Math.abs((r.left + r.right) / 2 - want) > 0.6) throw new Error(innerWidth + ": the mark " + e.textContent + " is off the meter"); }
+  const gap = Math.min(...marks.slice(1).map((e, i) => box(e).left - box(marks[i]).right)); if (gap < 4) throw new Error(innerWidth + ": marks " + gap + " px apart");
 })()`.replace(/\n\s*/g, " ")];
 // Keeps where the faders are, and throws if they are anywhere else later.
 const fadersAt = "[...document.querySelectorAll('.fader')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.height].map(Math.round); }).join('|')";
@@ -282,7 +290,7 @@ export const journeys = {
     ...["Discord", "Teams"].flatMap((name) => [`drag li.app::${name} >> section[aria-label="Chat channel"]`, `see section[aria-label="Chat channel"] li.app::${name}`]),
     // 0.95 towards Game + Media: the longest words a side can say.
     "click .crossfade input", "key Home", "key ArrowRight", "see .balance-side:last-child small::52 dB quieter",
-    ...[["860x600", 4], ["1040x600", 3], ["1040x661", 3], ["1040x700", 4], ["1040x800", 5], ["1040x900", 6], ["1920x1080", 7]].flatMap(([size, apps]) => [`size ${size}`, "wait 200", mixerRoom, `see body[data-room="${apps}+"]`, `shot room-${size}`]),
+    ...[["860x600", 5], ["1040x600", 5], ["1040x661", 5], ["1040x700", 6], ["1040x800", 7], ["1040x900", 7], ["1920x1080", 7]].flatMap(([size, apps]) => [`size ${size}`, "wait 200", mixerRoom, `see body[data-room="${apps}+"]`, `shot room-${size}`]),
     // The notice that the EQ is off takes height from all of it.
     "size 1040x700", "wait 300", `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.bypass = true; localStorage.setItem("freeseries", JSON.stringify(s)); })()`, "go /?g535&media&chat&battery=72&apps", "click button.nav::Mixer", "see .notice::The EQ is off",
     ...["860x600", "1040x600", "1040x661", "1040x700", "1040x761", "1040x841", "1040x900"].flatMap((size) => [`size ${size}`, "wait 200", mixerRoom, "see body[data-room$=\"+\"]", `shot room-eqoff-${size}`]),
@@ -410,7 +418,7 @@ export const journeys = {
     "hover button.preset-row::Mine", "click button[aria-label=\"Delete Mine\"]", "see .preset-lost::Deleted “Mine” and its unsaved changes.", "gone button.preset-row::Mine", "click .preset-lost button::Undo", "see button.preset-row::Mineunsaved", "click button.preset-row::Mine", "see .unsaved-count::1", "value input[aria-label=\"Band 1 gain\"] >> +5.0 dB"],
   // Copies earlier versions made stay until one click; one that plays stays then too.
   "unsaved-old-copies": [...playing, `call (() => { const s = JSON.parse(localStorage.freeseries); const preset = { preampDb: 0, bands: [{ kind: "peak", fc: 1000, gainDb: 3, q: 1 }] };
-      s.library = ["Mine", "Flat (unsaved)", "Footsteps (unsaved 2)", "Flat (before agent)", "Mine (before app closed)"].map((name) => ({ name, preset })); s.channels.main = { ...s.channels.main, presetName: "Flat (unsaved)", preset }; localStorage.freeseries = JSON.stringify(s); })()`,
+      s.library = ["Mine", "Flat (unsaved)", "Footsteps (unsaved 2)", "Flat (before agent)", "Mine (before app closed)"].map((name) => ({ name, preset })); s.channels.main = { volume: 1, muted: false, ...s.channels.main, presetName: "Flat (unsaved)", preset }; localStorage.freeseries = JSON.stringify(s); })()`,
     "go /", "click button.nav::Everything", "click button.preset-trigger", "see button.preset-row::Footsteps (unsaved 2)", "inview .popover h3 button.link", "shot unsaved-old-copies", "click .popover h3 button.link::Remove 3 old copies", "see .preset-lost::Removed 3 old copies.", "gone button.preset-row::Footsteps (unsaved 2)", "gone button.preset-row::(before",
     "see button.preset-row::Flat (unsaved)", "see button.preset-row::Mine", "gone .popover h3 button.link", "click .preset-lost button::Undo", "see button.preset-row::Footsteps (unsaved 2)", "see .popover h3 button.link::Remove 3"],
   // Issue #138: settings from before it. A game's EQ-only preset is tuned while it runs and saved back with one button; closing the game brings the old compressor back.
@@ -498,7 +506,7 @@ export const journeys = {
     "hover button[aria-label=\"How to use the graph\"]", "see .info-tip::Right-click a point", "inview .info-tip", "shot eq-info", "key Escape", "gone .info-tip",
     "click .eq-advanced summary", "gone .eq-preamp", "see .bands-side button::Add band", "gone .bands-side button::Undo", "value input[aria-label=Preamp] >> −4.1 dB"],
   // Issues #88 and #90: the notice is measured on the mix right before the limiter. A hot curve alone says nothing; "Lower preamp" only when the EQ is why; not in Loud.
-  "eq-loud-notice": [...playing, `call ${tenBands("P.preampDb = 6; s.channels.main = { ...s.channels.main, presetName: 'Hot', preset: P }")}`, "go /", "click button.nav::Everything", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-hot-curve-quiet",
+  "eq-loud-notice": [...playing, `call ${tenBands("P.preampDb = 6; s.channels.main = { volume: 1, muted: false, ...s.channels.main, presetName: 'Hot', preset: P }")}`, "go /", "click button.nav::Everything", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-hot-curve-quiet",
     mixOver({ main: 1.8, before: 1 }), "see .eq-notice::The sound peaked +5.1 dB above full scale", "see .eq-notice button::Lower preamp to −0.1 dB", "inview .eq-notice button", "shot eq-headroom-notice",
     "click button.nav::Settings", "pick select[aria-label=\"Level, every channel\"] >> Loud", "click button.nav::Everything", "gone .eq-notice .notice", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-loud-notice", "click button.nav::Settings", "pick select[aria-label=\"Level, every channel\"] >> Headroom", "click button.nav::Everything", "see .eq-notice button::Lower preamp",
     "call (() => { window.mockMix = undefined; })()", "click .eq-notice button::Lower preamp", "gone .eq-notice .notice", "see .eq-preamp::Preamp −0.1 dB"],
@@ -528,7 +536,7 @@ export const journeys = {
     "call window.mockVoice(2)", "see .eq-notice::Your voice peaked +2.0 dB above full scale", "hover .eq-notice button", "shot mic-eq-loudest", "click .eq-notice button::Lower Mic volume to 3 dB quieter", "see section[aria-label=\"Mic volume\"] output::3 dB quieter", "gone .eq-notice .notice", "gone .bands-preamp", "see .eq-advanced:not([open])",
     "click button[aria-label=\"How to use the graph\"]", "see .info-tip::Double-click a point", "inview .info-tip", "shot mic-eq-info", "key Escape", "gone .info-tip"],
   // Ten bands: the one picked on the graph before opening is the column in view after it.
-  "eq-ten": [...playing, `call ${tenBands("s.channels.main = { ...s.channels.main, presetName: 'Ten', preset: P }")}`, "go /", "click button.nav::Everything", "see .handle[aria-label=\"Band 10\"]",
+  "eq-ten": [...playing, `call ${tenBands("s.channels.main = { volume: 1, muted: false, ...s.channels.main, presetName: 'Ten', preset: P }")}`, "go /", "click button.nav::Everything", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "see .eq-advanced:not([open])", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "shot eq-ten"],
   "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "inview .eq-advanced", "shot mic-eq-ten"],
@@ -541,14 +549,14 @@ export const journeys = {
     "click button.nav::Devices", "see .preset-labels::Footsteps", "click button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels",
     "click .group-below button.link::Add", "see .preset-labels::Footsteps", "shot output-back"],
   // Issue #74: a volume over everything on the Output card. It leaves the channels alone, survives a reload, and a muted Output is said where the silence would puzzle.
-  "output-volume": [...playing, "click button.nav::Mixer", "see section[aria-label=Output] output::0.0 dB", "call document.querySelector('input[aria-label=\"Output volume\"]').focus()", ...Array(20).fill("key ArrowDown"),
-    "value input[aria-label=\"Output volume\"] >> 0.8", "see section[aria-label=Output] output::−3.9 dB", "see section[aria-label=\"Everything channel\"] output::0.0 dB",
-    "call document.body.dataset.gain = [window.outputVolume.toFixed(2), window.plan.channels[0].volume].join()", "see body[data-gain=\"0.64,1\"]", "shot output-volume",
-    "go /", "click button.nav::Mixer", "value input[aria-label=\"Output volume\"] >> 0.8", "click button[aria-label=\"Mute Output\"]", "see section[aria-label=Output].is-muted output::Muted",
+  "output-volume": [...playing, "click button.nav::Mixer", "see section[aria-label=Output] output::0.0 dB", "call document.querySelector('input[aria-label=\"Output volume\"]').focus()", ...Array(8).fill("key ArrowDown"),
+    "value input[aria-label=\"Output volume\"] >> -4", "see input[aria-label=\"Output volume\"][aria-valuetext=\"−4.0 dB\"]", "see section[aria-label=Output] output::−4.0 dB", "see section[aria-label=\"Everything channel\"] output::0.0 dB",
+    "call document.body.dataset.gain = [window.outputVolume.toFixed(2), window.plan.channels[0].volume].join()", "see body[data-gain=\"0.63,1\"]", "shot output-volume",
+    "go /", "click button.nav::Mixer", "value input[aria-label=\"Output volume\"] >> -4", "click button[aria-label=\"Mute Output\"]", "see section[aria-label=Output].is-muted output::Muted",
     "call document.body.dataset.gain = window.outputVolume", "see body[data-gain=\"0\"]", "shot output-muted",
     "click button.nav::Devices", "click .row:has(.row-title) button.link::Start", "see .notice::The Output is muted", "see button:disabled::Start the test", "shot output-muted-ear",
     "click button.nav::Everything", "see .eq-notice::Output is muted", "shot output-muted-channel", "click .eq-notice button::Unmute it", "gone .eq-notice .notice",
-    "click button.nav::Mixer", "see section[aria-label=Output] output::−3.9 dB", "dblclick input[aria-label=\"Output volume\"]", "see section[aria-label=Output] output::0.0 dB"],
+    "click button.nav::Mixer", "see section[aria-label=Output] output::−4.0 dB", "dblclick input[aria-label=\"Output volume\"]", "see section[aria-label=Output] output::0.0 dB"],
   muted: [...playing, "click button[aria-label=\"Mute Everything\"]", "see button.nav::Muted", "click button.nav::Everything", "see .eq-notice::is muted", "shot muted", "click .eq-notice button::Unmute it", "gone .eq-notice .notice"],
   // The mic is live whether or not anything plays: "Stopped" alone read as "nobody hears me".
   "mic-alone": ["go /", "click button.nav::Mic", "click button.link::Add", "see section[aria-label=\"Mic test\"] button:disabled", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see button.status::Playback stopped", "shot mic-alone",
@@ -607,10 +615,19 @@ export const journeys = {
     "size 860x600", "wait 200", keepFaders, "call apps.close('chrome')", "gone li.app::chrome", fadersStay("an app leaves"), "call apps.open('chrome')", "see li.app::chrome", fadersStay("an app appears"),
     "call apps.close('Spotify')", "gone .past-apps", fadersStay("the line above goes"), "call apps.open('Spotify')", "see .past-apps", fadersStay("the line above appears"),
     "call apps.close('Spotify')", "gone .past-apps", "call apps.fail(true)", "see .notice::The audio service", fadersStay("the app list fails"), "shot fader-list-fails", "call apps.fail(false)", "gone .notice::The audio service", fadersStay("it works again")],
+  // Issue #179: slider, meter and marks share one scale in dB. A saved -80 dB stays as it is until it is moved; the keys step by 0.5 and 6 dB.
+  "fader-scale": ["go /?media&chat", ...playing.slice(1), "click button.nav::Mixer",
+    ...["1040x700", "860x600", "1920x1200", "981x700@1.5", "860x600@1.5"].flatMap((size) => [`size ${size}`, "wait 200", ...["Game channel", "Output"].flatMap((name) => scaleFits(`section[aria-label="${name}"]`)), "shot scale-" + size.replace("@", "-at-")]),
+    "wait 400", "call (() => { const s = JSON.parse(localStorage.freeseries); s.channels.main.volume = 0.01; localStorage.freeseries = JSON.stringify(s); })()", "go /?media&chat", "click button.nav::Mixer",
+    "see section[aria-label=\"Game channel\"] output::−80.0 dB", "value input[aria-label=\"Game volume\"] >> -59.5", "size 1040x700", "click button[aria-label=\"Mute Game\"]", "click button[aria-label=\"Mute Game\"]", "wait 400",
+    "call (() => { const { volume } = JSON.parse(localStorage.freeseries).channels.main; if (volume !== 0.01) throw new Error(`-80 dB became ${volume}`); })()", "shot scale-quiet",
+    "call document.querySelector('input[aria-label=\"Game volume\"]').focus()", "key ArrowLeft", "see section[aria-label=\"Game channel\"] output::−∞ dB", "see input[aria-label=\"Game volume\"][aria-valuetext=Off]", "key ArrowRight", "see section[aria-label=\"Game channel\"] output::−59.5 dB",
+    "key End", "see section[aria-label=\"Game channel\"] output::0.0 dB", "key PageDown", "see section[aria-label=\"Game channel\"] output::−6.0 dB", "key ArrowUp", "see section[aria-label=\"Game channel\"] output::−5.5 dB", "key PageUp", "see section[aria-label=\"Game channel\"] output::0.0 dB",
+    "key Home", "see section[aria-label=\"Game channel\"] output::−∞ dB", "shot scale-off", "dblclick input[aria-label=\"Game volume\"]", "see section[aria-label=\"Game channel\"] output::0.0 dB"],
   // Issue #123: a drag. Its first step is saved at once, then four a second, and always the last one, also when the page goes away or into the tray.
-  "save-drag": [...playing, "click button.nav::Mixer", "wait 400", `call (async () => { ${setRange} const el = document.querySelector('input[aria-label="Everything volume"]') ?? document.querySelector('.strip-fader input'), saves = [], put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'freeseries') saves.push(JSON.parse(v).channels.main.volume); return put.call(this, k, v); }; window.plans = []; for (let i = 1; i <= 60; i++) { set(el, 1 - i / 100); await wait(8); if (i === 1 && saves[0] !== 0.99) throw new Error('the first step waits'); } const during = saves.length, plans = window.plans.length; await wait(400); Storage.prototype.setItem = put; if (during > 8 || saves.at(-1) !== 0.4) throw new Error(\`\${during} saves, the last \${saves.at(-1)}\`); if (plans > 40 || Math.abs(window.plans.at(-1).channels[0].volume - 0.16) > 1e-6) throw new Error(\`\${plans} plans, the last \${window.plans.at(-1).channels[0].volume}\`); })()`,
-    `call (async () => { ${setRange} const el = document.querySelector('.strip-fader input'); set(el, 0.7); await wait(20); set(el, 0.3); await wait(20); location.reload(); })()`, "wait 1000", "see button.status::Playing on", "click button.nav::Mixer", "value .strip-fader input >> 0.3",
-    hidden(true), `call (async () => { ${setRange} const el = document.querySelector('.strip-fader input'); for (const v of [0.6, 0.5, 0.45]) { set(el, v); await wait(20); } const { volume } = JSON.parse(localStorage.freeseries).channels.main; if (volume !== 0.45) throw new Error(\`saved \${volume}\`); })()`],
+  "save-drag": [...playing, "click button.nav::Mixer", "wait 400", `call (async () => { ${setRange} const el = document.querySelector('input[aria-label="Everything volume"]') ?? document.querySelector('.strip-fader input'), saves = [], put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'freeseries') saves.push(JSON.parse(v).channels.main.volume); return put.call(this, k, v); }; window.plans = []; for (let i = 1; i <= 60; i++) { set(el, -i / 2); await wait(8); if (i === 1 && saves[0] !== 10 ** (-0.5 / 40)) throw new Error('the first step waits'); } const during = saves.length, plans = window.plans.length; await wait(400); Storage.prototype.setItem = put; if (during > 8 || saves.at(-1) !== 10 ** (-30 / 40)) throw new Error(\`\${during} saves, the last \${saves.at(-1)}\`); if (plans > 40 || Math.abs(window.plans.at(-1).channels[0].volume - 10 ** (-30 / 20)) > 1e-6) throw new Error(\`\${plans} plans, the last \${window.plans.at(-1).channels[0].volume}\`); })()`,
+    `call (async () => { ${setRange} const el = document.querySelector('.strip-fader input'); set(el, -6); await wait(20); set(el, -20); await wait(20); location.reload(); })()`, "wait 1000", "see button.status::Playing on", "click button.nav::Mixer", "value .strip-fader input >> -20",
+    hidden(true), `call (async () => { ${setRange} const el = document.querySelector('.strip-fader input'); for (const v of [-9, -12, -14]) { set(el, v); await wait(20); } const { volume } = JSON.parse(localStorage.freeseries).channels.main; if (volume !== 10 ** (-14 / 40)) throw new Error(\`saved \${volume}\`); })()`],
   // Issue #143: the Live bar and the legend, the same on every channel and the mic, and both kept over a restart. Silence and Freeze leave the picture.
   "graph-live": [...playing, `call ${liveSeed}`, "go /", "click button.nav::Everything", "see .graph-legend button::Headphone correction", "see .graph-legend button::Everything average", "wait 1500", analyser("drawn && paints >= 6"), "shot graph-live",
     "call window.silent = true", "wait 100", analyser("drawn && paints === 0"), "shot graph-live-silence", "call window.silent = false", "wait 100", analyser("drawn && paints >= 6"),
