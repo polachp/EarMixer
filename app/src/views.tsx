@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, Snapshot, StartupApi, Status } from "./api";
 import { lastUsed } from "./agent";
+import { AGENTS, agentSetup } from "./agentsetup";
 import type { AgentUse } from "./agent";
 import { CABLE_FAILED, unchanged } from "./api";
 import EqGraph from "./EqGraph";
@@ -2062,7 +2063,8 @@ export function Settings(p: {
   onHotkey(action: HotkeyAction, keys: string): void;
   widget: boolean;
   onWidget(on: boolean): void;
-  agent: { on: boolean; url: string | null; token: string; error: string | undefined; used: AgentUse };
+  agent: { on: boolean; url: string | null; token: string; chosen: string; error: string | undefined; used: AgentUse };
+  onChooseAgent(id: string): void;
   onAgent(enabled: boolean): void;
   settings: Saved;
   /** The file the settings were just imported from. */
@@ -2080,7 +2082,7 @@ export function Settings(p: {
   const { about, updates } = p;
   const updateState = updates.check === "failed" ? "Could not check with GitHub" : updates.check === null && updates.upToDate ? "Up to date" : "";
   const [error, setError] = useState<string>();
-  /** How often the command was copied, 0 again two seconds after the last time. */
+  /** How often the agent's setup was copied, 0 again two seconds after the last time. */
   const [copied, setCopied] = useState(0);
   useEffect(() => {
     if (!copied) return;
@@ -2105,7 +2107,8 @@ export function Settings(p: {
     onRecording(recording !== null);
     return () => onRecording(false);
   }, [onRecording, recording]);
-  const connect = p.agent.url && `claude mcp add --transport http earshotmixer ${p.agent.url} --header "Authorization: Bearer ${p.agent.token}"`;
+  const agentUrl = p.agent.url;
+  const chosen = agentSetup(p.agent.chosen);
   useEffect(() => {
     p.startup.startsWithWindows().then(setEnabled, (e) => setError(String(e)));
   }, [p.startup]);
@@ -2233,24 +2236,43 @@ export function Settings(p: {
             looks up your headphones' correction. It can't install anything or touch other apps, and only programs on this PC with the token can
             connect. Your unsaved changes stay with their preset when it loads something else.
           </p>
-          {p.agent.url && (
-            <p>
-              Any other MCP client: <span className="row-selectable">{p.agent.url}</span> with the header <span className="row-selectable">Authorization: Bearer {p.agent.token}</span>
-            </p>
-          )}
         </SwitchRow>
-        {connect && (
+        {agentUrl && (
           <li className="row">
             <span className="row-title">
-              Connect Claude Code
+              <InfoTip text="Connect an AI agent">
+                <p>Choose your agent and copy.</p>
+                <p className="row-selectable">{chosen.where(agentUrl)}</p>
+                <p>Does the file have "mcpServers" already? Then add only the "earshotmixer" part inside it.</p>
+              </InfoTip>
               {/* The hint lies over the state line, which keeps its place, so the row's height stays. */}
               <span className={`copy-lines${copied ? " is-copied" : ""}`}>
                 <LastUsed used={p.agent.used} />
-                <small role="status">{copied ? "Paste it into a terminal" : ""}</small>
+                <small role="status">{copied ? chosen.put : ""}</small>
               </span>
             </span>
-            <button className="button copy-button" onClick={() => navigator.clipboard.writeText(connect).then(() => setCopied((n) => n + 1))}>
-              {copied ? "Copied" : "Copy command"}
+            <select
+              className="agent-choice"
+              aria-label="Agent to connect"
+              aria-description={chosen.where(agentUrl)}
+              value={chosen.id}
+              onChange={(e) => {
+                setCopied(0);
+                p.onChooseAgent(e.target.value);
+              }}
+            >
+              {AGENTS.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <button
+              className="button copy-button"
+              aria-description={`Copies the ${chosen.command ? "command" : "settings entry"} that adds EarShotMixer to: ${chosen.name}. ${chosen.where(agentUrl)}`}
+              onClick={() => navigator.clipboard.writeText(chosen.text(agentUrl, p.agent.token)).then(() => setCopied((n) => n + 1))}
+            >
+              {copied ? "Copied" : chosen.command ? "Copy command" : "Copy settings"}
             </button>
           </li>
         )}

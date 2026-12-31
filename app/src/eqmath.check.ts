@@ -396,6 +396,31 @@ if ((await rpc("tools/call", { name: "nope" })).error.code !== -32602) throw new
   if (lines !== "Nobody has used it yet|Last used by Claude Code, 2 min ago|Last used 2 min ago|Last used just now|Last used just now|Last used 59 min ago|Last used 1 h ago|Last used 1 day ago|Last used 2 days ago") throw new Error(`state line: ${lines}`);
 }
 
+// Issue #182: what each agent gets, read back the way a shell, a JSON and a TOML reader would.
+import { AGENTS, agentSetup } from "./agentsetup.ts";
+{
+  const url = "http://127.0.0.1:47630/mcp", token = "0123456789abcdef0123456789abcdef", auth = `Bearer ${token}`;
+  const text = (id: string) => agentSetup(id).text(url, token);
+  const same = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`setup of ${what}: ${JSON.stringify(got)}`); };
+  const args = (line: string) => {
+    if (/[$`%!^&|<>;'\\\n]/.test(line)) throw new Error(`a character that cmd, PowerShell or bash reads differently: ${line}`);
+    return [...line.matchAll(/"([^"]*)"|[^\s"]+/g)].map((m) => m[1] ?? m[0]);
+  };
+  same(args(text("claude-code")), ["claude", "mcp", "add", "--scope", "user", "--transport", "http", "earshotmixer", url, "--header", `Authorization: ${auth}`], "claude-code");
+  same(args(text("antigravity")), ["agy", "mcp", "add", "--type", "http", "-H", `Authorization: ${auth}`, "earshotmixer", url], "antigravity");
+  const headers = { Authorization: auth };
+  for (const [id, server] of Object.entries({ cursor: { url, headers }, vscode: { type: "http", url, headers, tools: ["*"] }, other: { type: "http", url, headers } }))
+    same(JSON.parse(text(id)), { mcpServers: { earshotmixer: server } }, id);
+  for (const id of ["chatgpt", "codex"]) {
+    // Only the TOML this entry uses: a table, strings, and an inline table with one string.
+    const [table, address, header, ...rest] = text(id).split("\n");
+    same([table, JSON.parse(/^url = (".*")$/.exec(address)![1]), /^http_headers = \{ "Authorization" = (".*") \}$/.exec(header)!.slice(1).map((s) => JSON.parse(s)), rest], ["[mcp_servers.earshotmixer]", url, [auth], [""]], id);
+  }
+  same(AGENTS.map((a) => a.id), ["claude-code", "chatgpt", "codex", "antigravity", "cursor", "vscode", "other"], "all, in this order");
+  for (const a of AGENTS) if (!!a.command !== !text(a.id).includes("\n") || (a.where(url) + a.put).includes(token)) throw new Error(`${a.id}: a command is one line, and no hint has the token`);
+  same(agentSetup("nobody").id, "claude-code", "an unknown one");
+}
+
 const set = await rpc("tools/call", { name: "set_eq", arguments: { channel: "game", name: "Test", bands: [{ type: "peak", fc: 3000, gain_db: 4 }, { type: "peak", fc: 5, gain_db: -40, q: 99 }, { type: "high_shelf", fc: 9000, gain_db: -2 }] } });
 if (set.result.isError) throw new Error(`set_eq: ${set.result.content[0].text}`);
 const made = applied[0].preset;
@@ -1350,13 +1375,13 @@ import type { Saved } from "./store.ts";
   else delete (globalThis as { localStorage?: unknown }).localStorage;
   const curve = { preampDb: -2, bands: [{ kind: "peak" as const, fc: 1000, gainDb: 3, q: 1 }] };
   const mine: Saved = {
-    ...fresh, source: "cable", running: true, agent: true, agentToken: "secret", agentUsed: { at: 5, client: "Claude Code" }, updates: { auto: true, checked: 5, latest: "9.0.0" }, library: [{ name: "Night", preset: curve, compressor: loud }], mic: { ...fresh.mic, presetName: "Podcast", eq: { ...curve, preampDb: 0 }, library: [{ name: "Podcast", preset: { ...curve, preampDb: 0 } }] },
+    ...fresh, source: "cable", running: true, agent: true, agentToken: "secret", agentChosen: "codex", agentUsed: { at: 5, client: "Claude Code" }, updates: { auto: true, checked: 5, latest: "9.0.0" }, library: [{ name: "Night", preset: curve, compressor: loud }], mic: { ...fresh.mic, presetName: "Podcast", eq: { ...curve, preampDb: 0 }, library: [{ name: "Podcast", preset: { ...curve, preampDb: 0 } }] },
     outputs: [{ id: "a", name: "A", correction: { name: "HD 560S", preset: curve }, presets: { main: "Night" } }, { id: "b", name: "B" }],
     channels: { main: { volume: 0.5, muted: false, presetName: "Night", preset: curve } }, assignments: { Discord: "chat" }, appPresets: { Discord: "Night", cs2: "Night" },
     held: { main: [{ app: "cs2", preset: "Night", before: { presetName: "Flat", preset: fresh.mic.eq } }] },
   };
   const text = exportSettings(mine);
-  if (/secret|agentToken|agentUsed|"running"|"source"|"updates"/.test(text)) throw new Error("the token and this PC's own state stay out of the file");
+  if (/secret|agentToken|agentChosen|agentUsed|"running"|"source"|"updates"/.test(text)) throw new Error("the token and this PC's own state stay out of the file");
   const next = importSettings(text);
   if (JSON.stringify(onThisPc(next, mine)) !== JSON.stringify(mine)) throw new Error("a round trip changes nothing");
   const there = onThisPc(next, { ...fresh, agentToken: "other" });
