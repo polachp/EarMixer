@@ -562,7 +562,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     playing: demoOn === key,
     // On a channel it goes the way of the game's sound, so that way has to be there.
     blocked: key === "mic" ? (listening ? null : "Add your headphones in Devices first") : activeId === undefined ? "Start audio in Devices first" : null,
-    caption: demoError ?? (outputGain === 0 ? "The output is muted" : key === "mic" ? "Only you hear it, your microphone goes on as it is" : demoOn === key ? "In place of the live sound" : "Plays through this page's effects"),
+    info: key === "mic" ? "Only you hear it, your microphone goes on as it is." : "Plays through this page's effects.",
+    caption: demoError ?? (outputGain === 0 ? "The output is muted" : key !== "mic" && demoOn === key ? "In place of the live sound" : undefined),
     onPick: (file) => (setDemoError(null), setDemoPicks({ ...demoPicks, [key]: file })),
     onPlay: (on) => {
       setDemoError(null);
