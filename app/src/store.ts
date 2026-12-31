@@ -1,6 +1,6 @@
 import type { Compressor, LearnedRule, MicPitch, Preset } from "./api";
 import type { AgentUse } from "./agent.ts";
-import { BUILTIN, OLD_FOOTSTEPS } from "./builtin.ts";
+import { BUILTIN, MERGED, OLD_FOOTSTEPS } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
 import type { DeviceIcon } from "./deviceicons.ts";
@@ -16,6 +16,8 @@ export interface NamedPreset {
   compressor?: Compressor;
   /** What a built-in one does, in a few words. */
   about?: string;
+  /** A built-in one for games: the menu lists those apart. */
+  game?: true;
 }
 
 /** One of the user's real outputs. The only EQ that belongs to it is the one that fixes the device itself. */
@@ -628,6 +630,45 @@ export function meetBuiltins<T extends Pick<Saved, "library" | "channels" | "hel
   return { ...saved, ...links, library };
 }
 
+/**
+ * Settings from before some built-in game presets were merged (issue #170): what names one that is gone names the one
+ * that stands for it. Unedited, it plays that one's curve; an edited sound keeps its own. When the one that stands for
+ * it was deleted, that stays deleted: the curve stays as an unsaved one and the rules go, as after any deletion.
+ * A preset of one's own that has such a name now is left alone. Runs after `meetBuiltins`; a second run changes nothing.
+ */
+export function mergeBuiltins<T extends PresetLinks & Pick<Saved, "library" | "deleted">>(saved: T): T {
+  const apex = "Apex, Siege, ARC Raiders";
+  const deleted = saved.deleted.filter((name) => !MERGED.has(name));
+  if ([...MERGED].every(([from, to]) => to !== apex || saved.deleted.includes(from))) deleted.push(apex);
+  const heir = (name: string) => (saved.library.some((n) => n.name === baseName(name)) ? undefined : BUILTIN.find((b) => b.name === MERGED.get(baseName(name))));
+  const isGone = (to: NamedPreset) => deleted.includes(to.name);
+  const nameNow = (name: string) => {
+    const to = heir(name);
+    return to && !isGone(to) ? to.name + name.slice(baseName(name).length) : name;
+  };
+  const sound = <S extends Sound>(s: S): S => {
+    const to = s.agent ? undefined : heir(s.presetName); // an agent names its curves as it likes
+    if (!to) return s;
+    const edited = s.presetName.endsWith(" (edited)");
+    if (isGone(to)) return edited ? s : { ...s, presetName: `${s.presetName} (edited)` };
+    return edited ? settled({ ...s, presetName: `${to.name} (edited)` }, [to]) : { ...s, presetName: to.name, preset: to.preset, compressor: to.compressor, compressorWas: undefined };
+  };
+  const find = (name: string) => [...BUILTIN.filter((b) => !isGone(b)), ...saved.library].find((n) => n.name === name) ?? null;
+  // Changes to two presets that are one now both stay: the second gets a number.
+  const channel = (c: SavedChannel): SavedChannel => {
+    const now = sound(c);
+    const old = c.drafts ?? [];
+    const moved = old.map(sound).filter((d) => !old.includes(d));
+    if (now === c && !moved.length) return c;
+    const waiting = [...old.filter((d) => sound(d) === d), ...moved].reduce((kept, d) => keepDraft(kept, d, find), isUnsaved(now) ? [now as Sound] : []);
+    return { ...now, drafts: waiting.filter((d) => d !== now) };
+  };
+  const lost = [...MERGED.keys()].filter((name) => nameNow(name) === name && heir(name));
+  const kept = (outputs: SavedOutput[]) => lost.reduce(dropRules, outputs);
+  const links = followNames({ channels: {}, held: saved.held, outputs: kept(saved.outputs), removed: kept(saved.removed), appPresets: Object.fromEntries(Object.entries(saved.appPresets).filter(([, name]) => !lost.includes(name))) }, nameNow, sound);
+  return { ...saved, ...links, channels: Object.fromEntries(Object.entries(saved.channels).map(([key, c]) => [key, channel(c)])), deleted };
+}
+
 /** Copies unreadable settings to a key of their own. An earlier copy is never replaced, and loading twice makes one copy. */
 function setAside(key: string): Unreadable {
   try {
@@ -647,7 +688,7 @@ function current(stored: Record<string, any>): Saved {
   const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
   // Before issue #82 there was only the 20 % level, and a list of names.
   if (Array.isArray(raw.lowTold)) raw.lowTold = Object.fromEntries(raw.lowTold.map((name) => [name, 20]));
-  return meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] }));
+  return mergeBuiltins(meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] })));
 }
 
 /** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, and who used it last, whether it may look for new versions online, and where unreadable settings were put. */

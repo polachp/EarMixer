@@ -15,17 +15,26 @@ Last checked: 2026-12-30. An entry whose check is older than six months counts a
 
 | Preset | For | Source | Status |
 |---|---|---|---|
-| Footsteps | CS2, Valorant and other shooters without a preset of their own | [video](https://youtu.be/8uKkHto_thY), late 2025 or newer | Curve from the video |
+| Footsteps | Any game without a preset of its own: CS2, Valorant, Call of Duty, Battlefield 6, Wardogs | [video](https://youtu.be/8uKkHto_thY), late 2025 or newer | Curve from the video |
 | Escape from Tarkov | Escape from Tarkov | [video](https://youtu.be/Y-qZJ2g1oK4), summer 2025 | Curve from the video, from before version 1.0 |
-| Apex Legends | Apex Legends | [video](https://youtu.be/LKZntt5Pp5Y), probably the oldest of the six | Curve from the video; the game's footsteps are said to have changed in March 2026 |
+| Apex, Siege, ARC Raiders | Apex Legends, Rainbow Six Siege, ARC Raiders | [video](https://youtu.be/LKZntt5Pp5Y), probably the oldest of the six | Curve from the video for Apex Legends; the game's footsteps are said to have changed in March 2026 |
 | Arena Breakout | Arena Breakout Infinite | [video](https://youtu.be/3enUCSrvYjA), probably 2025 | Curve from the video |
 | Delta Force | Delta Force | [video](https://youtu.be/_gWg9tOCVhM), August 2025 | Curve from the video |
 | PUBG | PUBG | [video](https://youtu.be/sRF-GZsZJMA), probably 2025 | Curve from the video |
-| Call of Duty | Modern Warfare 4, Warzone | guides: [Modern Warfare 4](https://dovesonic.com/guides/modern-warfare-4-audio-settings-eq-guide), [Warzone](https://dovesonic.com/guides/warzone-audio-settings-eq-guide) | **Unverified, web only** |
-| Rainbow Six Siege + ARC Raiders | both | guides: [Siege](https://dovesonic.com/guides/rainbow-six-siege-audio-settings-eq-guide), [ARC Raiders](https://dovesonic.com/guides/arc-raiders-audio-settings-eq-guide) | **Unverified, web only** |
-| Wardogs + Battlefield 6 | both | guides: [Wardogs](https://dovesonic.com/guides/wardogs-audio-settings-eq-guide), [Battlefield 6](https://dovesonic.com/guides/battlefield-6-audio-settings-eq-guide) | **Unverified, web only** |
 
-The videos are all from the channel stereobites. Their ages are estimated from what is on screen, not from the upload date. The guides' author sells EQ profiles, and the guides' dates were not noted.
+The videos are all from the channel stereobites. Their ages are estimated from what is on screen, not from the upload date.
+
+### Merged on 2026-12-31
+
+Nine presets became six, because three were nearly the same as others. The owner chose this from a comparison of the curves. The differences are calculated from the curves, brought to the same loudness. **Nobody listened to them**, in a game or otherwise.
+
+| Gone | In its place | Difference |
+|---|---|---|
+| Call of Duty | Footsteps | 2.0 dB RMS |
+| Wardogs + Battlefield 6 | Footsteps | 1.1 dB RMS |
+| Rainbow Six Siege + ARC Raiders | Apex, Siege, ARC Raiders, which is the former Apex Legends curve | 1.0 dB RMS above 120 Hz; below 80 Hz it has much less bass |
+
+The three that went followed written guides only ([Modern Warfare 4](https://dovesonic.com/guides/modern-warfare-4-audio-settings-eq-guide), [Warzone](https://dovesonic.com/guides/warzone-audio-settings-eq-guide), [Siege](https://dovesonic.com/guides/rainbow-six-siege-audio-settings-eq-guide), [ARC Raiders](https://dovesonic.com/guides/arc-raiders-audio-settings-eq-guide), [Wardogs](https://dovesonic.com/guides/wardogs-audio-settings-eq-guide), [Battlefield 6](https://dovesonic.com/guides/battlefield-6-audio-settings-eq-guide)), so nothing made for these games is built in now. Their curves are in this file's history.
 
 ## In the game
 
@@ -52,13 +61,10 @@ Troubleshoot in the app shows the rows that are official or from a video (`app/s
 |---|---|---|
 | Footsteps | low shelf 70 / -12 / 0.71; peak 2700 / +4 / 1 | -4.1 |
 | Escape from Tarkov | low shelf 60 / -18 / 0.85; peak 550 / -2 / 1.1; peak 6000 / -3 / 5; high shelf 10000 / +3 / 0.71 | -3.0 |
-| Apex Legends | low shelf 66 / -18 / 1.35; peak 300 / +4 / 2.2; peak 440 / +3 / 9; peak 3170 / +3 / 4 | -4.9 |
+| Apex, Siege, ARC Raiders | low shelf 66 / -18 / 1.35; peak 300 / +4 / 2.2; peak 440 / +3 / 9; peak 3170 / +3 / 4 | -4.9 |
 | Arena Breakout | low shelf 100 / -12 / 0.71; peak 315 / +6 / 3; peak 6300 / +6 / 3 | -6.1 |
 | Delta Force | low shelf 68 / -18 / 1.05; high shelf 2000 / +6 / 0.71 | -6.1 |
 | PUBG | low shelf 58 / -15 / 1.35; high shelf 1000 / +4 / 0.71; peak 3700 / -9 / 9; peak 10500 / -9 / 9 | -4.0 |
-| Call of Duty | low shelf 65 / -6 / 0.9; peak 200 / +4.5 / 1.4; peak 1050 / +3 / 1.4; peak 3600 / +3 / 1.6 | -4.8 |
-| Rainbow Six Siege + ARC Raiders | low shelf 50 / -3 / 0.8; peak 190 / +4.5 / 0.9; peak 420 / +2 / 1.6; peak 7200 / +2.5 / 1.8 | -4.8 |
-| Wardogs + Battlefield 6 | low shelf 80 / -8 / 0.8; peak 280 / +3 / 1.4; peak 1300 / +2 / 1.2; peak 4000 / +3.5 / 1.4 | -3.7 |
 
 Where they differ from the videos:
 
@@ -68,9 +74,9 @@ Where they differ from the videos:
 
 ## The compressor
 
-All nine switch it on with the same values: threshold -24 dB, ratio 2.5:1, attack 5 ms, release 120 ms, makeup 5 dB. These are the owner's, not the videos'. The videos for Footsteps, Tarkov, Arena Breakout and Delta Force put a limiter after the EQ, with thresholds from -6 to -9 dB; the ones for Apex Legends and PUBG use none. In EarShotMixer the compressor comes before the EQ, so the same numbers would not sound the same anyway.
+All six switch it on with the same values: threshold -24 dB, ratio 2.5:1, attack 5 ms, release 120 ms, makeup 5 dB. These are the owner's, not the videos'. The videos for Footsteps, Tarkov, Arena Breakout and Delta Force put a limiter after the EQ, with thresholds from -6 to -9 dB; the ones for Apex Legends and PUBG use none. In EarShotMixer the compressor comes before the EQ, so the same numbers would not sound the same anyway.
 
 ## Not done yet
 
-- Five more videos of [the playlist](https://youtube.com/playlist?list=PLnoFCwSjG3qKs-4FrLUuYhH0qOTExLs55): two on Rainbow Six Siege, one on Black Ops 7 and Warzone, one on Battlefield 6, one on The Finals. They may replace the web-only curves.
+- Five more videos of [the playlist](https://youtube.com/playlist?list=PLnoFCwSjG3qKs-4FrLUuYhH0qOTExLs55): two on Rainbow Six Siege, one on Black Ops 7 and Warzone, one on Battlefield 6, one on The Finals. They may show whether these games need a preset of their own.
 - Gray Zone Warfare: no source with a curve was found. Footsteps is a guess for it.

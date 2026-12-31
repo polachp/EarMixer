@@ -262,7 +262,7 @@ export function Troubleshoot(p: {
         ))}
       </select>
       <ul className="group group-below">
-        {adviceFor(shown && !p.deleted.includes(shown) ? shown : null, spatial).map((a) => (
+        {adviceFor(shown && !p.deleted.includes(GAMES.find((g) => g.name === shown)?.preset ?? shown) ? shown : null, spatial).map((a) => (
           <li key={a.what} className="set">
             <span className="set-what">{a.what}</span>
             <b>{a.set}</b>
