@@ -1182,3 +1182,14 @@ The scale in a strip belonged to the meter alone: at -11 dB the fader stood at t
 - **Left alone:** the Balance is not a volume, and Mic volume was in dB already (-12 to +12). The quick controls have no volume slider.
 
 Checked on the mock backend, silent: `check.ps1` (the conversion both ways, with the ends) and all journeys (new: `fader-scale`; `fader-still` now drags sideways). **Not checked:** the installed app and its WebView2, a real display at 150 % (the scale was emulated), a real screen reader, how a drag sounds.
+
+## Settings copies the setup of the agent you choose (issue #182, 2026-12-31)
+
+"Connect Claude Code" is now "Connect an AI agent", in the form of HeadShift (its issue 85): the choice, "Copy command" or "Copy settings", and where it goes. The table is `app/src/agentsetup.ts`, with a link to each maker's documentation, read the same day.
+
+- **What each gets:** a command for Claude Code (now with `--scope user`, so it works in every folder) and Antigravity; `config.toml` for the ChatGPT desktop app and Codex, which share it; JSON for Cursor, VS Code with Copilot and any other client.
+- **Codex** gets the entry and not a command: the documentation of `codex mcp add` shows no option for a fixed header.
+- **Left out: Claude Desktop.** Its connectors come from Anthropic's cloud and its settings file is documented for local servers started by a command only.
+- **The token** is no longer in the explanation of "Let an agent tune your sound"; it is only in what is copied. The choice is remembered on this PC and stays out of an exported file.
+
+Checked: every copied form read back with a made-up token (`npm run check`), Claude Code 2.1.358 took its command into a throwaway configuration, and on the mock backend, silent, all journeys (new: `agent-choice`). **Not checked:** any of the other agents with the real endpoint, the installed app and its WebView2, a screen reader.

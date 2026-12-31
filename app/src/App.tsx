@@ -167,6 +167,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const hasPlugin = (name: string) => withPlugin.some((w) => name.includes(w));
   const [agentOn, setAgentOn] = useState(saved.agent);
   const [agentToken, setAgentToken] = useState(saved.agentToken);
+  const [agentChosen, setAgentChosen] = useState(saved.agentChosen);
   const [agentUsed, setAgentUsed] = useState(saved.agentUsed);
   const agentsHeard = useRef(new Set<string>());
   const [updates, setUpdates] = useState(saved.updates);
@@ -201,10 +202,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(poll);
   }, [engine]);
 
-  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, graph, library, deleted, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, agentUsed, mic, updates, unreadable };
+  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, graph, library, deleted, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, agentChosen, agentUsed, mic, updates, unreadable };
   useEffect(
     () => settings.saveSoon(now),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, graph, library, deleted, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, agentUsed, mic, updates, unreadable],
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, graph, library, deleted, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, agentChosen, agentUsed, mic, updates, unreadable],
   );
 
   const [plan] = useState(() => spaced(PLAN_MS, (next: Plan | null) => void engine.setPlan(next)));
@@ -1494,7 +1495,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             onHotkey={(action, keys) => setHotkeyKeys(pickKeys(hotkeyKeys, action, keys))}
             widget={widget.on}
             onWidget={(on) => setWidget({ ...widget, on })}
-            agent={{ on: agentOn, url: agentUrl, token: agentToken, error: agentError, used: agentUsed }}
+            agent={{ on: agentOn, url: agentUrl, token: agentToken, chosen: agentChosen, error: agentError, used: agentUsed }}
+            onChooseAgent={setAgentChosen}
             onAgent={(on) => {
               if (on && !agentToken) setAgentToken(crypto.randomUUID().replace(/-/g, ""));
               setAgentOn(on);

@@ -2345,7 +2345,7 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   color: var(--dim);
 }
 
-/* "Connect Claude Code": the hint after copying lies over the state line, whose height the row keeps. */
+/* "Connect an AI agent": the hint after copying lies over the state line, whose height the row keeps. */
 .copy-lines {
   display: grid;
 }
@@ -2362,6 +2362,12 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
 .copy-button {
   flex: none;
   min-width: 128px;
+}
+
+/* The same width for every name, so the choice moves nothing. */
+.agent-choice {
+  flex: none;
+  width: 180px;
 }
 
 /* The item in use: a tick where the row starts. */
