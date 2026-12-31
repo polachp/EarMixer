@@ -54,7 +54,7 @@ Right-click the tray icon to change output or microphone, or to turn the mic off
 - Troubleshoot checks the whole way of the sound and the microphone with one button and offers a fix for what it finds.
 - Export all settings to one file and import them on another PC.
 - Check for a new version from Settings, or once a day if you switch that on.
-- Let an AI agent such as Claude Code tune the sound with you, through a local MCP server that is off by default.
+- Let an AI agent tune the sound with you, through a local MCP server that is off by default. Settings has the setup for Claude Code, ChatGPT, Codex, Antigravity, Cursor and VS Code to copy.
 
 ## Install
 

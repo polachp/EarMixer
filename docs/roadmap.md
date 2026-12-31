@@ -1198,3 +1198,14 @@ The owner's speakers had the headset's correction (Logitech G535) stored as thei
 One picked from now on is marked (`picked`), so headphones in a speaker jack keep theirs, whatever the model.
 
 Checked on the mock backend, silent: `check.ps1` (names, every case of the repair, loaded twice, a file) and all journeys (new: `correction-home`). **Not checked:** the installed app with real settings, a real headset switched off and on, anything heard. At the first start after the update the speakers may play the old correction until the window's page is up. Two devices with exactly the same name can't be told apart once one is gone.
+
+## Settings copies the setup of the agent you choose (issue #182, 2026-12-31)
+
+"Connect Claude Code" is now "Connect an AI agent", in the form of HeadShift (its issue 85): the choice, "Copy command" or "Copy settings", and where it goes. The table is `app/src/agentsetup.ts`, with a link to each maker's documentation, read the same day.
+
+- **What each gets:** a command for Claude Code (now with `--scope user`, so it works in every folder) and Antigravity; `config.toml` for the ChatGPT desktop app and Codex, which share it; JSON for Cursor, VS Code with Copilot and any other client.
+- **Codex** gets the entry and not a command: the documentation of `codex mcp add` shows no option for a fixed header.
+- **Left out: Claude Desktop.** Its connectors come from Anthropic's cloud and its settings file is documented for local servers started by a command only.
+- **The token** is no longer in the explanation of "Let an agent tune your sound"; it is only in what is copied. The choice is remembered on this PC and stays out of an exported file.
+
+Checked: every copied form read back with a made-up token (`npm run check`), Claude Code 2.1.358 took its command into a throwaway configuration, and on the mock backend, silent, all journeys (new: `agent-choice`). **Not checked:** any of the other agents with the real endpoint, the installed app and its WebView2, a screen reader.
