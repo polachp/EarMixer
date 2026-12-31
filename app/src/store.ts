@@ -1,4 +1,5 @@
 import type { Compressor, LearnedRule, MicPitch, Preset } from "./api";
+import type { AgentUse } from "./agent.ts";
 import { BUILTIN, OLD_FOOTSTEPS } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
@@ -201,6 +202,8 @@ export interface Saved {
   /** Let an AI agent in through the local MCP endpoint. The token is made the first time this is switched on. */
   agent: boolean;
   agentToken: string;
+  /** Kept over a restart, or "Nobody has used it yet" would be untrue after one. */
+  agentUsed: AgentUse;
   mic: SavedMic;
   /** Looking for a new version: by itself once a day (only when switched on), when GitHub last answered (ms, 0 is never) and the version it named. */
   updates: { auto: boolean; checked: number; latest: string | null };
@@ -223,7 +226,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", agentUsed: { at: 0, client: "" }, mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -643,8 +646,8 @@ function current(stored: Record<string, any>): Saved {
   return meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] }));
 }
 
-/** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, whether it may look for new versions online, and where unreadable settings were put. */
-const PER_PC = ["source", "running", "agent", "agentToken", "updates", "unreadable"] as const;
+/** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, and who used it last, whether it may look for new versions online, and where unreadable settings were put. */
+const PER_PC = ["source", "running", "agent", "agentToken", "agentUsed", "updates", "unreadable"] as const;
 
 /** All settings as the text of a file (issue #60). */
 export function exportSettings(saved: Saved): string {

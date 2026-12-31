@@ -1081,3 +1081,15 @@ Checked on the mock backend, silent: `check.ps1` and all journeys (new: `mixer-h
 - **Settings, Level:** Headroom / Loud is the app's select. The saved value and what it does are the same.
 
 Checked on the mock backend, silent: `check.ps1` and all journeys. **Not checked:** the installed app and its WebView2, a screen reader.
+
+## AI agents: when it was last used, and example prompts (issue #160, 2026-12-31)
+
+The owner chose one form of this section for EarShotMixer and HeadShift. New are a line under "Connect Claude Code" and "Try:" with more examples in the explainer popover (`InfoTip`, which can now sit on a piece of text).
+
+- **What counts:** every message `agent.rs` hands to the UI, so only those with the right token, address and protocol version. A client that only connects or checks the connection counts too.
+- **The name** is what the client calls itself in `initialize` (its title, else its name): one line, 40 characters at most, shown as plain text. Claude Code 2.1.358 sends "Claude Code" there, and in a probe before it (`server/discover`, under `_meta`), which is read as well.
+- **Several clients:** requests after `initialize` carry no name. While one name has been heard since the app started they get it; after a second one, or a request from somebody unnamed, only the time is shown until a client introduces itself again. A client that is still connected from before a restart, and silent until another one has introduced itself, is taken for that other one.
+- **Over a restart** the last use stays (`agentUsed` in the settings, not exported), because "Nobody has used it yet" would be untrue. The names heard don't. Uses from before this version are not known.
+- **The clock:** "just now", minutes, hours, days, brought up to date every 10 s.
+
+Checked: `check.ps1` (refused requests never reach the UI, names, the line) and all journeys on the mock backend, silent (new: `agent-section`); the name with a real Claude Code against a throwaway listener. **Not checked:** the installed app and its endpoint, two real clients taking turns, a screen reader, and the example prompts with a real agent.
