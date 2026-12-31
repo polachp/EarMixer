@@ -22,7 +22,7 @@ import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, U
 import { DEMOS, demoSamples } from "./demos";
 import { levelMatch, skippedText } from "./eqmath";
 import { checkedToday, isNewer } from "./updates";
-import { BatteryChip, BlindTest, DemoRow, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, UndoRedo, Unsaved, channelColor } from "./views";
+import { BatteryChip, BlindTest, DemoRow, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PluginsTitle, PresetPicker, Settings, Setup, StatusBlock, UndoRedo, Unsaved, channelColor } from "./views";
 
 /** Game and Media on the headset display: "GAME + MEDIA" is 96 px in its bold 13 px, beside "CHAT" (35 px) on 124 px it would overlap (measured in Chromium, 2026-12-24). */
 const DISPLAY_LEFT = "Rest";
@@ -1261,6 +1261,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
                 <i className="swatch" style={{ background: channelColor("mic") }} aria-hidden="true" />
                 Mic
               </>
+            ) : view === "plugins" ? (
+              <PluginsTitle />
             ) : (
               TITLES[view]
             )}
