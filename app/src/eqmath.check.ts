@@ -3,7 +3,7 @@ import { eqIsWhy, holdLevels, shareLevels } from "./headroom.ts";
 import { bandGainDb, combine, formatPreset, followLevels, levelMatch, loudnessDb, peakDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
 import { FLAT, channelSound, countChanges, savedSound, settled, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, relabel, freeName, isOldCopy, isUnsaved, keepPlace, loadOver, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
-import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
+import { hotkeysWith, pickKeys, shortcutOf } from "./hotkeys.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, playsPast, sameDevice, seemsPast, shortName, straysInto, virtualChannels } from "./devices.ts";
 import { MIC_BUILTIN } from "./builtin.ts";
 import { findings, hasVoice, levelOf, restOf } from "./findings.ts";
@@ -530,12 +530,17 @@ if (JSON.stringify(keepPlace([{ monitor: "1", x: 1, y: 1 }, { monitor: "2", x: 2
 console.log("quick controls ok");
 
 // Shortcuts: only presses that leave typing and games alone, and every action's keys can be changed.
-const press = (keyCode: number, held = "") => shortcutOf({ keyCode, ctrlKey: held.includes("c"), altKey: held.includes("a"), shiftKey: held.includes("s") });
+const press = (keyCode: number, held = "") => shortcutOf({ keyCode, ctrlKey: held.includes("c"), altKey: held.includes("a"), shiftKey: held.includes("s"), metaKey: held.includes("w") });
 if (press(119, "cs") !== "Ctrl+Shift+F8" || press(77, "ca") !== "Ctrl+Alt+M" || press(49, "a") !== "Alt+1") throw new Error("shortcut names");
-if (press(77) || press(77, "s") || press(119) || press(17, "c") || press(13, "c")) throw new Error("a bare key, Shift alone, a modifier alone and Enter are no shortcuts");
+if (press(77) || press(77, "s") || press(119) || press(17, "c") || press(13, "c") || press(77, "cw")) throw new Error("a bare key, Shift alone, a modifier alone, Enter and the Windows key are no shortcuts");
 const picked = hotkeysWith({ mic: "Ctrl+Alt+M", bypass: "Ctrl+B" });
 if (picked.find((h) => h.action === "mic")!.keys !== "Ctrl+Alt+M" || picked.find((h) => h.action === "bypass")!.keys !== "Ctrl+B" || picked.find((h) => h.action === "next-sound")!.keys !== "Ctrl+Shift+F10") throw new Error("picked keys");
 if (new Set(picked.map((h) => h.keys)).size !== picked.length) throw new Error("two shortcuts on the same keys");
+const keysOf = (k: Parameters<typeof hotkeysWith>[0]) => hotkeysWith(k).map((h) => h.keys).join();
+if (keysOf({}) !== "Ctrl+Shift+F10,Ctrl+Shift+F9,Ctrl+Shift+F11,Ctrl+Shift+F8") throw new Error("settings without picked keys keep the defaults");
+if (keysOf(pickKeys({}, "mic", "")) !== "Ctrl+Shift+F10,Ctrl+Shift+F9,Ctrl+Shift+F11," || keysOf(pickKeys({ mic: "" }, "bypass", "")) !== "Ctrl+Shift+F10,Ctrl+Shift+F9,,") throw new Error("a cleared shortcut is none, not its default, and clearing one leaves the others");
+if (keysOf(pickKeys({ mic: "Ctrl+M" }, "bypass", "Ctrl+M")) !== "Ctrl+Shift+F10,Ctrl+Shift+F9,Ctrl+M," || keysOf(pickKeys({}, "mic", "Ctrl+Shift+F9")) !== "Ctrl+Shift+F10,,Ctrl+Shift+F11,Ctrl+Shift+F9") throw new Error("keys another action has move over");
+if (keysOf(pickKeys({}, "mic", "Ctrl+Shift+F8")) !== keysOf({})) throw new Error("its own keys again change nothing");
 console.log("hotkeys ok");
 
 // A monitor back under a new endpoint id is adopted by its saved entry (correction and all); a

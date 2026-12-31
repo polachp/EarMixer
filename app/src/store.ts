@@ -162,7 +162,7 @@ export interface Saved {
   chosen: string | null;
   /** Global keyboard shortcuts for bypass and switching the sound preset. */
   hotkeys: boolean;
-  /** The keys picked for a shortcut in Settings; missing is its default (hotkeys.ts). */
+  /** The keys picked for a shortcut in Settings; missing is its default, empty is none (hotkeys.ts). */
   hotkeyKeys: HotkeyKeys;
   /** The desktop widget, and where it was left, the latest last. */
   widget: { on: boolean; places: WidgetPlace[] };

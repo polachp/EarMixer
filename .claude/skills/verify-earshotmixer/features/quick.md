@@ -9,8 +9,9 @@ Switch the output or the microphone from the tray flyout or the desktop widget.
 - `flyout-faults`: the headset off (`?away`), a mic that won't open (`?micfail`), no VB-CABLE (`?nocable`), all in the tooltips and marks.
 - `widget`: off by default, switched on in Settings, one place per monitor kept over a restart, draggable except on its buttons, the same markup as the flyout; picks and faults on the icons.
 - `quit`: the Quit button in Settings, in sight without scrolling.
-- `hotkeys`: the mic shortcut switches the mic; new keys are recorded, refused when another of our shortcuts has them, and kept over a restart.
-- `hotkeys-all`: each of the four shortcuts can be changed; "Taken by another app" goes away with new keys.
+- `hotkeys`: the mic shortcut switches the mic; new keys are set on release and kept over a restart; keys that can't be a shortcut are refused; the shortcuts are off while keys are awaited and back on every way out.
+- `hotkeys-all`: each of the four shortcuts can be changed; "Taken by another app" goes away with new keys; keys another of ours has move over.
+- `hotkeys-clear`: cleared by the bin and by Delete, "Not set" over a restart and registered nowhere.
 
 ## How to get to it (user POV)
 
@@ -20,7 +21,7 @@ Switch the output or the microphone from the tray flyout or the desktop widget.
 
 Preconditions: set the app up on `/` first, then `go /?flyout`.
 
-- `journeys flyout flyout-1 flyout-2 flyout-3 flyout-8 flyout-faults widget hotkeys hotkeys-all`
+- `journeys flyout flyout-1 flyout-2 flyout-3 flyout-8 flyout-faults widget hotkeys hotkeys-all hotkeys-clear`
 
 ## Gotchas
 
