@@ -135,6 +135,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const eqOff = bypass && !testing;
   const toggleBypass = () => !testing && setBypass(!bypass);
   const [library, setLibrary] = useState(saved.library);
+  const [deleted, setDeleted] = useState(saved.deleted);
   const [removed, setRemoved] = useState(saved.removed);
   // Where each channel's sound (and the mic's EQ) was before the last changes. For this run of the app only.
   const [steps, setSteps] = useState<Record<string, { undo: UndoStep[]; redo: UndoStep[] }>>({});
@@ -200,10 +201,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(poll);
   }, [engine]);
 
-  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, graph, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, agentUsed, mic, updates, unreadable };
+  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, graph, library, deleted, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, agentUsed, mic, updates, unreadable };
   useEffect(
     () => settings.saveSoon(now),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, graph, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, agentUsed, mic, updates, unreadable],
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, graph, library, deleted, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, agentUsed, mic, updates, unreadable],
   );
 
   const [plan] = useState(() => spaced(PLAN_MS, (next: Plan | null) => void engine.setPlan(next)));
@@ -382,8 +383,13 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     // The balance only ever turns one side down; without a Chat channel a saved balance does nothing.
     return c.muted ? 0 : (c.volume * (1 - balancePull(channelKeys, balance, key))) ** 2;
   };
-  const sounds = [...BUILTIN, ...library];
-  const micPresets = [...MIC_BUILTIN, ...mic.library];
+  /** One list of presets. `builtin`: those that weren't deleted; `shipped`: all of them, whose names stay reserved. */
+  const presetsOf = (key: string) => {
+    const [shipped, gone, own] = key === "mic" ? [MIC_BUILTIN, mic.deleted, mic.library] : [BUILTIN, deleted, library];
+    return { shipped, builtin: shipped.filter((n) => !gone.includes(n.name)), library: own };
+  };
+  const sounds = [...presetsOf("main").builtin, ...library];
+  const micPresets = [...presetsOf("mic").builtin, ...mic.library];
   // What the hotkeys and the rules choose from.
   const loadable: NamedPreset[] = [{ name: "Flat", preset: FLAT }, ...sounds];
   const matchDb = comparison ? levelMatch(comparison.presets[0].preset, comparison.presets[1].preset, loud) : null;
@@ -585,10 +591,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   };
   const setCompressor = (key: string, compressor: Compressor) => {
     remember(key);
-    setMixer((old) => ({ ...old, [key]: withCompressor(old[key] ?? DEFAULT_CHANNEL, compressor, library) }));
+    setMixer((old) => ({ ...old, [key]: withCompressor(old[key] ?? DEFAULT_CHANNEL, compressor, library, presetsOf(key).builtin) }));
   };
-  const presetsOf = (key: string) => (key === "mic" ? { builtin: MIC_BUILTIN, library: mic.library } : { builtin: BUILTIN, library });
   const changeLibrary = (key: string, change: (old: NamedPreset[]) => NamedPreset[]) => (key === "mic" ? setMicSettings((m) => ({ ...m, library: change(m.library) })) : setLibrary(change));
+  const changeDeleted = (key: string, change: (old: string[]) => string[]) => (key === "mic" ? setMicSettings((m) => ({ ...m, deleted: change(m.deleted) })) : setDeleted(change));
   const findIn = (key: string) => (name: string) => [...presetsOf(key).builtin, ...presetsOf(key).library].find((n) => n.name === name) ?? null;
   /** Takes the last change to a channel's sound, or to the mic's EQ, back, or does it again. */
   const travel = (key: string, from: "undo" | "redo", to: "undo" | "redo") => {
@@ -633,10 +639,12 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const usersOf = (key: string) => (key === "mic" ? ["mic"] : Object.keys(mixer));
   /** The names of unsaved sounds without a preset, on every channel: a preset that took one would take those changes too. */
   const looseNames = (key: string) => usersOf(key).flatMap((k) => [soundOf(k), ...draftsOf(k)]).filter((s) => isUnsaved(s) && !savedSound(s, [loadable[0], ...presetsOf(key).builtin, ...presetsOf(key).library])).map((s) => baseName(s.presetName));
-  const newName = (key: string, name: string) => freeName([...presetsOf(key).library, ...looseNames(key).map((name) => ({ name, preset: FLAT }))], name, presetsOf(key).builtin);
-  /** What plays as a new preset, whose name is typed next. */
+  const newName = (key: string, name: string) => freeName([...presetsOf(key).library, ...looseNames(key).map((name) => ({ name, preset: FLAT }))], name, presetsOf(key).shipped);
+  /** What plays as a new preset, whose name is typed next. A changed built-in one suggests its own name. */
   const newPreset = (key: string) => {
-    const name = newName(key, "New preset");
+    const now = soundOf(key);
+    const from = isUnsaved(now) && presetsOf(key).shipped.find((n) => n.name === baseName(now.presetName));
+    const name = newName(key, from ? `${from.name} custom` : "New preset");
     saveSound(key, name);
     setNaming(name);
   };
@@ -652,12 +660,12 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   };
   /** Renames a preset and everything that names it. Returns why it can't, or null. */
   const renamePreset = (key: string, from: string, to: string) => {
-    const { builtin, library } = presetsOf(key);
+    const { shipped, library } = presetsOf(key);
     const like = (name: string) => name.toLowerCase() === to.toLowerCase();
     const clash = library.find((n) => n.name !== from && like(n.name));
     if (!to) return "A preset needs a name.";
     if (to.endsWith(" (edited)")) return "A name can't end in “(edited)”.";
-    if (reservedName(to, builtin)) return "That name belongs to a built-in preset.";
+    if (reservedName(to, shipped)) return "That name belongs to a built-in preset.";
     if (clash) return `You already have “${clash.name}”.`;
     if (looseNames(key).some(like)) return `“${to}” is the name of unsaved changes.`;
     const nameNow = renamed(from, to);
@@ -679,22 +687,28 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   };
   /** Deletes a preset, or the unsaved changes of that name that have none. What played it goes on with the next one in the list, as in HeadShift. */
   const deletePreset = (key: string, name: string) => {
-    const { library } = presetsOf(key);
-    const at = library.findIndex((n) => n.name === name);
+    const { builtin, library } = presetsOf(key);
+    const isBuiltin = builtin.some((n) => n.name === name);
+    const list = isBuiltin ? builtin : library;
+    const at = list.findIndex((n) => n.name === name);
     const ofIt = (s: Sound) => isUnsaved(s) && baseName(s.presetName) === name;
     if (at < 0) {
       const gone = draftsOf(key).filter(ofIt);
       setDrafts(key, (old) => old.filter((d) => !gone.includes(d)));
       return setLost({ text: `Deleted “${name}”.`, restore: () => setDrafts(key, (old) => [...old, ...gone]) });
     }
-    const old = library[at];
-    const next = library[at + 1] ?? library[at - 1] ?? loadable[0];
-    const users = usersOf(key).map((k) => ({ k, sound: soundOf(k), drafts: draftsOf(k), after: leavePreset(soundOf(k), draftsOf(k), name, next, findIn(key)) }));
+    const old = list[at];
+    const next = list[at + 1] ?? list[at - 1] ?? loadable[0];
+    const users = usersOf(key).map((k) => {
+      const [sound, drafts] = [soundOf(k), draftsOf(k)]; // once: `playing` compares the object
+      return { k, sound, drafts, after: leavePreset(sound, drafts, name, next, findIn(key)) };
+    });
     const playing = users.filter((u) => u.after.sound !== u.sound);
     for (const { k } of playing) remember(k, true);
     for (const { k, after } of playing) setSound(k, after.sound);
     for (const { k, after } of users) setDrafts(k, () => after.drafts);
-    changeLibrary(key, (now) => now.filter((n) => n.name !== name));
+    if (isBuiltin) changeDeleted(key, (now) => [...now, name]);
+    else changeLibrary(key, (now) => now.filter((n) => n.name !== name));
     if (key !== "mic") {
       setOutputs(dropRules(outputs, name));
       setRemoved(dropRules(removed, name));
@@ -704,7 +718,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     setLost({
       text: `Deleted “${name}”${users.some((u) => [u.sound, ...u.drafts].some(ofIt)) ? " and its unsaved changes" : ""}.`,
       restore: () => {
-        changeLibrary(key, (now) => [...now.slice(0, at), old, ...now.slice(at)]);
+        if (isBuiltin) changeDeleted(key, (now) => now.filter((n) => n !== name));
+        else changeLibrary(key, (now) => [...now.slice(0, at), old, ...now.slice(at)]);
         for (const { k, sound, drafts, after } of users) {
           const now = fresh.current.soundOf(k);
           if (now.preset === after.sound.preset && now.presetName === after.sound.presetName) {
@@ -721,6 +736,17 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         setHeld(held); // a game open now still goes back to the sound from before it
       },
     });
+  };
+  /** Brings the deleted built-in presets back. The rules that loaded them stay gone: only Undo right after deleting one has those. */
+  const restoreBuiltins = (key: string) => {
+    const { shipped } = presetsOf(key);
+    setLost(null);
+    changeDeleted(key, () => []);
+    // The toolbar's Undo can have left one's sound without a preset: unchanged, it is that preset again.
+    for (const k of usersOf(key)) {
+      setSound(k, settled(soundOf(k), shipped));
+      setDrafts(k, (old) => old.filter((d) => isUnsaved(settled(d, shipped))));
+    }
   };
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -1094,7 +1120,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const presetPicker = (channel: { key: string; label: string }, strip = false) => {
     const { key } = channel;
     const sound = soundOf(key);
-    const { builtin, library } = presetsOf(key);
+    const { shipped, builtin, library } = presetsOf(key);
     const unsaved = [...draftsOf(key), ...(isUnsaved(sound) ? [sound] : [])].map((s) => ({ ...s, name: baseName(s.presetName) }));
     // Copies something still plays or loads are left alone.
     const inUse = key === "mic" ? [mic.presetName] : [...Object.values(mixer).map((c) => c.presetName), ...outputs.concat(removed).flatMap((o) => Object.values(o.presets ?? {})), ...Object.values(appPresets)];
@@ -1108,6 +1134,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         naming={naming}
         onNaming={setNaming}
         builtin={[{ ...loadable[0], about: "no change" }, ...builtin]}
+        onRestore={builtin.length < shipped.length ? () => restoreBuiltins(key) : null}
         library={library}
         unsaved={unsaved.map((s) => s.name)}
         loose={unsaved.filter((s) => s.name !== "Flat" && !findIn(key)(s.name))}
@@ -1121,8 +1148,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         onLoad={(named) => loadPreset(key, named)}
         onImport={async (name, text) => {
           const { preset, skipped } = await engine.parsePreset(text);
-          const { builtin, library } = fresh.current.presetsOf(key);
-          const named = { name: freeName(library, name, builtin), preset: key === "mic" ? { ...preset, preampDb: 0 } : preset };
+          const { shipped, library } = fresh.current.presetsOf(key);
+          const named = { name: freeName(library, name, shipped), preset: key === "mic" ? { ...preset, preampDb: 0 } : preset };
           fresh.current.loadPreset(key, named, true);
           changeLibrary(key, (old) => [...old, named]); // a file someone went to get is theirs to keep
           const noPreamp = preset.preampDb !== named.preset.preampDb && `The preamp of ${preset.preampDb} dB was left out: Mic volume sets the mic's level.`;
@@ -1493,6 +1520,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             key={String(checkNow)}
             now={checkNow}
             facts={facts}
+            deleted={deleted}
             onAsk={askAll}
             levels={pageLevels}
             inputLevel={p.mic.inputLevel}

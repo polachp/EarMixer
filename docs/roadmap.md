@@ -1134,3 +1134,16 @@ Settings, Keyboard shortcuts: the keys of each action are a field, with HeadShif
 - **Not in HeadShift, kept:** "Taken by another app". HeadShift only listens, so nothing can be taken from it. It has no way back to a default, so neither is there one here.
 
 Checked on the mock backend, silent: `check.ps1` and all journeys (new: `hotkeys-clear`). **Not checked:** real shortcuts in Windows, the installed app and its WebView2 (losing the focus when the window closes, Alt combinations being let go), a screen reader. Keys that another program has registered may never reach the field, which then keeps waiting. Alt+F4 is still accepted, as before.
+
+## Built-in presets can be deleted and restored (issue #169, 2026-12-31)
+
+The channels' and the mic's built-in presets have the delete icon and the Undo of one's own; Flat has neither. The settings keep the names that were deleted (`deleted`, and `mic.deleted`), not the ones that are left, so a preset that a later version adds shows up. Older settings have none deleted.
+
+- **What a deletion does** is the same as for one's own: its unsaved changes and the rules of apps and outputs go, and a channel on it moves to the next one in the built-in list. Undo brings all of it back until the menu closes.
+- **Restore built-in presets** brings back all of that menu's list, without the rules that were deleted. The channels share one list, the mic has its own.
+- **Names stay taken** while a preset is deleted, for the agent's `save_preset` too, so restoring never meets one's own preset of the same name.
+- **"Footsteps custom"** is the name suggested when a changed built-in preset is saved, by Save or by "New preset from this sound". From Flat and an agent's curve it is still "New preset".
+- **Troubleshoot:** the advice for a game says its preset is made for those settings, so it goes while that preset is deleted.
+- **Fixed on the way:** deleting any preset that wasn't playing added an empty step to the toolbar's Undo.
+
+Checked on the mock backend, silent: `check.ps1` (loading older settings, a restart, a settings file, a damaged one) and all journeys (new: `builtin-delete`, `builtin-restore`, `builtin-mic`, `builtin-none`, `builtin-custom`). **Not checked:** the installed app and its WebView2, real shortcuts in Windows, a real game or output change around a deletion, a screen reader.
