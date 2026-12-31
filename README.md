@@ -16,7 +16,7 @@ Game, Media and Chat each have their own volume; you add Media and Chat when you
 
 ![The equalizer on the Game channel](docs/images/equalizer.png)
 
-- **Every channel has its own parametric EQ.** Drag the curve over a live spectrum, or start from a preset such as Footsteps, Voice clarity or one made for your game.
+- **Every channel has its own parametric EQ.** Drag the curve over a live spectrum, or start from a preset such as Game Footsteps, Chat Voice clarity or one made for your game.
 - **Presets load by themselves**, for a game when it opens or for a headset when it starts playing.
 - **Blind A/B** plays two presets at matched loudness and hides their names until you pick.
 - **Headphone correction** comes from the AutoEq database: search for your model and pick it.
@@ -27,7 +27,7 @@ Game, Media and Chat each have their own volume; you add Media and Chat when you
 - **Loudness equalization**, a compressor on each channel, with its own switch: "Soften loud sounds" turns explosions and shouting down, and Boost brings quiet sounds up.
 - **A limiter on the whole mix** is always on. When a boosted preset or several channels together would go over full scale, it turns the peaks down instead of letting them clip.
 - **Chat can be cleaned too**: remove the fan or keyboard noise in your friends' voices.
-- **The Late night preset** adds bass and treble for listening at low volume.
+- **The Media Late night preset** adds bass and treble for listening at low volume.
 
 With quiet sounds easier to hear, you can listen at a lower volume. That part is up to you: how loud it gets in your ears depends on the Windows volume and your headset, and EarShotMixer doesn't measure it.
 

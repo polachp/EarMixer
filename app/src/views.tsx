@@ -891,8 +891,8 @@ export function PresetPicker(p: {
   const flat = p.current === "Flat";
   /** What is loaded is a preset as it was saved, so a rule can name it. */
   const saved = p.current === base && (flat || [...p.builtin, ...p.library].some((n) => n.name === base));
-  // The mic's are one group: it has none for games.
-  const groups = channel ? [{ title: "Games", list: p.builtin.filter((n) => n.game) }, { title: "General", list: p.builtin.filter((n) => !n.game) }].filter((g) => g.list.length > 0) : [{ title: "Built in", list: p.builtin }];
+  // A channel's are named by the channel they are meant for, and Flat is for all. The mic's are one group.
+  const groups = channel ? [{ title: "Every channel", list: p.builtin.filter((n) => n.name === "Flat") }, ...["Game", "Media", "Chat"].map((title) => ({ title, list: p.builtin.filter((n) => n.name.startsWith(`${title} `)) }))].filter((g) => g.list.length > 0) : [{ title: "Built in", list: p.builtin }];
   const addable = (channel?.apps.open ?? []).filter((name) => !channel!.apps.rules.some(([ruled, preset]) => ruled === name && preset === base));
   const dot = (name: string) => p.unsaved.includes(name) && <i className="unsaved-dot" aria-hidden="true" />;
   /** `kind`: a loose one is unsaved changes without a preset. They can only be deleted, unless they are what plays. */
@@ -967,9 +967,9 @@ export function PresetPicker(p: {
             <Fragment key={g.title}>
               <h3 className="cap">
                 {g.title}
-                {/* At the top, for both groups. */}
+                {/* At the top, for all groups. */}
                 {i === 0 && p.onRestore && (
-                  <button className="link link-quiet" onClick={() => (p.onRestore!(), toRow(channel ? "Footsteps" : "Flat"))}>
+                  <button className="link link-quiet" onClick={() => (p.onRestore!(), toRow(channel ? "Game Footsteps" : "Flat"))}>
                     Restore built-in presets
                   </button>
                 )}

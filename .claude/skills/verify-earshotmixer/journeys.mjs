@@ -209,14 +209,16 @@ export const journeys = {
     // Storage too full for a copy: the old settings stay, whatever is changed.
     "call (() => { localStorage.clear(); localStorage.setItem('freeseries', '{'.repeat(3e6)); })()", "go /", "see .main > .notice::won't be saved", "shot settings-unreadable-full", "click button.link::Add", "wait 200", "call document.body.dataset.left = localStorage.getItem('freeseries').length", "see body[data-left=\"3000000\"]"],
   "psense-retired": [...playing, `call ${psenseSeed}`, "go /", "see button.status::Playing on", "click button.nav::Everything",
-    "see .preset-trigger-name::PSense Game", "see .unsaved::Unsaved", "gone .unsaved button::Revert", "value input[aria-label=\"Band 1 gain\"] >> +4.5 dB", "click button.preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-picker",
-    "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "click button.preset-trigger", "see button.preset-row::PSense Game", "hover button.preset-row::PSense Game", "see button[aria-label=\"Delete PSense Game\"]", "shot psense-kept", "key Escape",
-    "click button.nav::Mixer", "click .preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-mixer", "key Escape",
+    "see .preset-trigger-name::PSense Game", "see .unsaved::Unsaved", "gone .unsaved button::Revert", "value input[aria-label=\"Band 1 gain\"] >> +4.5 dB", "click button.preset-trigger", "see button.preset-row::Media Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-picker",
+    "click button.preset-row::Game Footsteps", "see .preset-trigger-name::Game Footsteps", "click button.preset-trigger", "see button.preset-row::PSense Game", "hover button.preset-row::PSense Game", "see button[aria-label=\"Delete PSense Game\"]", "shot psense-kept", "key Escape",
+    "click button.nav::Mixer", "click .preset-trigger", "see button.preset-row::Media Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-mixer", "key Escape",
     "click button.nav::Devices", "see button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels", "shot psense-devices"],
   start: [...playing, "see section[aria-label=\"Output\"]", "shot start-mixer", "go /", "see button.status::Playing on"],
   preset: [...playing, "click button.nav::Everything", "click button.preset-trigger", "see [role=dialog]", "shot preset-picker",
-    "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "shot preset-loaded",
-    "go /", "see button.nav::Footsteps"],
+    "click button.preset-row::Game Footsteps", "see .preset-trigger-name::Game Footsteps", "shot preset-loaded",
+    "go /", "see button.nav::Game Footsteps",
+    // Issue #183: the name it had before still finds it, and an agent hears the new one.
+    `call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "use_preset", arguments: { channel: "main", name: "Bass boost" } } })).then((r) => (document.body.dataset.loaded = JSON.parse(JSON.parse(r).result.content[0].text).loaded))`, "see body[data-loaded=\"Media Bass boost\"]", "see button.nav::Media Bass boost"],
   "eq-off": [...playing, "click button.nav::Everything", "click .toolbar-eq input", "see button.status::Playing, EQ off",
     "see button.nav::EQ off", "shot eq-off", "click .toolbar-eq input", "see button.status::Playing on"],
   // Another window has the focus: the meters and the analyser go on, slowly, and at full rate as soon as it comes back.
@@ -245,7 +247,7 @@ export const journeys = {
   // One per channel: set on Game, it must not show up on Chat, and it survives a preset and a restart.
   compressor: ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .effect-sliders", "shot compressor-off", "click .effect input[role=switch]", "see .effect-sliders output::50 %", "see .effect small::Now ",
     "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "inview .effect", "shot compressor-on",
-    "click button.nav::Chat", "see .effect", "gone .effect-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Voice clarity", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "shot compressor-bands",
+    "click button.nav::Chat", "see .effect", "gone .effect-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Chat Voice clarity", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "shot compressor-bands",
     "go /?media&chat", "click button.nav::Game", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB"],
   // Issue #47: the sidebar's device in use is green, like its row in Devices and Mic, only while it plays or records.
   "rail-live": [...playing.slice(0, 3), "see [aria-label=Outputs]:not(.is-live) > .device-button[aria-pressed=true]", "shot rail-stopped",
@@ -302,20 +304,20 @@ export const journeys = {
   // Media without Chat: no balance, and a balance saved before doesn't turn anything down.
   "balance-nochat": ["go /?media", ...playing.slice(1), "see section[aria-label=\"Media channel\"]", "gone .crossfade", "gone .strip-balance::quieter", "shot balance-nochat"],
   // Panel 2026-12-22. Saving over a preset, and deleting one, lost it without a word.
-  "preset-safety": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "see .preset-trigger-name::Bass boost",
+  "preset-safety": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Media Bass boost", "see .preset-trigger-name::Media Bass boost",
     "click button.preset-trigger", "click .preset-new", "type Mine", "key Enter", "see button.preset-row::Mine",
     "click .device-rule input", "see .device-rule::Load Mine",
-    "click button.preset-row::Footsteps", "click button.preset-trigger", "hover button.preset-row::Mine", "click button[aria-label=\"Delete Mine\"]", "see .preset-lost::Deleted “Mine”", "gone button.preset-row::Mine", "shot preset-deleted",
+    "click button.preset-row::Game Footsteps", "click button.preset-trigger", "hover button.preset-row::Mine", "click button[aria-label=\"Delete Mine\"]", "see .preset-lost::Deleted “Mine”", "gone button.preset-row::Mine", "shot preset-deleted",
     "key Enter", "see button.preset-row::Mine",
     "hover button.preset-row::Mine", "click button[aria-label=\"Delete Mine\"]", "key Escape", "click button.nav::Devices", "gone .preset-labels"],
   // Issue #149: the rows of HeadShift's profile menu. A name typed in a row, by mouse and by keys only; a taken one is refused; the output's and the app's rule follow a rename and a delete, and Undo.
-  "preset-menu": ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "click button.preset-trigger", "inview .preset-new", "see .is-current + .preset-actions button[aria-label=\"Duplicate Flat\"]", "hover button.preset-row::Bass boost", "see button[aria-label=\"Duplicate Bass boost\"]", "shot preset-menu-hover",
-    "call if (document.querySelector('.is-builtin [aria-label^=Rename], [aria-label=\"Delete Flat\"]') || !document.querySelector('[aria-label=\"Delete Bass boost\"]')) throw new Error('a built-in preset can be renamed or not deleted, or Flat can be')",
-    "click button[aria-label=\"Duplicate Bass boost\"]", "see .preset-name:focus", "value .preset-name >> Bass boost copy", "inview .preset-name", "shot preset-menu-name", "type footsteps", "key Enter", "see .name-error::belongs to a built-in", `call (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); if (at(".name-error").bottom > at(".preset-foot").top) throw new Error("the last row covers the error"); })()`, "shot preset-menu-taken",
-    "call document.querySelector('.preset-name').select()", "type  ", "key Enter", "see .name-error::needs a name", "key Escape", "gone .preset-name", "see .preset-row.is-current:focus", "see .preset-row.is-current::Bass boost copy",
+  "preset-menu": ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "click button.preset-trigger", "inview .preset-new", "see .is-current + .preset-actions button[aria-label=\"Duplicate Flat\"]", "hover button.preset-row::Media Bass boost", "see button[aria-label=\"Duplicate Media Bass boost\"]", "shot preset-menu-hover",
+    "call if (document.querySelector('.is-builtin [aria-label^=Rename], [aria-label=\"Delete Flat\"]') || !document.querySelector('[aria-label=\"Delete Media Bass boost\"]')) throw new Error('a built-in preset can be renamed or not deleted, or Flat can be')",
+    "click button[aria-label=\"Duplicate Media Bass boost\"]", "see .preset-name:focus", "value .preset-name >> Media Bass boost copy", "inview .preset-name", "shot preset-menu-name", "type game footsteps", "key Enter", "see .name-error::belongs to a built-in", `call (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); if (at(".name-error").bottom > at(".preset-foot").top) throw new Error("the last row covers the error"); })()`, "shot preset-menu-taken",
+    "call document.querySelector('.preset-name').select()", "type  ", "key Enter", "see .name-error::needs a name", "key Escape", "gone .preset-name", "see .preset-row.is-current:focus", "see .preset-row.is-current::Media Bass boost copy",
     // By keys alone: from the row to its icons.
-    "key Tab", "see button[aria-label=\"Duplicate Bass boost copy\"]:focus", "key Tab", "key Enter", "see .preset-name:focus", "type Raid", "key Enter", "see .preset-row.is-current:focus", "see .preset-trigger-name::Raid", "inview .preset-new", "shot preset-menu-own",
-    "click .device-rule input", "see .device-rule::Load Raid", "click .is-current + .preset-actions button[aria-label=\"Duplicate Raid\"]", "type raid", "key Enter", "see .name-error::You already have “Raid”.", "call document.querySelector('.preset-name').select()", "type Night", "click .popover h3::Games", "gone .preset-name", "see .preset-trigger-name::Night",
+    "key Tab", "see button[aria-label=\"Duplicate Media Bass boost copy\"]:focus", "key Tab", "key Enter", "see .preset-name:focus", "type Raid", "key Enter", "see .preset-row.is-current:focus", "see .preset-trigger-name::Raid", "inview .preset-new", "shot preset-menu-own",
+    "click .device-rule input", "see .device-rule::Load Raid", "click .is-current + .preset-actions button[aria-label=\"Duplicate Raid\"]", "type raid", "key Enter", "see .name-error::You already have “Raid”.", "call document.querySelector('.preset-name').select()", "type Night", "click .popover h3::Every channel", "gone .preset-name", "see .preset-trigger-name::Night",
     // A name is kept by a click outside too, and the rule and the other channel follow it.
     "hover button[data-name=Raid]", "click button[aria-label=\"Rename Raid\"]", "type Raid night", "click h2.toolbar-title", "gone .popover", "click button.nav::Devices", "see .preset-labels::Raid night",
     "click button.nav::Mixer", "click section[aria-label=\"Chat channel\"] .preset-trigger", "click button.preset-row::Raid night", "click section[aria-label=\"Chat channel\"] .preset-trigger", "inview .popover", "shot preset-menu-mixer",
@@ -329,20 +331,20 @@ export const journeys = {
     // Not undone: the last preset of one's own gives way to Flat, and the toolbar's Undo still has the sound.
     "hover button.preset-row::Six copy", "click button[aria-label=\"Delete Six copy\"]", "click button[aria-label=\"Delete Six\"]", "see .preset-trigger-name::Flat", "key Escape", "key Ctrl+z", "see .preset-trigger-name::Six", "see .unsaved::Unsaved", "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB"],
   // Issue #169: a built-in preset is deleted like one's own, its rules and the channel on it with it, and Undo brings all of it back.
-  "builtin-delete": ["go /?media&chat", ...playing.slice(1), "click button.nav::Chat", "click button.preset-trigger", "click button.preset-row::Footsteps", "click button.nav::Game", "click button.preset-trigger", "gone .popover::Restore built-in", "click button.preset-row::Footsteps", "click button.preset-trigger", "click .device-rule input", "see .device-rule::Load Footsteps",
-    "pick .app-rule-form select >> VALORANT-Win64-Shipping", "click .app-rule-form button", "see .app-rules li::loads Footsteps", "call document.querySelector('.popover').scrollTo(0, 0)", "hover button.preset-row::Footsteps", "inview .popover h3::Games", "shot builtin-row",
-    "click button[aria-label=\"Delete Footsteps\"]", "see .preset-lost::Deleted “Footsteps”.", "see .preset-lost button:focus", "gone button.preset-row::Footsteps", "gone .app-rules", "see .preset-trigger-name::Escape from Tarkov", "see .popover h3 button::Restore built-in presets", "shot builtin-deleted",
-    "key Enter", "see button.preset-row::Footsteps", "see .app-rules li::loads Footsteps", "see .preset-trigger-name::Footsteps", "see .device-rule input:checked", "gone .popover::Restore built-in",
+  "builtin-delete": ["go /?media&chat", ...playing.slice(1), "click button.nav::Chat", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "click button.nav::Game", "click button.preset-trigger", "gone .popover::Restore built-in", "click button.preset-row::Game Footsteps", "click button.preset-trigger", "click .device-rule input", "see .device-rule::Load Game Footsteps",
+    "pick .app-rule-form select >> VALORANT-Win64-Shipping", "click .app-rule-form button", "see .app-rules li::loads Game Footsteps", "call document.querySelector('.popover').scrollTo(0, 0)", "hover button.preset-row::Game Footsteps", "inview .popover h3::Every channel", "shot builtin-row",
+    "click button[aria-label=\"Delete Game Footsteps\"]", "see .preset-lost::Deleted “Game Footsteps”.", "see .preset-lost button:focus", "gone button.preset-row::Game Footsteps", "gone .app-rules", "see .preset-trigger-name::Game Escape from Tarkov", "see .popover h3 button::Restore built-in presets", "shot builtin-deleted",
+    "key Enter", "see button.preset-row::Game Footsteps", "see .app-rules li::loads Game Footsteps", "see .preset-trigger-name::Game Footsteps", "see .device-rule input:checked", "gone .popover::Restore built-in",
     // Kept over a restart, offered nowhere: menus, shortcuts, blind test, agent. Its name stays taken.
-    "click button[aria-label=\"Delete Footsteps\"]", "gone button.preset-row::Footsteps", "key Escape", "wait 400", "go /?media&chat", "click button.nav::Devices", "gone .preset-labels", "see button.nav::GameEscape from Tarkov", "call window.hotkey('previous-sound')", "see button.nav::GameFlat", "call window.hotkey('next-sound')", "see button.nav::GameEscape from Tarkov", "click button.nav::Chat", "see .preset-trigger-name::Escape from Tarkov", "click button.preset-trigger", "gone button.preset-row::Footsteps", "click .popover summary::Compare two presets blind", "gone .compare-form option::Footsteps",
-    "click .preset-new", "type Footsteps", "key Enter", "see .name-error::belongs to a built-in", "key Escape", "key Escape",
-    `call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_state" } })).then((r) => (document.body.dataset.presets = JSON.parse(JSON.parse(r).result.content[0].text).presets.join()))`, "see body[data-presets^=\"Flat,Escape from Tarkov,Apex, Siege, ARC Raiders\"]",
+    "click button[aria-label=\"Delete Game Footsteps\"]", "gone button.preset-row::Game Footsteps", "key Escape", "wait 400", "go /?media&chat", "click button.nav::Devices", "gone .preset-labels", "see button.nav::GameGame Escape from Tarkov", "call window.hotkey('previous-sound')", "see button.nav::GameFlat", "call window.hotkey('next-sound')", "see button.nav::GameGame Escape from Tarkov", "click button.nav::Chat", "see .preset-trigger-name::Game Escape from Tarkov", "click button.preset-trigger", "gone button.preset-row::Game Footsteps", "click .popover summary::Compare two presets blind", "gone .compare-form option::Game Footsteps",
+    "click .preset-new", "type Game Footsteps", "key Enter", "see .name-error::belongs to a built-in", "key Escape", "key Escape",
+    `call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_state" } })).then((r) => (document.body.dataset.presets = JSON.parse(JSON.parse(r).result.content[0].text).presets.join()))`, "see body[data-presets^=\"Flat,Game Escape from Tarkov,Game Apex, Siege, ARC Raiders\"]",
     `call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "use_preset", arguments: { channel: "chat", name: "Footsteps" } } })).then((r) => (document.body.dataset.refused = String(JSON.parse(r).result.isError)))`, "see body[data-refused=true]"],
   // Restore brings back all of them, not their rules. A sound the toolbar's Undo left without its preset belongs to it again, and changes come back with it.
-  "builtin-restore": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "click button.preset-trigger", "click .device-rule input", "see .device-rule::Load Footsteps", "call document.querySelector('.popover').scrollTo(0, 0)", "click button[aria-label=\"Delete Footsteps\"]",
-    "hover button.preset-row::PUBG", "click button[aria-label=\"Delete PUBG\"]", "gone button.preset-row::PUBG", "key Escape", "key Ctrl+z", "see .preset-trigger-name::Footsteps", "see .unsaved::Unsaved",
-    "click button.preset-trigger", "see .preset-item.is-loose::Footsteps", "call document.querySelector('.popover').scrollTo(0, 0)", "inview .popover h3 button::Restore built-in presets", "shot builtin-restore", "click .popover h3 button::Restore built-in presets", "see button.preset-row::PUBG", "see .preset-row.is-current::Footsteps", "gone .is-loose", "gone .unsaved", "gone .preset-lost", "gone .popover h3 .link", "see button[data-name=Footsteps]:focus", "shot builtin-restored",
-    "key Escape", "wait 400", "go /", "click button.nav::Devices", "gone .preset-labels", "click button.nav::Everything", "click button.preset-trigger", "see button.preset-row::PUBG"],
+  "builtin-restore": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "click button.preset-trigger", "click .device-rule input", "see .device-rule::Load Game Footsteps", "call document.querySelector('.popover').scrollTo(0, 0)", "click button[aria-label=\"Delete Game Footsteps\"]",
+    "hover button.preset-row::Game PUBG", "click button[aria-label=\"Delete Game PUBG\"]", "gone button.preset-row::Game PUBG", "key Escape", "key Ctrl+z", "see .preset-trigger-name::Game Footsteps", "see .unsaved::Unsaved",
+    "click button.preset-trigger", "see .preset-item.is-loose::Game Footsteps", "call document.querySelector('.popover').scrollTo(0, 0)", "inview .popover h3 button::Restore built-in presets", "shot builtin-restore", "click .popover h3 button::Restore built-in presets", "see button.preset-row::Game PUBG", "see .preset-row.is-current::Game Footsteps", "gone .is-loose", "gone .unsaved", "gone .preset-lost", "gone .popover h3 .link", "see button[data-name=\"Game Footsteps\"]:focus", "shot builtin-restored",
+    "key Escape", "wait 400", "go /", "click button.nav::Devices", "gone .preset-labels", "click button.nav::Everything", "click button.preset-trigger", "see button.preset-row::Game PUBG"],
   // Every one of the mic's deleted: only Flat is left, the menu still works, and the channels' presets are another list.
   "builtin-mic": [...micOn, "click .preset-trigger", ...["Clear voice", "Broadcast", "Less boomy", "Less nasal", "Softer S"].flatMap((name) => [`hover .preset-row::${name}`, `click button[aria-label="Delete ${name}"]`, `gone .preset-row::${name}`]), "see .preset-row::Flat", "shot builtin-mic",
     "key Escape", "wait 400", "go /", "click button.nav::Everything", "click .preset-trigger", "gone .popover::Restore built-in", "click button.nav::Mic", "click .preset-trigger", "gone .preset-row::Broadcast", "click .popover h3 button::Restore built-in presets", "see .preset-row::Broadcast", "see .preset-row::Softer S"],
@@ -352,13 +354,13 @@ export const journeys = {
     // Troubleshoot's advice for a game that is made for its preset goes too.
     "key Escape", "click button.nav::Troubleshoot", "click button::Check everything", "see button::Check again", ...["PUBG", "Apex Legends"].flatMap((game) => [`pick select[aria-label=Game] >> ${game}`, "see .set::Output device", "gone .set::The preset for this game"])],
   // A changed built-in preset is saved under its own name with "custom", the next one with a number, also from the mic; the built-in one stays, and one's own saves into itself.
-  "builtin-custom": [...playing, "click button.nav::Everything", ...[["", "+3.0 dB"], [" 2", "+4.0 dB"]].flatMap(([n, gain], i) => ["click button.preset-trigger", "click button.preset-row::Footsteps", ...(i ? [] : ["click .eq-advanced summary"]), "value input[aria-label=\"Band 1 gain\"] >> −12.0 dB", "click input[aria-label=\"Band 1 gain\"]", `type ${3 + i}`, "key Tab", "click .unsaved button::Save", "see .preset-name:focus", `value .preset-name >> Footsteps custom${n}`, "inview .preset-name", `shot builtin-custom${i + 1}`, "key Enter", "gone .unsaved", `see .preset-trigger-name::Footsteps custom${n}`, `value input[aria-label="Band 1 gain"] >> ${gain}`, "key Escape"]),
-    "click input[aria-label=\"Band 1 gain\"]", "type 5", "key Tab", "click .unsaved button::Save", "gone .unsaved", "gone .popover", "see .preset-trigger-name::Footsteps custom 2",
+  "builtin-custom": [...playing, "click button.nav::Everything", ...[["", "+3.0 dB"], [" 2", "+4.0 dB"]].flatMap(([n, gain], i) => ["click button.preset-trigger", "click button.preset-row::Game Footsteps", ...(i ? [] : ["click .eq-advanced summary"]), "value input[aria-label=\"Band 1 gain\"] >> −12.0 dB", "click input[aria-label=\"Band 1 gain\"]", `type ${3 + i}`, "key Tab", "click .unsaved button::Save", "see .preset-name:focus", `value .preset-name >> Game Footsteps custom${n}`, "inview .preset-name", `shot builtin-custom${i + 1}`, "key Enter", "gone .unsaved", `see .preset-trigger-name::Game Footsteps custom${n}`, `value input[aria-label="Band 1 gain"] >> ${gain}`, "key Escape"]),
+    "click input[aria-label=\"Band 1 gain\"]", "type 5", "key Tab", "click .unsaved button::Save", "gone .unsaved", "gone .popover", "see .preset-trigger-name::Game Footsteps custom 2",
     "click button.preset-trigger", "click button.preset-row::Flat", "click input[aria-label=\"Preamp\"]", "type -3", "key Tab", "click .unsaved button::Save", "value .preset-name >> New preset"],
   // The lists of plain selects look like the preset menu; Escape closes the list, not the menu around it.
-  "selects": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click .popover summary::Compare two presets blind", "click .compare-form select", "see .compare-form option::Voice clarity", "shot select-compare", "key Escape", "gone .compare-form option", "see .popover", "key Escape", "gone .popover",
+  "selects": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click .popover summary::Compare two presets blind", "click .compare-form select", "see .compare-form option::Chat Voice clarity", "shot select-compare", "key Escape", "gone .compare-form option", "see .popover", "key Escape", "gone .popover",
     "click select[aria-label=\"Demo sound\"]", "see .demo-row option", "shot select-demo", "key Escape",
-    "click button.preset-trigger", "click button.preset-row::Footsteps", "click .eq-advanced summary", "click select[aria-label=\"Band 1 type\"]", "see .bands-scroll option", "shot select-band", "key ArrowDown", "key Enter", "gone .bands-scroll option", "see .unsaved-count"],
+    "click button.preset-trigger", "click button.preset-row::Game Footsteps", "click .eq-advanced summary", "click select[aria-label=\"Band 1 type\"]", "see .bands-scroll option", "shot select-band", "key ArrowDown", "key Enter", "gone .bands-scroll option", "see .unsaved-count"],
   // Issue #52: an import left out high-pass and notch filters without a word. One it takes whole closes the menu as before.
   "preset-import": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click .popover summary::Import or copy",
     importFile("Peace ParametricEQ.txt", "Preamp: -3 dB", "Filter 1: ON HP Fc 30 Hz", "Filter 2: ON PK Fc 2500 Hz Gain -2.5 dB Q 1.41", "Filter 3: ON NO Fc 50 Hz Q 30", "Filter 4: ON NO Fc 100 Hz Q 30"),
@@ -367,14 +369,14 @@ export const journeys = {
     importFile("Whole.txt", "Filter 1: ON PK Fc 2500 Hz Gain -2.5 dB Q 1.41", "Filter 2: ON None"), "gone .popover", "see .preset-trigger-name::Whole",
     "click button.nav::Mixer", "click .preset-trigger", "click .popover summary::Import or copy", importFile("Strip.txt", "Filter 1: ON HP Fc 30 Hz"),
     "see .popover .notice::without 1 filter EarShotMixer can't use: 1 high-pass.", "inview .popover .notice", "shot import-skipped-mixer"],
-  "preset-own": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "click button.preset-trigger",
+  "preset-own": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Media Bass boost", "click button.preset-trigger",
     "click .preset-new", "type A name nobody should type but somebody will anyway, 60 lo", "key Enter", "see button.preset-row.is-current::60 lo", "inview .popover .is-current + .preset-actions", "shot long-name",
     "key Escape", "click button.nav::Mixer", "inview .strip-out", "shot long-mixer", "click button.nav::Everything",
     "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "click button.preset-trigger", "click .popover > button::Save changes", "see .preset-trigger-name::60 lo", "gone .unsaved"],
   // Issue #138: a preset of one's own brings the compressor it was saved with, by hand, for an app and through the agent; a built-in one and Flat leave it.
   "preset-compressor": ["go /?media&chat", "call apps.close('VALORANT-Win64-Shipping')", ...playing.slice(1), "click button.nav::Game",
     "click .effect input[role=switch]", "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", boost("+5.5 dB"), "see .preset-trigger-name::Flat",
-    "click button.preset-trigger", "click button.preset-row::Bass boost", boost("+5.5 dB"),
+    "click button.preset-trigger", "click button.preset-row::Media Bass boost", boost("+5.5 dB"),
     "click button.preset-trigger", "click .preset-new", "type Shooter", "key Enter", "see button.preset-row.is-current::Shooter", "inview .preset-new", "shot preset-compressor-saved", "key Escape",
     "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "key ArrowRight", "see .unsaved-count::1", "wait 800", "click .toolbar button[aria-label=Undo]", boost("+5.5 dB"), "gone .unsaved",
     "click .effect input[role=switch]", "gone .effect-sliders", "see .unsaved-count::1",
@@ -390,7 +392,7 @@ export const journeys = {
     agentCall("use_preset", { channel: "main", name: "Calm" }), "gone .effect-sliders", agentCall("use_preset", { channel: "main", name: "Shooter" }), boost("+5.5 dB"),
     "click button.preset-trigger", "click .popover summary::Import or copy", "click .popover summary::Compare two presets blind", "call document.querySelector('.popover').scrollTo(0, 1e6)", "wait 200", "shot preset-compressor-hints"],
   // Issue #140: Revert and Save left of the preset menu, as in HeadShift. The EQ and the compressor both count and both go back.
-  "unsaved": [...playing, "click button.nav::Everything", "gone .unsaved", "click button.preset-trigger", "click button.preset-row::Bass boost", "click .effect input[role=switch]", "gone .unsaved",
+  "unsaved": [...playing, "click button.nav::Everything", "gone .unsaved", "click button.preset-trigger", "click button.preset-row::Media Bass boost", "click .effect input[role=switch]", "gone .unsaved",
     "click button.preset-trigger", "click .preset-new", "type Shooter", "key Enter", "key Escape", "gone .unsaved", "shot unsaved-none",
     "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", boost("+5.5 dB"), "see .unsaved-count::1", "key ArrowLeft", boost("+5.0 dB"), "gone .unsaved", "key ArrowRight",
     "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "see .unsaved-count::2", "inview .unsaved button::Save", "inview .toolbar .preset-trigger", "shot unsaved-both",
@@ -398,23 +400,23 @@ export const journeys = {
     "click .toolbar button[aria-label=Undo]", "see .unsaved-count::2", boost("+5.5 dB"), "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
     "click .unsaved button::Save", "gone .unsaved", "see .preset-trigger:focus", "wait 500", "go /", "click button.nav::Everything", "see .preset-trigger-name::Shooter", "gone .unsaved", boost("+5.5 dB"), "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
     // A built-in preset can't be saved into: Save makes a new one and asks for its name.
-    "click button.preset-trigger", "click button.preset-row::Footsteps", "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "click .unsaved button::Save", "see .preset-name:focus", "shot unsaved-built-in",
-    "type Steps", "key Enter", "gone .unsaved", "see .preset-trigger-name::Steps", "see button.preset-row::Footsteps", "gone .preset-row .unsaved-dot"],
+    "click button.preset-trigger", "click button.preset-row::Game Footsteps", "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "click .unsaved button::Save", "see .preset-name:focus", "shot unsaved-built-in",
+    "type Steps", "key Enter", "gone .unsaved", "see .preset-trigger-name::Steps", "see button.preset-row::Game Footsteps", "gone .preset-row .unsaved-dot"],
   // Issue #146: unsaved changes wait with their preset, marked in the menu, over a switch and a restart; Undo and Redo go through all of it. No copies are made, and old ones go with one click.
-  "unsaved-stay": [...playing, "click button.nav::Everything", "see button[aria-label=Undo]:disabled", "see button[aria-label=Redo]:disabled", "click button.preset-trigger", "click button.preset-row::Footsteps",
+  "unsaved-stay": [...playing, "click button.nav::Everything", "see button[aria-label=Undo]:disabled", "see button[aria-label=Redo]:disabled", "click button.preset-trigger", "click button.preset-row::Game Footsteps",
     "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "see .unsaved-count::1 unsaved", "inview .toolbar .preset-trigger-label", "shot unsaved-stay-bar",
-    "click button.preset-trigger", "see .preset-row.is-current .unsaved-dot", "click button.preset-row::Bass boost", "see .preset-trigger-name::Bass boost", "gone .unsaved",
-    "click button.preset-trigger", "see button.preset-row::Footstepsunsaved", "see .popover::Nothing saved yet", "shot unsaved-stay-menu", "key Escape", "wait 500",
-    "go /", "click button.nav::Everything", "see .preset-trigger-name::Bass boost", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .unsaved-count::1", "click .eq-advanced summary", "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
+    "click button.preset-trigger", "see .preset-row.is-current .unsaved-dot", "click button.preset-row::Media Bass boost", "see .preset-trigger-name::Media Bass boost", "gone .unsaved",
+    "click button.preset-trigger", "see button.preset-row::Game Footstepsunsaved", "see .popover::Nothing saved yet", "shot unsaved-stay-menu", "key Escape", "wait 500",
+    "go /", "click button.nav::Everything", "see .preset-trigger-name::Media Bass boost", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "see .unsaved-count::1", "click .eq-advanced summary", "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
     // Picking the preset that is on keeps its changes.
-    "click button.preset-trigger", "click button.preset-row::Footsteps", "see .unsaved-count::1", "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
+    "click button.preset-trigger", "click button.preset-row::Game Footsteps", "see .unsaved-count::1", "value input[aria-label=\"Band 1 gain\"] >> +3.0 dB",
     "click .unsaved button::Revert", "gone .unsaved", "click button[aria-label=Undo]", "see .unsaved-count::1", "click button[aria-label=Redo]", "gone .unsaved", "see button[aria-label=Redo]:disabled",
-    "key Ctrl+z", "see .unsaved-count::1", "key Ctrl+z", "see .preset-trigger-name::Bass boost", "key Ctrl+y", "see .preset-trigger-name::Footsteps", "see .unsaved-count::1"],
+    "key Ctrl+z", "see .unsaved-count::1", "key Ctrl+z", "see .preset-trigger-name::Media Bass boost", "key Ctrl+y", "see .preset-trigger-name::Game Footsteps", "see .unsaved-count::1"],
   // An agent's curve has no preset: it is a row of its own while it waits, and can be deleted. A deleted preset takes its changes along.
   "unsaved-loose": [...playing, "click button.nav::Everything", agentCall("set_eq", { channel: "main", bands: [{ type: "peak", fc: 3000, gain_db: 2 }] }), "see .preset-trigger-name::Agent", "see .unsaved::Unsaved", "gone .unsaved button::Revert", "shot unsaved-agent",
-    "click button.preset-trigger", "gone button[aria-label=\"Delete Agent\"]", "click button.preset-row::Bass boost", "click button.preset-trigger", "see button.preset-row::Agentunsaved", "hover button.preset-row::Agent", "click button[aria-label=\"Delete Agent\"]", "see .preset-lost::Deleted “Agent”.", "gone button.preset-row::Agent",
+    "click button.preset-trigger", "gone button[aria-label=\"Delete Agent\"]", "click button.preset-row::Media Bass boost", "click button.preset-trigger", "see button.preset-row::Agentunsaved", "hover button.preset-row::Agent", "click button[aria-label=\"Delete Agent\"]", "see .preset-lost::Deleted “Agent”.", "gone button.preset-row::Agent",
     "click .preset-lost button::Undo", "click button.preset-row::Agent", "see .unsaved::Unsaved", "click .unsaved button::Save", "see .preset-name:focus", "type Mine", "key Enter", "gone .unsaved", "key Escape",
-    "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 5", "key Tab", "see .unsaved-count::1", "click button.preset-trigger", "click button.preset-row::Bass boost", "click button.preset-trigger",
+    "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 5", "key Tab", "see .unsaved-count::1", "click button.preset-trigger", "click button.preset-row::Media Bass boost", "click button.preset-trigger",
     "hover button.preset-row::Mine", "click button[aria-label=\"Delete Mine\"]", "see .preset-lost::Deleted “Mine” and its unsaved changes.", "gone button.preset-row::Mine", "click .preset-lost button::Undo", "see button.preset-row::Mineunsaved", "click button.preset-row::Mine", "see .unsaved-count::1", "value input[aria-label=\"Band 1 gain\"] >> +5.0 dB"],
   // Copies earlier versions made stay until one click; one that plays stays then too.
   "unsaved-old-copies": [...playing, `call (() => { const s = JSON.parse(localStorage.freeseries); const preset = { preampDb: 0, bands: [{ kind: "peak", fc: 1000, gainDb: 3, q: 1 }] };
@@ -427,22 +429,22 @@ export const journeys = {
     "go /?media&chat", "click button.nav::Game", "see .preset-trigger-name::Old", "gone .effect-sliders", "click .effect input[role=switch]", boost("+5.0 dB"), "see .unsaved-count::1",
     "click button.preset-trigger", "shot preset-compressor-old", "click .popover > button::Save changes", "gone .unsaved", "key Escape",
     "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "see .preset-trigger-name::Flat", "gone .effect-sliders"],
-  // Issue #137: the built-in game presets bring their compressor, and settings from before them: the old Footsteps moves on, a preset of one's own with a built-in name merges when it is the same and keeps its rule under a free name when not.
-  "game-presets": ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .effect-sliders", "click button.preset-trigger", "see .popover h3::Games", "see .preset-row::Call of Duty, Battlefield 6, Wardogs", "see .popover h3::General", "gone .preset-row::compressor", "gone .preset-row::Apex Legends", "inview .preset-row::Late night", "shot game-presets-menu",
-    "click button.preset-row::Apex, Siege", "see .preset-trigger-name::Apex, Siege, ARC Raiders", boost("+5.0 dB"), "shot game-presets-long",
-    "click button.nav::Mixer", "see section[aria-label=\"Game channel\"] .preset-trigger::Apex, Siege", "shot game-presets-mixer", "click section[aria-label=\"Game channel\"] .preset-trigger", "see .preset-row.is-current::Apex, Siege, ARC Raiders", "call document.querySelector('.popover').scrollTo(0, 0)", "hover button.preset-row::Footsteps", "shot game-presets-mixer-menu", "key Escape", "click button.nav::Game",
-    "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .preset-trigger-name::Apex, Siege, ARC Raiders", "see .unsaved-count", "shot game-presets-edited",
-    "click button.preset-trigger", "click button.preset-row::Bass boost", boost("+5.5 dB"),
+  // Issue #137: the built-in game presets bring their compressor, and settings from before them: the old Game Footsteps moves on, a preset of one's own with a built-in name merges when it is the same and keeps its rule under a free name when not.
+  "game-presets": ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .effect-sliders", "click button.preset-trigger", "see .popover h3::Every channel", "see .preset-row::Call of Duty, Battlefield 6, Wardogs", "see .popover h3::Game", "see .popover h3::Media", "see .popover h3::Chat", "gone .preset-row::compressor", "gone .preset-row::Apex Legends", "inview .preset-row::Media Late night", "shot game-presets-menu",
+    "click button.preset-row::Game Apex, Siege", "see .preset-trigger-name::Game Apex, Siege, ARC Raiders", boost("+5.0 dB"), "shot game-presets-long",
+    "click button.nav::Mixer", "see section[aria-label=\"Game channel\"] .preset-trigger::Game Apex, Siege", "shot game-presets-mixer", "click section[aria-label=\"Game channel\"] .preset-trigger", "see .preset-row.is-current::Game Apex, Siege, ARC Raiders", "call document.querySelector('.popover').scrollTo(0, 0)", "hover button.preset-row::Game Footsteps", "shot game-presets-mixer-menu", "key Escape", "click button.nav::Game",
+    "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .preset-trigger-name::Game Apex, Siege, ARC Raiders", "see .unsaved-count", "shot game-presets-edited",
+    "click button.preset-trigger", "click button.preset-row::Media Bass boost", boost("+5.5 dB"),
     `call (() => { const s = JSON.parse(localStorage.freeseries); const pk = (fc, gainDb, q) => ({ kind: "peak", fc, gainDb, q }); const ls = (fc, gainDb, q) => ({ kind: "lowShelf", fc, gainDb, q }); const hs = (fc, gainDb, q) => ({ kind: "highShelf", fc, gainDb, q });
-      s.library = [{ name: "Delta Force", preset: { preampDb: -6.1, bands: [ls(68, -18, 1.05), hs(2000, 6, 0.71)] }, compressor: { on: true, thresholdDb: -24, ratio: 2.5, attackMs: 5, releaseMs: 120, makeupDb: 5 } }, { name: "PUBG", preset: { preampDb: 0, bands: [pk(900, 2, 1)] } }];
+      s.library = [{ name: "Game Delta Force", preset: { preampDb: -6.1, bands: [ls(68, -18, 1.05), hs(2000, 6, 0.71)] }, compressor: { on: true, thresholdDb: -24, ratio: 2.5, attackMs: 5, releaseMs: 120, makeupDb: 5 } }, { name: "Game PUBG", preset: { preampDb: 0, bands: [pk(900, 2, 1)] } }];
       s.channels.main = { volume: 1, muted: false, presetName: "Footsteps", preset: { preampDb: -4.7, bands: [ls(110, -4, 0.71), pk(250, -2, 1), pk(2500, 4, 1.2), pk(4500, 3, 1.5), hs(9000, 1.5, 0.71)] } };
-      s.channels.chat = { volume: 1, muted: false, presetName: "PUBG", preset: s.library[1].preset }; s.outputs[0].presets = { media: "PUBG" }; localStorage.freeseries = JSON.stringify(s); })()`,
-    "go /?media&chat", "click button.nav::Game", "see .preset-trigger-name::Footsteps", "see .eq-preamp::Preamp −4.1 dB", boost("+5.0 dB"), "shot game-presets-upgraded",
-    "click button.preset-trigger", "hover button.preset-row::PUBG 2", "see button[aria-label=\"Delete PUBG 2\"]", "gone button[aria-label^=\"Delete Delta Force\"]", "inview button[aria-label=\"Delete PUBG 2\"]", "shot game-presets-own", "key Escape",
-    "click button.nav::Chat", "see .preset-trigger-name::PUBG 2", "click button.nav::Devices", "see .preset-labels::PUBG 2"],
+      s.channels.chat = { volume: 1, muted: false, presetName: "Game PUBG", preset: s.library[1].preset }; s.outputs[0].presets = { media: "Game PUBG" }; localStorage.freeseries = JSON.stringify(s); })()`,
+    "go /?media&chat", "click button.nav::Game", "see .preset-trigger-name::Game Footsteps", "see .eq-preamp::Preamp −4.1 dB", boost("+5.0 dB"), "shot game-presets-upgraded",
+    "click button.preset-trigger", "hover button.preset-row::Game PUBG 2", "see button[aria-label=\"Delete Game PUBG 2\"]", "gone button[aria-label^=\"Delete Game Delta Force\"]", "inview button[aria-label=\"Delete Game PUBG 2\"]", "shot game-presets-own", "key Escape",
+    "click button.nav::Chat", "see .preset-trigger-name::Game PUBG 2", "click button.nav::Devices", "see .preset-labels::Game PUBG 2"],
   // Picking a preset in the Mixer used to throw you onto the channel's page.
   "mixer-preset": ["go /?media&chat", ...playing.slice(1), "click section[aria-label=\"Chat channel\"] .preset-trigger", "see [role=dialog][aria-label=\"Presets for Chat\"]", "inview .popover", "shot mixer-picker",
-    "click button.preset-row::Footsteps", "gone .popover", "see h2.toolbar-title::Mixer", "see section[aria-label=\"Chat channel\"] .preset-trigger:focus", "see section[aria-label=\"Chat channel\"] .preset-trigger::Footsteps", "see section[aria-label=\"Game channel\"] .preset-trigger::Flat",
+    "click button.preset-row::Game Footsteps", "gone .popover", "see h2.toolbar-title::Mixer", "see section[aria-label=\"Chat channel\"] .preset-trigger:focus", "see section[aria-label=\"Chat channel\"] .preset-trigger::Game Footsteps", "see section[aria-label=\"Game channel\"] .preset-trigger::Flat",
     "key Enter", "see .popover", "key Escape", "gone .popover", "see section[aria-label=\"Chat channel\"] .preset-trigger:focus",
     "click section[aria-label=\"Media channel\"] .preset-trigger", "see [role=dialog][aria-label=\"Presets for Media\"]", "click h2.toolbar-title::Mixer", "gone .popover"],
   // A strip's heading opens its page (issue #155), by mouse and keyboard; a drop on it still moves the app.
@@ -453,15 +455,15 @@ export const journeys = {
     "call document.querySelector('[aria-label=\"Chat channel\"] .strip-plate button').focus()", "key Tab", "key Shift+Tab", "see .strip-plate button:focus-visible::Chat", "shot heading-focus", "key Enter", "see button.nav[aria-current=page]::Chat"],
   // A preset for one app: loads when it opens, goes back when it closes, also after a restart in between.
   "app-preset": ["go /?media&chat", "call apps.close('VALORANT-Win64-Shipping')", ...playing.slice(1),
-    "click section[aria-label=\"Game channel\"] .preset-trigger", "click button.preset-row::Bass boost",
-    "call apps.open('VALORANT-Win64-Shipping')", "see li.app::VALORANT", "wait 2500", "click section[aria-label=\"Game channel\"] .preset-trigger", "click button.preset-row::Footsteps",
+    "click section[aria-label=\"Game channel\"] .preset-trigger", "click button.preset-row::Media Bass boost",
+    "call apps.open('VALORANT-Win64-Shipping')", "see li.app::VALORANT", "wait 2500", "click section[aria-label=\"Game channel\"] .preset-trigger", "click button.preset-row::Game Footsteps",
     "click section[aria-label=\"Game channel\"] .preset-trigger", "pick .app-rule-form select >> VALORANT-Win64-Shipping", "shot app-rule-form", "click .app-rule-form button", "see .app-rules li::VALORANT", "shot app-rule",
-    "click button.preset-row::Bass boost", "see li.app::Loads Footsteps", "shot app-rule-mixer",
+    "click button.preset-row::Media Bass boost", "see li.app::Loads Game Footsteps", "shot app-rule-mixer",
     "call apps.close('VALORANT-Win64-Shipping')", "gone li.app::VALORANT", "wait 11000",
-    "call apps.open('VALORANT-Win64-Shipping')", "wait 5200", "see section[aria-label=\"Game channel\"] .preset-trigger::Footsteps", "shot app-open",
-    "go /?media&chat", "see section[aria-label=\"Game channel\"] .preset-trigger::Footsteps",
-    "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "see section[aria-label=\"Game channel\"] .preset-trigger::Bass boost", "shot app-closed",
-    "click section[aria-label=\"Game channel\"] .preset-trigger", "click button[aria-label=\"Stop loading Footsteps for VALORANT-Win64-Shipping\"]", "gone .app-rules"],
+    "call apps.open('VALORANT-Win64-Shipping')", "wait 5200", "see section[aria-label=\"Game channel\"] .preset-trigger::Game Footsteps", "shot app-open",
+    "go /?media&chat", "see section[aria-label=\"Game channel\"] .preset-trigger::Game Footsteps",
+    "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "see section[aria-label=\"Game channel\"] .preset-trigger::Media Bass boost", "shot app-closed",
+    "click section[aria-label=\"Game channel\"] .preset-trigger", "click button[aria-label=\"Stop loading Game Footsteps for VALORANT-Win64-Shipping\"]", "gone .app-rules"],
   undo: [...playing, ...fiveBands("/"), "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Five bands", "wait 500",
     "click .eq-advanced summary", "click button[aria-label=\"Select band 5\"]", "click button[aria-label=\"Remove band 5\"]", "gone button[aria-label=\"Select band 5\"]", "key Ctrl+z", "see button[aria-label=\"Select band 5\"]",
     "click .toolbar button[aria-label=Undo]", "see .preset-trigger-name::Flat", "see button[aria-label=Undo]:disabled", "shot undone"],
@@ -502,7 +504,7 @@ export const journeys = {
     ...graphOnly, "shot mic-eq-closed", "click .eq-advanced summary", ...tableShows, "inview .eq-advanced", "shot mic-eq-open",
     "click .eq-advanced summary", ...removeAndUndo],
   // Closed, the preamp is said beside Advanced; "Lower preamp" works without opening it. The "i" says how to use the graph.
-  "eq-footer": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .eq-preamp::Preamp −4.1 dB",
+  "eq-footer": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "see .eq-preamp::Preamp −4.1 dB",
     "hover button[aria-label=\"How to use the graph\"]", "see .info-tip::Right-click a point", "inview .info-tip", "shot eq-info", "key Escape", "gone .info-tip",
     "click .eq-advanced summary", "gone .eq-preamp", "see .bands-side button::Add band", "gone .bands-side button::Undo", "value input[aria-label=Preamp] >> −4.1 dB"],
   // Issues #88 and #90: the notice is measured on the mix right before the limiter. A hot curve alone says nothing; "Lower preamp" only when the EQ is why; not in Loud.
@@ -511,18 +513,18 @@ export const journeys = {
     "click button.nav::Settings", "pick select[aria-label=\"Level, every channel\"] >> Loud", "click button.nav::Everything", "gone .eq-notice .notice", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-loud-notice", "click button.nav::Settings", "pick select[aria-label=\"Level, every channel\"] >> Headroom", "click button.nav::Everything", "see .eq-notice button::Lower preamp",
     "call (() => { window.mockMix = undefined; })()", "click .eq-notice button::Lower preamp", "gone .eq-notice .notice", "see .eq-preamp::Preamp −0.1 dB"],
   // Issue #90: over full scale without the EQ being why points at the Boost (when it is on) or the channel volumes, also over the "Plays quieter" hint.
-  "eq-over-other": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "see .eq-notice::Plays 6.0 dB quieter",
+  "eq-over-other": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Media Bass boost", "see .eq-notice::Plays 6.0 dB quieter",
     mixOver({ main: 1.8, before: 1.8 }), "see .eq-notice::The EQ isn't the main reason: lower a channel's volume in the Mixer", "gone .eq-notice button", "inview .eq-notice .notice", "shot eq-over-volume",
     "click .effect input[role=switch]", "see .eq-notice::lower Boost below or a channel's volume in the Mixer", "gone .eq-notice button", "inview .eq-notice .notice", "shot eq-over-boost",
     "call (() => { window.mockMix = undefined; })()", "click .effect input[role=switch]", "see .eq-notice::Plays 6.0 dB quieter"],
   // Issue #93: the mic's own presets, EQ only. A curve from before them loads as "Flat (edited)" and waits with Flat when another preset loads (issue #146).
   "mic-presets": [...micOn, "see .toolbar .preset-trigger::Flat", "gone .toolbar .segmented", "click section[aria-label=Pitch] input[role=switch]",
     `call ${micBands}`, `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); delete s.mic.presetName; delete s.mic.library; localStorage.setItem("freeseries", JSON.stringify(s)); })()`, "go /", "click button.nav::Mic", "see .toolbar .preset-trigger::Flat", "see .unsaved-count", "see .handle[aria-label=\"Band 3\"]",
-    "click .preset-trigger", "see .popover::Only the EQ", "gone .popover::When an app opens", "gone .popover::Compare two presets", "gone .preset-row::Footsteps", "inview .popover", "shot mic-presets-menu",
+    "click .preset-trigger", "see .popover::Only the EQ", "gone .popover::When an app opens", "gone .popover::Compare two presets", "gone .preset-row::Game Footsteps", "inview .popover", "shot mic-presets-menu",
     "click .preset-row::Less boomy", "see .preset-trigger::Less boomy", "gone .handle[aria-label=\"Band 3\"]", "see section[aria-label=Pitch] output::50 lower",
     "click .preset-trigger", "see .preset-row::Flatunsaved", "gone .popover::(unsaved)", "click .preset-new", "type My podcast", "key Enter", "see .preset-trigger::My podcast", "shot mic-presets-saved",
     "click button[aria-label=\"Delete My podcast\"]", "see .preset-lost::Deleted", "click .preset-lost button::Undo", "see .preset-row::My podcast", "click .preset-row::Flat", "see .handle[aria-label=\"Band 3\"]", "see .unsaved-count", "key Ctrl+z", "gone .handle[aria-label=\"Band 3\"]", "see .preset-trigger::My podcast",
-    "go /", "click button.nav::Mic", "see .preset-trigger::My podcast", "click button.nav::Everything", "click .preset-trigger", "see .preset-row::Footsteps", "gone .preset-row::My podcast"],
+    "go /", "click button.nav::Mic", "see .preset-trigger::My podcast", "click button.nav::Everything", "click .preset-trigger", "see .preset-row::Game Footsteps", "gone .preset-row::My podcast"],
   // Issue #140: the same for the mic's presets, where only the EQ counts.
   "unsaved-mic": [...micOn, "gone .unsaved", "click .preset-trigger", "click .preset-row::Less boomy", "click section[aria-label=Pitch] input[role=switch]", "gone .unsaved",
     "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "key Tab", "see .unsaved-count::1", "inview .unsaved button::Save", "inview .toolbar .preset-trigger", "inview input[aria-label=\"Mic on\"]", "shot unsaved-mic",
@@ -541,13 +543,13 @@ export const journeys = {
   "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "inview .eq-advanced", "shot mic-eq-ten"],
   // What the field shows can be typed into it; Escape means no.
-  typing: [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 500",
+  typing: [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "wait 500",
     "click .eq-advanced summary", "click input[aria-label=\"Band 2 frequency\"]", "wait 100", "type 1.2k", "key Enter", "value input[aria-label=\"Band 2 frequency\"] >> 1.2 kHz", "wait 800", "type 700", "key Escape", "value input[aria-label=\"Band 2 frequency\"] >> 1.2 kHz", "shot typed"],
   "balance-keys": ["go /?media&chat", ...playing.slice(1), "click .crossfade input", "key ArrowRight", "key ArrowRight", "value .crossfade input >> 0.1", "key ArrowLeft", "key ArrowLeft", "value .crossfade input >> 0",
     "click li.app::Discord", "key ArrowRight", "see li.app[aria-label^=\"Discord, in Media\"]:focus", "shot app-focus", "key ArrowRight", "see li.app[aria-label^=\"Discord, in Chat\"]:focus"],
-  "output-back": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "click button.preset-trigger", "click .device-rule input", "key Escape",
-    "click button.nav::Devices", "see .preset-labels::Footsteps", "click button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels",
-    "click .group-below button.link::Add", "see .preset-labels::Footsteps", "shot output-back"],
+  "output-back": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "click button.preset-trigger", "click .device-rule input", "key Escape",
+    "click button.nav::Devices", "see .preset-labels::Game Footsteps", "click button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels",
+    "click .group-below button.link::Add", "see .preset-labels::Game Footsteps", "shot output-back"],
   // Issue #74: a volume over everything on the Output card. It leaves the channels alone, survives a reload, and a muted Output is said where the silence would puzzle.
   "output-volume": [...playing, "click button.nav::Mixer", "see section[aria-label=Output] output::0.0 dB", "call document.querySelector('input[aria-label=\"Output volume\"]').focus()", ...Array(8).fill("key ArrowDown"),
     "value input[aria-label=\"Output volume\"] >> -4", "see input[aria-label=\"Output volume\"][aria-valuetext=\"−4.0 dB\"]", "see section[aria-label=Output] output::−4.0 dB", "see section[aria-label=\"Everything channel\"] output::0.0 dB",
@@ -658,11 +660,11 @@ export const journeys = {
     "see button.status[title=\"Headset Earphone (Logitech G535 Gaming Headset)\"] .status-device::G535", "see [aria-label=Outputs] button[aria-label^=G535][title*=Logitech]",
     "see .row-device:nth-child(1) .row-title[title=\"Headset Earphone (Logitech G535 Gaming Headset)\"]::G535", "gone .row-device .row-title::Logitech",
     "see .row-device:nth-child(2) .row-title::Realtek Digital Output (Realtek Audio)", "see .row-device:nth-child(4) .row-title::Speakers (Realtek Audio)", "gone .preset-labels",
-    "wait 300", `call ${loads({ main: "Footsteps", media: "Flat" })}`, "go /?g535&media&chat", "click button.nav::Devices", "see .preset-labels button[aria-label=\"G535 loads Footsteps on Game, Flat on Media\"]", "gone .preset-labels button > span::+", rowHeights, "see body[data-rows=\"56,56,56,56\"]", "shot rows",
-    "click .preset-labels button", "see .preset-loads li::Game loads Footsteps", "shot rows-presets", "click .preset-loads button[aria-label=\"Remove Footsteps on Game\"]", "gone .preset-loads li::Footsteps", "see .preset-loads button:focus", "key Escape", "gone .preset-loads", "see .preset-labels button:focus",
+    "wait 300", `call ${loads({ main: "Footsteps", media: "Flat" })}`, "go /?g535&media&chat", "click button.nav::Devices", "see .preset-labels button[aria-label=\"G535 loads Game Footsteps on Game, Flat on Media\"]", "gone .preset-labels button > span::+", rowHeights, "see body[data-rows=\"56,56,56,56\"]", "shot rows",
+    "click .preset-labels button", "see .preset-loads li::Game loads Game Footsteps", "shot rows-presets", "click .preset-loads button[aria-label=\"Remove Game Footsteps on Game\"]", "gone .preset-loads li::Game Footsteps", "see .preset-loads button:focus", "key Escape", "gone .preset-loads", "see .preset-labels button:focus",
     "key Enter", "click .preset-loads button::Remove", "gone .preset-labels", "see .row-device:nth-child(1) button:focus",
     "wait 300", `call ${loads({ main: "Footsteps for the big maps", media: "Late night with the door open", chat: "Voice clarity" })}`, "go /?g535&media&chat", "click button.nav::Devices", "see .preset-labels button > span::+", rowHeights, "see body[data-rows=\"56,56,56,56\"]", "shot rows-more",
-    "click .preset-labels button", "see .preset-loads li::Chat loads Voice clarity", "key Escape", "click .row button.link::Play here", "see .hint::You picked", "click button.follow-order", "gone .follow-order", "hover .tip-text::You listen on", "see .info-tip:popover-open::In your order of preference", "see .row-device button:focus",
+    "click .preset-labels button", "see .preset-loads li::Chat loads Chat Voice clarity", "key Escape", "click .row button.link::Play here", "see .hint::You picked", "click button.follow-order", "gone .follow-order", "hover .tip-text::You listen on", "see .info-tip:popover-open::In your order of preference", "see .row-device button:focus",
     "click .group-below input[role=switch]", "see .hint::Only G535 plays", "click .preset-labels button", "shot rows-unused", "key Escape",
     "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see .status-device::G535", rowHeights, "see body[data-rows=\"56,56\"]", "click .row button.link::Use this", "see .hint::Only Arctis Nova Pro Wireless is used", "shot rows-mic"],
   // Issue #40: the battery chip beside "Playing on", in the device rows, the Mixer and the flyout, in each of its states.
@@ -863,7 +865,7 @@ export const journeys = {
     `call document.body.dataset.noise = String(window.plan.channels.find((c) => c.id === "chat").noiseRemoval)`, "see body[data-noise=\"0\"]",
     "go /?media&chat", "click button.nav::Chat", "see .effect-row output::Off", "click .effect-row input[role=switch]", "see .effect-row output::25 %", "wait 300",
     "go /?media&chat", "click button.nav::Chat", "see .effect-row output::25 %",
-    "click button.preset-trigger", "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "see .effect-row output::25 %",
+    "click button.preset-trigger", "click button.preset-row::Game Footsteps", "see .preset-trigger-name::Game Footsteps", "see .effect-row output::25 %",
     "click button.preset-trigger", "click button.preset-row::Flat", "see .preset-trigger-name::Flat", "see .effect-row output::25 %",
     "click .toolbar-eq input", "see button.status::Playing, EQ off", "see .effect-row output::25 %", "click .toolbar-eq input",
     "click button.nav::Game", "see .effect", "gone .effect-row", "click button.nav::Media", "see .effect", "gone .effect-row",
@@ -989,17 +991,17 @@ export const journeys = {
   quit: ["go /", "click button.nav::Settings", "inview button::Quit EarShotMixer", "shot quit", "click button::Quit EarShotMixer", "see body[data-quit=yes]"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
   // Issue #60: export catches the file it would have saved; an import asks first, replaces everything but what belongs to this PC, and refuses other files.
-  "settings-file": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "see .preset-trigger-name::Bass boost", "click button.nav::Settings", "call document.querySelector('.picker-anchor').scrollIntoView({ block: 'center' })", "inview button::Export",
+  "settings-file": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Media Bass boost", "see .preset-trigger-name::Media Bass boost", "click button.nav::Settings", "call document.querySelector('.picker-anchor').scrollIntoView({ block: 'center' })", "inview button::Export",
     "shot settings-file-rest", "call (() => { const make = URL.createObjectURL; URL.createObjectURL = (blob) => { blob.text().then((t) => { window.exported ??= t; document.body.dataset.token = t.includes('agentToken'); }); return make.call(URL, blob); }; HTMLAnchorElement.prototype.click = function () { document.body.dataset.file = this.download; }; })()",
     "call window.exportError = 'Access is denied.'", "click button.button::Export", "see .notice::Couldn't save the settings to Downloads (Access is denied.).", "inview .notice", "shot settings-file-failed", "call window.exportError = undefined",
     "click button.button::Export", "gone .notice", "see [role=status]::Saved to Downloads as EarShotMixer settings 20", "wait 3000", "see [role=status]::Saved to Downloads as", "inview [role=status]", "shot settings-file-saved", "click [role=status] button::Open folder", "see body[data-downloads=open]", "see body[data-file^=\"EarShotMixer settings 20\"]", "see body[data-token=false]",
     // Another sound, then the file: asked first, Escape and Cancel leave everything as it is.
-    "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "click button.nav::Settings",
+    "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "see .preset-trigger-name::Game Footsteps", "click button.nav::Settings",
     importSettings("mine.json", "window.exported"), "see .import-confirm::0 presets, 0 headphone corrections, 0 app rules, 2 outputs and 0 mics.", "inview .import-confirm", "call (() => { const page = document.querySelector('.page'); document.body.dataset.wide = page.scrollWidth > page.clientWidth; })()", "shot settings-file-ask", "see body[data-wide=false]", "click .import-confirm button::Export it first", "see .import-confirm [role=status]::Saved to Downloads as", "see .import-confirm button:focus::Open folder", "inview .import-confirm", "shot settings-file-ask-saved", "key Escape", "gone .import-confirm",
-    importSettings("mine.json", "window.exported"), "click .import-confirm button::Cancel", "gone .import-confirm", "see button.nav::Footsteps",
+    importSettings("mine.json", "window.exported"), "click .import-confirm button::Cancel", "gone .import-confirm", "see button.nav::Game Footsteps",
     importSettings("notes.json", "'{\"a\":1}'"), "see .notice::“notes.json” isn't an EarShotMixer settings file", "inview .notice", "shot settings-file-wrong",
-    importSettings("mine.json", "window.exported"), "gone .notice", "click .import-confirm button::Replace settings", "see [role=status]::Imported mine.json.", "inview [role=status]", "gone .import-confirm", "see button.nav::Bass boost", "see button.status::Playing on", "shot settings-file-done",
-    "click button.nav::Mixer", "click button.nav::Settings", "gone [role=status]::Imported", "go /", "see button.nav::Bass boost"],
+    importSettings("mine.json", "window.exported"), "gone .notice", "click .import-confirm button::Replace settings", "see [role=status]::Imported mine.json.", "inview [role=status]", "gone .import-confirm", "see button.nav::Media Bass boost", "see button.status::Playing on", "shot settings-file-done",
+    "click button.nav::Mixer", "click button.nav::Settings", "gone [role=status]::Imported", "go /", "see button.nav::Media Bass boost"],
   // Issue #59: nothing is asked before the button or the switch; up to date is neutral, a new version amber, and a restart still knows it.
   updates: ["go /", "click button.nav::Settings", "wait 500", "call document.body.dataset.checks = window.versionChecks ?? 0", "see body[data-checks='0']", "call document.querySelector('.page').scrollTop = 1e6", "inview button::Check for updates", "gone .nav .status-dot", "shot updates",
     "call document.body.dataset.order = [...document.querySelectorAll('.page h2')].slice(-2).map((h) => (h.querySelector('.tip-text') ?? h).textContent).join()", "see body[data-order='Updates,About']",
@@ -1018,7 +1020,7 @@ export const journeys = {
     "wait 300", `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.outputs[0].correction = { name: "Wireless Headset", preset: { preampDb: -4, bands: [{ kind: "lowShelf", fc: 105, gainDb: 4, q: 0.7 }, { kind: "peak", fc: 3200, gainDb: -3, q: 1.4 }] } }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`,
     "go /?g535=sample&media&chat&battery=72", "call document.querySelector('.brand small').style.display = 'none'", "click button.nav::Mixer",
     "drag li.app::Spotify >> section[aria-label=\"Media channel\"]", "drag li.app::Discord >> section[aria-label=\"Chat channel\"]", "see section[aria-label=\"Media channel\"] li.app::Spotify", "see section[aria-label=\"Chat channel\"] li.app::Discord",
-    "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 600", "shot equalizer", "click button.nav::Mixer", "wait 300", "shot mixer",
+    "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "wait 600", "shot equalizer", "click button.nav::Mixer", "wait 300", "shot mixer",
     "click button.nav::Devices", "wait 300", "shot devices", "click button.nav::Mic", "see section[aria-label=Pitch]", "call document.querySelector('.page').scrollTop = 1e6", "wait 300", "shot mic",
     "size 141x198", "go /?flyout&g535=sample&media&chat&battery=72", "see .quick-mic::Mic live", "shot quick"],
   // Issue #153: what is wrong, the buttons, and the check after each. Nothing is asked of Windows before a click.

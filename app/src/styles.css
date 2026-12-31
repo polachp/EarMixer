@@ -1925,6 +1925,15 @@ select.cell {
   white-space: normal;
 }
 
+/* The description of a built-in one wraps, its name is never cut. */
+.is-builtin .row-title {
+  flex: none;
+}
+
+.is-builtin .row-detail {
+  flex: initial;
+}
+
 .preset-row.is-current .row-title {
   font-weight: 600;
 }
@@ -2856,10 +2865,25 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   stroke-width: 1.5;
 }
 
+/* A built-in preset's name starts with its channel, so a strip shows it whole, on up to three lines. */
 .strip-eq .preset-trigger {
   justify-content: space-between;
+  gap: 4px;
   width: 100%;
   max-width: none;
+  height: auto;
+  min-height: 32px;
+  padding: 5px 8px;
+}
+
+.strip-eq .preset-trigger-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 18px;
+  text-align: left;
 }
 
 .strip-correction {
