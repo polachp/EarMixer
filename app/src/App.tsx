@@ -3,7 +3,7 @@ import appIcon from "../src-tauri/icons/128x128.png";
 import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, AutoEqEntry, Compressor, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Plan, Preset, SetupApi, Snapshot, SoundApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { quickRow, trayPick } from "./tray";
 import type { QuickState } from "./tray";
-import { hotkeysWith } from "./hotkeys";
+import { hotkeysWith, pickKeys } from "./hotkeys";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
 import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isOurName, isVirtualDevice, lostNames, pickMic, playsPast, shortName, virtualChannels } from "./devices";
@@ -365,7 +365,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const onMicPage = view === "mic";
   useEffect(() => void p.mic.listMics().then(setMics, () => {}), [p.mic, onMicPage, mic.on]);
   const hotkeys = hotkeysWith(hotkeyKeys);
-  const hotkeysKey = JSON.stringify(hotkeysOn && !recording ? hotkeys.map((h) => [h.action, h.keys]) : []);
+  const hotkeysKey = JSON.stringify(hotkeysOn && !recording ? hotkeys.filter((h) => h.keys).map((h) => [h.action, h.keys]) : []);
   useEffect(() => void p.hotkeys.set(JSON.parse(hotkeysKey)).then(setRefused, () => {}), [p.hotkeys, hotkeysKey]);
 
   // The virtual device is found by name; `source` only matters when that fails and the user picked one.
@@ -1490,7 +1490,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             refusedHotkeys={refused}
             onHotkeys={setHotkeysOn}
             onRecording={setRecording}
-            onHotkey={(action, keys) => setHotkeyKeys({ ...hotkeyKeys, [action]: keys })}
+            onHotkey={(action, keys) => setHotkeyKeys(pickKeys(hotkeyKeys, action, keys))}
             widget={widget.on}
             onWidget={(on) => setWidget({ ...widget, on })}
             agent={{ on: agentOn, url: agentUrl, token: agentToken, error: agentError, used: agentUsed }}

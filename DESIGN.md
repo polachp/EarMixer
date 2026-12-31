@@ -299,6 +299,7 @@ A label (13px/500 Ink) and the 38x22 switch, 10px apart: "EQ, all channels" on a
 - **Select:** 32px, Raise fill, Line 2 border, 6px radius, a 12px Dim chevron; hover border Line 3.
 - **Band cell:** a visible field: Well fill, 1px Line border, 28px; hover Line 3, focus Ink. The selected band's cells take the channel hue as text and a 45% hue border.
 - **Switch:** a 38x22 rounded track in Line 2 with a 16px round light-grey knob; checked turns the track Ink, the knob Ground, and slides it 16px (0.18s ease-out).
+- **Key field:** a default button, 150px wide, with the keys of a shortcut, as in HeadShift. While keys are awaited an Ink border and "Press the keys"; without keys "Not set" in 12px Faint. A 28px bin inside its right end, seen on hover and with the keyboard focus, with its room always kept; more than 16 characters are 11px.
 - **Range:** a 4px rounded Line 2 track with a 16px round Ink thumb.
 
 ### Cards / Containers (panels)

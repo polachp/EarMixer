@@ -944,7 +944,7 @@ export function PresetPicker(p: {
           <span className="preset-actions">
             {kind !== "loose" && icon("Duplicate", "M7 5.5h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 12V7A1.5 1.5 0 0 1 7 5.5zM10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2", () => p.onDuplicate(named))}
             {kind === "own" && icon("Rename", "M10.8 2.8l2.4 2.4L5.5 13l-3 .5.6-3z", () => p.onNaming(name))}
-            {name !== "Flat" && icon("Delete", "M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4", () => p.onDelete(name))}
+            {name !== "Flat" && icon("Delete", BIN, () => p.onDelete(name))}
           </span>
         )}
       </li>
@@ -2030,7 +2030,11 @@ function LastUsed(p: { used: AgentUse }) {
   return <small>{lastUsed(p.used, now)}</small>;
 }
 
-const NEW_KEYS = "New keys need Ctrl or Alt, with a letter, a digit or an F-key.";
+const BIN = "M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4";
+const NEW_KEYS = "Click a field, then press Ctrl or Alt with a letter, a digit or an F-key. Esc cancels, Delete clears.";
+const WAITING = "Press the keys";
+/** Shift, Ctrl, Alt and the two Windows keys, as `keyCode`. */
+const MODIFIERS = [16, 17, 18, 91, 92];
 
 export function Settings(p: {
   startup: StartupApi;
@@ -2070,12 +2074,18 @@ export function Settings(p: {
   const updateState = updates.check === "failed" ? "Could not check with GitHub" : updates.check === null && updates.upToDate ? "Up to date" : "";
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
-  /** The shortcut whose new keys are awaited, and why the last press wasn't taken. */
+  /** The shortcut whose new keys are awaited, the keys held down for it, and whether the last press can't be one. */
   const [recording, setRecording] = useState<HotkeyAction | null>(null);
-  const [clash, setClash] = useState<string>();
+  const held = useRef<{ keys: string; keyCode: number } | null>(null);
+  const [unusable, setUnusable] = useState(false);
   const record = (action: HotkeyAction | null) => {
-    setClash(undefined);
+    held.current = null;
+    setUnusable(false);
     setRecording(action);
+  };
+  const clearKeys = (action: HotkeyAction) => {
+    p.onHotkey(action, "");
+    record(null);
   };
   const { onRecording } = p;
   useEffect(() => {
@@ -2133,31 +2143,52 @@ export function Settings(p: {
           <li key={h.action} className={`row${p.hotkeysOn ? "" : " is-unused"}`}>
             <span className="row-title">{h.label}</span>
             {p.refusedHotkeys.includes(h.keys) && <span className="row-detail">Taken by another app</span>}
-            <button
-              className="link"
-              aria-label={recording === h.action ? "Cancel" : `Change the keys for ${h.label}`}
-              onClick={() => record(recording === h.action ? null : h.action)}
-              onBlur={() => record(null)}
-              onKeyDown={(e) => {
-                if (recording !== h.action || e.key === "Tab") return;
-                e.preventDefault();
-                if (e.key === "Escape") return record(null);
-                const keys = shortcutOf(e);
-                if (!keys) return;
-                const other = p.hotkeys.find((o) => o.keys === keys && o !== h);
-                if (other) return setClash(`${keys} is already “${other.label}”. Press other keys.`);
-                p.onHotkey(h.action, keys);
-                record(null);
-              }}
-            >
-              {recording === h.action ? "Cancel" : "Change"}
-            </button>
-            <kbd>{recording === h.action ? "Press the new keys" : h.keys}</kbd>
+            <span className="key-field">
+              <button
+                className={`button${recording === h.action ? " is-waiting" : h.keys ? "" : " is-empty"}${h.keys.length > 16 ? " is-long" : ""}`}
+                aria-label={`${h.label}: ${recording === h.action ? WAITING : h.keys || "Not set"}`}
+                onClick={() => record(h.action)}
+                onBlur={() => record(null)}
+                onKeyDown={(e) => {
+                  const bare = !(e.ctrlKey || e.altKey || e.shiftKey || e.metaKey);
+                  if (e.key === "Delete" && bare && (h.keys || recording === h.action)) return clearKeys(h.action);
+                  if (recording !== h.action) return;
+                  if (e.key === "Tab") return record(null);
+                  e.preventDefault();
+                  if (e.key === "Escape" && bare) return record(null);
+                  if (e.repeat || MODIFIERS.includes(e.keyCode)) return;
+                  const keys = shortcutOf(e);
+                  held.current = keys ? { keys, keyCode: e.keyCode } : null;
+                  setUnusable(!keys);
+                }}
+                onKeyUp={(e) => {
+                  // Set on release: registered earlier, the keys would act at once while they are held.
+                  if (recording !== h.action || held.current?.keyCode !== e.keyCode) return;
+                  p.onHotkey(h.action, held.current.keys);
+                  record(null);
+                }}
+              >
+                {recording === h.action ? WAITING : h.keys || "Not set"}
+              </button>
+              {h.keys && (
+                <button
+                  className="icon-button is-danger"
+                  aria-label={`Clear ${h.label}`}
+                  title="Clear"
+                  onClick={(e) => {
+                    e.currentTarget.parentElement!.querySelector("button")!.focus(); // this button goes, the focus stays in its field
+                    clearKeys(h.action);
+                  }}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d={BIN} /></svg>
+                </button>
+              )}
+            </span>
           </li>
         ))}
       </ul>
-      {recording && <p className="hint hint-below">{NEW_KEYS}</p>}
-      {clash && <p className="notice" role="alert">{clash}</p>}
+      {recording && !unusable && <p className="hint hint-below">{NEW_KEYS}</p>}
+      {unusable && <p className="notice" role="alert">These keys can't be a shortcut: typing and games need them. Press Ctrl or Alt with a letter, a digit or an F-key.</p>}
 
       <h2>Desktop widget</h2>
       <ul className="group">

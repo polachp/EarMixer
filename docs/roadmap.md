@@ -1112,6 +1112,18 @@ The owner decided on the texts #163 had left open. On the Mic page, "Add a secon
 
 Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain-last`). **Not checked:** the installed app and its WebView2, a screen reader, an ear test with real sound.
 
+## Keyboard shortcuts are set as in HeadShift (issue #167, 2026-12-31)
+
+Settings, Keyboard shortcuts: the keys of each action are a field, with HeadShift's look and behaviour (`Settings.qml`, `backend.cpp`). Its controller column was left out.
+
+- **Setting:** a click, Enter or Space on the field, "Press the keys", and they are set when the key is let go. Registered on the press, they would act at once while still held. Esc, Tab, a click elsewhere and losing the focus cancel.
+- **Clearing** is new: the bin in the field, Delete on it, or Delete while keys are awaited. It is saved as an empty text in `hotkeyKeys` and registered nowhere; a missing one is still the default, so saved settings load unchanged. An older version reads the empty one as the default.
+- **Keys another of the four has** move over, and that one becomes "Not set". Until now they were refused.
+- **Stricter than HeadShift**, which takes any key: Windows gives a registered shortcut to us alone, also in games, so Ctrl or Alt with a letter, a digit or an F-key stays the rule. Other keys, and anything with the Windows key, get a notice.
+- **Not in HeadShift, kept:** "Taken by another app". HeadShift only listens, so nothing can be taken from it. It has no way back to a default, so neither is there one here.
+
+Checked on the mock backend, silent: `check.ps1` and all journeys (new: `hotkeys-clear`). **Not checked:** real shortcuts in Windows, the installed app and its WebView2 (losing the focus when the window closes, Alt combinations being let go), a screen reader. Keys that another program has registered may never reach the field, which then keeps waiting. Alt+F4 is still accepted, as before.
+
 ## Built-in presets can be deleted and restored (issue #169, 2026-12-31)
 
 The channels' and the mic's built-in presets have the delete icon and the Undo of one's own; Flat has neither. The settings keep the names that were deleted (`deleted`, and `mic.deleted`), not the ones that are left, so a preset that a later version adds shows up. Older settings have none deleted.
@@ -1123,4 +1135,4 @@ The channels' and the mic's built-in presets have the delete icon and the Undo o
 - **Troubleshoot:** the advice for a game says its preset is made for those settings, so it goes while that preset is deleted.
 - **Fixed on the way:** deleting any preset that wasn't playing added an empty step to the toolbar's Undo.
 
-Checked on the mock backend, silent: `check.ps1` (loading older settings, a restart, a settings file, a damaged one) and all journeys (new: `builtin-delete`, `builtin-restore`, `builtin-mic`, `builtin-none`, `builtin-custom`). **Not checked:** the installed app and its WebView2, real hotkeys, a real game or output change around a deletion, a screen reader.
+Checked on the mock backend, silent: `check.ps1` (loading older settings, a restart, a settings file, a damaged one) and all journeys (new: `builtin-delete`, `builtin-restore`, `builtin-mic`, `builtin-none`, `builtin-custom`). **Not checked:** the installed app and its WebView2, real shortcuts in Windows, a real game or output change around a deletion, a screen reader.

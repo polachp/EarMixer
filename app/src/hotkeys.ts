@@ -6,7 +6,7 @@ import type { HotkeyAction } from "./api";
 export interface Hotkey {
   action: HotkeyAction;
   label: string;
-  /** The default, or what the user picked in Settings. */
+  /** The default, or what the user picked in Settings. Empty: none. */
   keys: string;
 }
 
@@ -17,19 +17,26 @@ const HOTKEYS: Hotkey[] = [
   { action: "mic", label: "Mic on / off", keys: "Ctrl+Shift+F8" },
 ];
 
-/** Keys the user picked, by action. */
+/** Keys the user picked, by action. Empty: cleared, so not the default either. */
 export type HotkeyKeys = Partial<Record<HotkeyAction, string>>;
 
-export const hotkeysWith = (picked: HotkeyKeys): Hotkey[] => HOTKEYS.map((h) => ({ ...h, keys: picked[h.action] || h.keys }));
+export const hotkeysWith = (picked: HotkeyKeys): Hotkey[] => HOTKEYS.map((h) => ({ ...h, keys: picked[h.action] ?? h.keys }));
+
+/** The picked keys after `action` gets these. An action that had them is left without any, as in HeadShift. */
+export const pickKeys = (picked: HotkeyKeys, action: HotkeyAction, keys: string): HotkeyKeys => ({
+  ...picked,
+  ...Object.fromEntries(hotkeysWith(picked).filter((h) => keys && h.keys === keys).map((h) => [h.action, ""])),
+  [action]: keys,
+});
 
 /**
  * The shortcut in a key press: Ctrl or Alt with a letter, a digit or an F-key. Null for anything else, which
  * would take a key away from typing or games. `keyCode` and not `code`: it is the key Windows registers, so
  * Z on a Czech keyboard stays Z.
  */
-export function shortcutOf(e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; keyCode: number }): string | null {
+export function shortcutOf(e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean; keyCode: number }): string | null {
   const k = e.keyCode;
   const key = (k >= 65 && k <= 90) || (k >= 48 && k <= 57) ? String.fromCharCode(k) : k >= 112 && k <= 135 ? `F${k - 111}` : null;
-  if (!key || !(e.ctrlKey || e.altKey)) return null;
+  if (!key || e.metaKey || !(e.ctrlKey || e.altKey)) return null;
   return [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", key].filter(Boolean).join("+");
 }
