@@ -1074,3 +1074,10 @@ Checked: `npm run check`, all journeys on the mock backend, and the reads agains
 The name and device line of a Mixer strip are a button: Game, Media and Chat open the channel's page, Output opens Devices, as the sidebar does. The Output's battery and mic line stays outside the button, and the layout is the same.
 
 Checked on the mock backend, silent: `check.ps1` and all journeys (new: `mixer-heading`). **Not checked:** the installed app, a screen reader.
+
+## Game advice without the videos, Level as a select (issues #157 and #158, 2026-12-31)
+
+- **Troubleshoot, "In your game":** the advice for Tarkov, Apex Legends and PUBG no longer names or links a video; the links to Riot's patch notes and "Any game" stay. Where the advice comes from is still in `game-audio.md`.
+- **Settings, Level:** Headroom / Loud is the app's select. The saved value and what it does are the same.
+
+Checked on the mock backend, silent: `check.ps1` and all journeys. **Not checked:** the installed app and its WebView2, a screen reader.

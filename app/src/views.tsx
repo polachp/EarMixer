@@ -2150,15 +2150,14 @@ export function Settings(p: {
 
       <h2>Level</h2>
       <ul className="group">
-        <li className="row">
-          <span className="row-title">Presets with boosts, on every channel</span>
-          <div className="segmented" role="radiogroup" aria-label="Level, every channel">
-            {[false, true].map((on) => (
-              <button key={String(on)} role="radio" aria-checked={p.loud === on} onClick={() => p.onLoud(on)}>
-                {on ? "Loud" : "Headroom"}
-              </button>
-            ))}
-          </div>
+        <li>
+          <label className="row">
+            <span className="row-title">Presets with boosts, on every channel</span>
+            <select aria-label="Level, every channel" value={p.loud ? "loud" : "headroom"} onChange={(e) => p.onLoud(e.target.value === "loud")}>
+              <option value="headroom">Headroom</option>
+              <option value="loud">Loud</option>
+            </select>
+          </label>
         </li>
       </ul>
       <p className="hint hint-below">Headroom turns a preset down by its preamp to make room for the boosts. Loud plays it at full level, and a limiter turns the loudest moments down.</p>

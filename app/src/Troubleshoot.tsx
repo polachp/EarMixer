@@ -266,13 +266,13 @@ export function Troubleshoot(p: {
                 {a.source.label}
               </button>
             ) : (
-              <span className="row-detail">Any game</span>
+              a.anyGame && <span className="row-detail">Any game</span>
             )}
             <small>{a.why}</small>
           </li>
         ))}
       </ul>
-      <p className="hint hint-below">EarShotMixer can't see these, so check them in the game's menu. A video is one person's advice, and the game may have changed since.</p>
+      <p className="hint hint-below">EarShotMixer can't see these, so check them in the game's menu. A game update may have changed them.</p>
     </div>
   );
 }
