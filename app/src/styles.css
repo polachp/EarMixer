@@ -2693,13 +2693,27 @@ li.row > .row-title:has(> small) {
   background: color-mix(in srgb, var(--channel) 6%, var(--surface));
 }
 
-.strip-plate {
+.strip-plate,
+.strip-plate button {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 10px;
   font-size: 15px;
   font-weight: 600;
+}
+
+.strip-plate button {
+  flex: 0 0 100%;
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--r-control);
+  text-align: left;
+}
+
+.strip-plate button:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .strip-plate small {

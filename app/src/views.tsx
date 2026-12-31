@@ -2612,6 +2612,7 @@ export function Mixer(p: {
   appPresets: Record<string, string>;
   /** Open the output's headphone correction in Devices. */
   onOutput(): void;
+  onDevices(): void;
   devices: Device[];
   onWhy(): void;
   /** The user moved an app: remembered, so it can be put back after EarShotMixer was closed. */
@@ -2800,9 +2801,11 @@ export function Mixer(p: {
                   }}
                 >
                   <h2 className="strip-plate">
-                    <i className="swatch" aria-hidden="true" />
-                    {label}
-                    <small>{device}</small>
+                    <button onClick={() => p.onEdit(key)} title={`Open ${label}`}>
+                      <i className="swatch" aria-hidden="true" />
+                      <span>{label}</span>
+                      <small>{device}</small>
+                    </button>
                   </h2>
                   <div className="strip-eq">
                     <button className="eq-thumb-button" onClick={() => p.onEdit(key)} title={`Edit the ${label} EQ`} aria-label={`Edit the ${label} EQ`}>
@@ -2886,8 +2889,10 @@ export function Mixer(p: {
         {p.output && (
           <section className={`strip-col strip-out${p.outputFader.muted ? " is-muted" : ""}`} aria-label="Output">
             <h2 className="strip-plate">
-              {p.output.playing ? "Output" : "Stopped"}
-              <small title={p.output.fullName}>{p.output.name}</small>
+              <button onClick={p.onDevices} title="Open Devices">
+                <span>{p.output.playing ? "Output" : "Stopped"}</span>
+                <small title={p.output.fullName}>{p.output.name}</small>
+              </button>
               {(p.battery || p.micMuted) && (
                 <small>
                   {p.battery && <BatteryChip battery={p.battery.battery} device={p.battery.device.name} away={p.battery.battery.kind === "off" && p.battery.device.name !== p.output.name} />}

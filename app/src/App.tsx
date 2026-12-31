@@ -1396,6 +1396,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             presetPicker={(channel) => presetPicker(channel, true)}
             appPresets={appPresets}
             onOutput={toDevices}
+            onDevices={() => setView("devices")}
             devices={devices}
             onWhy={onWhy}
             onRefresh={() => engine.listOutputs().then(setDevices)}
