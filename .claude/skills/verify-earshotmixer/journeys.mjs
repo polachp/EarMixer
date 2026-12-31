@@ -364,7 +364,13 @@ export const journeys = {
   "mixer-preset": ["go /?media&chat", ...playing.slice(1), "click section[aria-label=\"Chat channel\"] .preset-trigger", "see [role=dialog][aria-label=\"Presets for Chat\"]", "inview .popover", "shot mixer-picker",
     "click button.preset-row::Footsteps", "gone .popover", "see h2.toolbar-title::Mixer", "see section[aria-label=\"Chat channel\"] .preset-trigger:focus", "see section[aria-label=\"Chat channel\"] .preset-trigger::Footsteps", "see section[aria-label=\"Game channel\"] .preset-trigger::Flat",
     "key Enter", "see .popover", "key Escape", "gone .popover", "see section[aria-label=\"Chat channel\"] .preset-trigger:focus",
-    "click section[aria-label=\"Media channel\"] .preset-trigger", "see [role=dialog][aria-label=\"Presets for Media\"]", "click .strip-plate::Game", "gone .popover"],
+    "click section[aria-label=\"Media channel\"] .preset-trigger", "see [role=dialog][aria-label=\"Presets for Media\"]", "click h2.toolbar-title::Mixer", "gone .popover"],
+  // A strip's heading opens its page (issue #155), by mouse and keyboard; a drop on it still moves the app.
+  "mixer-heading": ["go /?g535&media&chat&battery=72", ...playing.slice(1), "click button.nav::Mixer",
+    "drag li.app::Spotify >> section[aria-label=\"Media channel\"] .strip-plate button", "see section[aria-label=\"Media channel\"] li.app::Spotify", "see h2.toolbar-title::Mixer",
+    ...["Game", "Media", "Chat"].flatMap((name) => [`hover .strip-plate button::${name}`, `shot heading-hover-${name}`, `click .strip-plate button::${name}`, `see button.nav[aria-current=page]::${name}`, "click button.nav::Mixer"]),
+    "hover .strip-plate button::Output", "shot heading-hover-Output", "click .strip-plate button::Output", "see button.nav[aria-current=page]::Devices", "gone .picker", "click button.nav::Mixer",
+    "call document.querySelector('[aria-label=\"Chat channel\"] .strip-plate button').focus()", "key Tab", "key Shift+Tab", "see .strip-plate button:focus-visible::Chat", "shot heading-focus", "key Enter", "see button.nav[aria-current=page]::Chat"],
   // A preset for one app: loads when it opens, goes back when it closes, also after a restart in between.
   "app-preset": ["go /?media&chat", "call apps.close('VALORANT-Win64-Shipping')", ...playing.slice(1),
     "click section[aria-label=\"Game channel\"] .preset-trigger", "click button.preset-row::Bass boost",

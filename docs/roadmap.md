@@ -1068,3 +1068,9 @@ One button, one list, a fix on each finding. The owner agreed on the shape from 
 - **Left for later** (in #153): crackling, delay, Bluetooth calls, the microphone permission, exclusive mode, a correction on the wrong output, the panel by the clock.
 
 Checked: `npm run check`, all journeys on the mock backend, and the reads against the owner's PC, read-only and silent: six active and two disabled outputs, five apps, no recording app. **Not checked on hardware:** every changing call, a device or app that is really muted, a disabled EarShotMixer device, a recording app, a program Windows refuses to read, the Settings page of one device (`ms-settings:sound-properties`), the silence limit for a quiet voice (-45 dBFS is a guess), and the installed app. An app's volume at 0 in the Volume mixer, without the mute, is not noticed. Spatial sound that Windows fails to report still reads as off, as before.
+
+## Mixer headings open their page (issue #155, 2026-12-31)
+
+The name and device line of a Mixer strip are a button: Game, Media and Chat open the channel's page, Output opens Devices, as the sidebar does. The Output's battery and mic line stays outside the button, and the layout is the same.
+
+Checked on the mock backend, silent: `check.ps1` and all journeys (new: `mixer-heading`). **Not checked:** the installed app, a screen reader.

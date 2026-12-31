@@ -150,6 +150,8 @@ const openPage = async () => {
         await mouse("mouseMoved", { x: a.x + ((b.x - a.x) * i) / 12, y: a.y + ((b.y - a.y) * i) / 12 }, { button: "left", buttons: 1 });
         await sleep(16);
       }
+      await sleep(100); // Chrome reports dragover late, and drops only on what it has reported
+      await mouse("mouseMoved", b, { button: "left", buttons: 1 });
       await mouse("mouseReleased", b, { button: "left", clickCount: 1 });
     },
     async wheel(arg) {
