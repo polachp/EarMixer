@@ -15,6 +15,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 - `chat-noise` (on Chat's page): "Remove background noise" sits between the EQ and the compressor, Off by default, has a switch that keeps the strength (over a reload too), survives a reload, a preset, Flat and EQ off, reaches the plan as `noiseRemoval` on Chat only, is not on Game or Media, reads Off with slider and switch disabled at `?chat44` (the Chat device at 44.1 kHz), and a double-click puts it back to 100 %.
 - `chat-noise-migrate` loads Chat settings from before the switch: a strength is on, 0 is off and switches on at 100 %.
 - `save-drag` (issue #123): how often a fader drag is saved and sent to the engine, and that its last step always is.
+- `fader-still` (issue #171): each fader dragged up, down to −∞ and back at 1040x700 and 860x600, also at 150 % scaling: nothing in the strips moves and the volume follows the pointer. An app that comes or goes, or a notice, leaves the faders where they are.
 - `apps-fail` (issue #123): the notice about the app list goes away once the list works again.
 - `unfocused` (issue #114): without the focus the meters and the EQ page's analyser ask for about 10 frames a second, and for the 20 to 50 they paint again once it is back. The driver gives every page the focus, so the journey overrides `document.hasFocus`.
 - `mixer-past` (issue #151): an app Windows sends to an output of its own is named above the channels and in none of them; Troubleshoot's button brings it back.

@@ -3041,10 +3041,15 @@ li.row > .row-title:has(> small) {
 .strip-foot output {
   font-size: 22px;
   font-weight: 400;
+  white-space: nowrap;
 }
 
+/* The value's width never counts: a second line, or Mute pushed aside, would move the strip under a fader being dragged. */
 .strip-level {
+  flex: 1;
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .strip-balance {
@@ -3054,8 +3059,9 @@ li.row > .row-title:has(> small) {
 }
 
 .mute {
+  flex: none;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 6px; /* leaves "−80.0 dB" its room in the narrowest strip */
   border: 1px solid var(--line-2);
   border-radius: var(--r-control);
   background: var(--raise);
