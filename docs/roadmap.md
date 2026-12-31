@@ -1147,3 +1147,14 @@ The channels' and the mic's built-in presets have the delete icon and the Undo o
 - **Fixed on the way:** deleting any preset that wasn't playing added an empty step to the toolbar's Undo.
 
 Checked on the mock backend, silent: `check.ps1` (loading older settings, a restart, a settings file, a damaged one) and all journeys (new: `builtin-delete`, `builtin-restore`, `builtin-mic`, `builtin-none`, `builtin-custom`). **Not checked:** the installed app and its WebView2, real shortcuts in Windows, a real game or output change around a deletion, a screen reader.
+
+## Six built-in game presets, in two groups (issue #170, 2026-12-31)
+
+Three of the nine game presets were nearly the same as others. Footsteps now also stands for Call of Duty, Battlefield 6 and Wardogs, and "Apex, Siege, ARC Raiders" has the Apex Legends curve. The differences, 1.0 to 2.0 dB RMS, are in `docs/game-audio.md`; they were calculated, **not listened to**.
+
+- **The menu** lists Games, with Footsteps first and its games beside it, and General. The shortcuts and "the next preset" after a deletion follow the same order, except that Flat stays first for the shortcuts. "4 bands, compressor" is gone from every row, also one's own. "Restore built-in presets" stands at the top, for both groups. The mic keeps one group.
+- **Icons** on a built-in row now stand beside its description, not in its place: Footsteps would otherwise hide its games whenever it is loaded.
+- **Saved settings and settings files** (`mergeBuiltins`): channels, waiting changes, open games and the rules of apps and outputs move to the preset that stands for theirs. Unedited, the channel gets that curve; edited, it sounds as before. Two sets of waiting changes that would share a name both stay, the second as "Footsteps 2".
+- **Deleted ones:** "Apex, Siege, ARC Raiders" counts as deleted only if both behind it were. If Footsteps was deleted it stays so: a channel on Call of Duty keeps its curve as unsaved, and the rules that loaded it go.
+
+Checked on the mock backend, silent: `check.ps1` (each of these cases, loaded twice, from saved settings and from a file) and all journeys (`game-presets`). **Not checked:** how any of it sounds, the installed app and its WebView2 with real settings, a real game opening, a screen reader.

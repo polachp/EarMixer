@@ -890,6 +890,8 @@ export function PresetPicker(p: {
   const flat = p.current === "Flat";
   /** What is loaded is a preset as it was saved, so a rule can name it. */
   const saved = p.current === base && (flat || [...p.builtin, ...p.library].some((n) => n.name === base));
+  // The mic's are one group: it has none for games.
+  const groups = channel ? [{ title: "Games", list: p.builtin.filter((n) => n.game) }, { title: "General", list: p.builtin.filter((n) => !n.game) }].filter((g) => g.list.length > 0) : [{ title: "Built in", list: p.builtin }];
   const addable = (channel?.apps.open ?? []).filter((name) => !channel!.apps.rules.some(([ruled, preset]) => ruled === name && preset === base));
   const dot = (name: string) => p.unsaved.includes(name) && <i className="unsaved-dot" aria-hidden="true" />;
   /** `kind`: a loose one is unsaved changes without a preset. They can only be deleted, unless they are what plays. */
@@ -936,9 +938,7 @@ export function PresetPicker(p: {
           }}
         >
           <span className="row-title">{dot(name)}{name}</span>
-          <span className="row-detail">
-            {p.unsaved.includes(name) ? "unsaved" : named.about ?? `${named.preset.bands.length} ${named.preset.bands.length === 1 ? "band" : "bands"}${named.compressor?.on ? ", compressor" : ""}`}
-          </span>
+          <span className="row-detail">{p.unsaved.includes(name) ? "unsaved" : named.about}</span>
         </button>
         {!(kind === "loose" && current) && (
           <span className="preset-actions">
@@ -962,15 +962,20 @@ export function PresetPicker(p: {
       {p.open && (
         // Tabbing out closes it: left open it would cover the page the keyboard is now on.
         <div ref={box} className="popover" role="dialog" aria-label={`Presets for ${p.label}`} onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== trigger.current && close(false)}>
-          <h3 className="cap">
-            Built in
-            {p.onRestore && (
-              <button className="link link-quiet" onClick={() => (p.onRestore!(), toRow("Flat"))}>
-                Restore built-in presets
-              </button>
-            )}
-          </h3>
-          <ul className="preset-list">{p.builtin.map((named) => row(named, "builtin"))}</ul>
+          {groups.map((g, i) => (
+            <Fragment key={g.title}>
+              <h3 className="cap">
+                {g.title}
+                {/* At the top, for both groups. */}
+                {i === 0 && p.onRestore && (
+                  <button className="link link-quiet" onClick={() => (p.onRestore!(), toRow(channel ? "Footsteps" : "Flat"))}>
+                    Restore built-in presets
+                  </button>
+                )}
+              </h3>
+              <ul className="preset-list">{g.list.map((named) => row(named, "builtin"))}</ul>
+            </Fragment>
+          ))}
           <h3 className="cap">
             Yours
             {p.oldCopies > 0 && (
