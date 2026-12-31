@@ -10,7 +10,8 @@ use autostart::{Autostart, TaskScheduler};
 use setup::{ScriptSetup, Setup};
 use freeseries::headset::{Headset, Usb};
 use freeseries::learned::{self, Learned};
-use freeseries::default_output::{DefaultOutput, ROLES};
+use freeseries::default_output::{DefaultOutput, Role, ROLES};
+use freeseries::endpoints;
 use freeseries::engine::{AudioBackend, DeviceInfo, Engine, Plan, Status};
 use freeseries::eq::Preset;
 use freeseries::routing::{AppRouting, AudioApp, Icon, WindowsRouting};
@@ -222,6 +223,69 @@ fn make_default(app: tauri::AppHandle) -> Result<(), String> {
         .inspect_err(|e| log::warn!("couldn't make EarShotMixer the Windows default: {e}"))
 }
 
+/// The output Windows gives calls by default.
+#[tauri::command(async)]
+fn calls_output() -> Option<String> {
+    freeseries::default_output::WindowsDefaults.get(Role::Communications)
+}
+
+/// Troubleshoot's button: calls play into EarShotMixer too. Quitting hands them back with the rest (`hand_back`).
+#[tauri::command(async)]
+fn calls_to_us() -> Result<(), String> {
+    if cfg!(debug_assertions) {
+        return Err("a development build leaves the Windows default alone".into()); // it has no hand-back either
+    }
+    let main = main_virtual_device(&virtual_devices()).ok_or("the EarShotMixer audio device isn't installed")?;
+    freeseries::default_output::WindowsDefaults.set(Role::Communications, &main)
+}
+
+/// The playback devices that are switched off in Windows, which `list_outputs` leaves out.
+#[tauri::command(async)]
+fn disabled_outputs() -> Result<Vec<endpoints::Disabled>, String> {
+    endpoints::disabled_outputs()
+}
+
+/// A playback device's own mute and volume in Windows.
+#[tauri::command(async)]
+fn device_volume(device: String) -> Result<endpoints::Volume, String> {
+    endpoints::volume(&device)
+}
+
+#[tauri::command(async)]
+fn unmute_device(device: String) -> Result<(), String> {
+    endpoints::unmute(&device)
+}
+
+#[tauri::command(async)]
+fn set_device_level(device: String, level: f32) -> Result<(), String> {
+    endpoints::set_level(&device, level)
+}
+
+/// The page of one device in Windows' Settings.
+#[tauri::command]
+fn open_device_settings(app: tauri::AppHandle, device: String) -> Result<(), String> {
+    let id = device.trim_start_matches("wasapi:");
+    if !id.chars().all(|c| c.is_ascii_hexdigit() || "{}.-".contains(c)) {
+        return Err("not a device id".into());
+    }
+    app.opener().open_url(format!("ms-settings:sound-properties?endpointId={id}"), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Where a game setting Troubleshoot advises comes from. The addresses are here, so the page can't open any other.
+#[tauri::command]
+fn open_advice(app: tauri::AppHandle, source: String) -> Result<(), String> {
+    let url = match source.as_str() {
+        "valorant-8.0" => "https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-0/",
+        "valorant-8.01" => "https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-01/",
+        "valorant-8.07" => "https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-07/",
+        "tarkov" => "https://youtu.be/Y-qZJ2g1oK4",
+        "apex" => "https://youtu.be/LKZntt5Pp5Y",
+        "pubg" => "https://youtu.be/sRF-GZsZJMA",
+        _ => return Err("no such source".into()),
+    };
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// Installs the virtual audio device, and VB-CABLE with `cable`. Shows one UAC prompt; blocks until setup is done.
 #[tauri::command(async)]
 fn install_device(app: tauri::AppHandle, setup: State<Box<dyn Setup>>, cable: bool) -> Result<Vec<String>, String> {
@@ -256,6 +320,24 @@ fn add_channel_device(setup: State<Box<dyn Setup>>, channel: String) -> Result<V
 #[tauri::command(async)]
 fn audio_apps(routing: State<Box<dyn AppRouting>>) -> Result<Vec<AudioApp>, String> {
     routing.apps()
+}
+
+/// The apps that record right now, and from which microphones.
+#[tauri::command(async)]
+fn recording_apps(routing: State<Box<dyn AppRouting>>) -> Result<Vec<AudioApp>, String> {
+    routing.recording()
+}
+
+/// How many programs with a running stream Windows doesn't let us read.
+#[tauri::command(async)]
+fn unreadable_apps(routing: State<Box<dyn AppRouting>>) -> Result<usize, String> {
+    routing.unreadable()
+}
+
+/// Unmutes one process in the Windows Volume mixer.
+#[tauri::command(async)]
+fn unmute_app(routing: State<Box<dyn AppRouting>>, pid: u32) -> Result<(), String> {
+    routing.unmute(pid)
 }
 
 /// The icon Windows shows for an executable, as raw RGBA for a canvas.
@@ -1084,6 +1166,17 @@ pub fn run() {
             set_starts_with_windows,
             default_output,
             make_default,
+            calls_output,
+            calls_to_us,
+            disabled_outputs,
+            device_volume,
+            unmute_device,
+            set_device_level,
+            open_device_settings,
+            open_advice,
+            recording_apps,
+            unreadable_apps,
+            unmute_app,
             install_device,
             restart_windows,
             name_device,

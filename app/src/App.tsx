@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
-import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, AutoEqEntry, Compressor, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Plan, Preset, SetupApi, Snapshot, StartupApi, Status, TrayApi, WindowApi } from "./api";
+import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, AutoEqEntry, Compressor, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Plan, Preset, SetupApi, Snapshot, SoundApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { quickRow, trayPick } from "./tray";
 import type { QuickState } from "./tray";
 import { hotkeysWith } from "./hotkeys";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
-import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
+import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isOurName, isVirtualDevice, lostNames, pickMic, playsPast, shortName, virtualChannels } from "./devices";
 import { batteryBeside, batteryInFull, batteryOf, inDeviceName, isOff, lowBattery } from "./headset";
 import { BUILTIN, MIC_BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { shareLevels } from "./headroom";
 import { HeadsetCheck } from "./HeadsetCheck";
+import { Troubleshoot } from "./Troubleshoot";
+import { RAISED_TO, findings } from "./findings";
+import type { Asked, Facts, Fix } from "./findings";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, baseName, changeOutputs, channelSound, chatNoise, countChanges, dropRules, followNames, editedName, followApps, followOutput, openNow, freeName, isOldCopy, isUnsaved, keepPlace, leaveHeld, leavePreset, loadOver, micSound, onThisPc, plannedNoiseRemoval, pushUndo, relabel, renamed, reservedName, restoreRules, savedSound, settled, spaced, withChatNoise, withCompressor, withMicSound, withSound } from "./store";
@@ -25,21 +28,24 @@ import { BatteryChip, BlindTest, DemoRow, Devices, EarTest, Equalizer, Log, Mic,
 const DISPLAY_LEFT = "Rest";
 
 /** "channel" is the EQ page of the channel in `editingKey`: its sound, its presets, its switches. */
-type View = "mixer" | "channel" | "devices" | "ear" | "check" | "mic" | "plugins" | "settings" | "log" | "setup";
+type View = "mixer" | "channel" | "devices" | "ear" | "check" | "mic" | "plugins" | "troubleshoot" | "settings" | "log" | "setup";
 
 /** The pages without a channel colour get a drawing in its place, so every row in the rail starts with something to find it by. */
 const NAV_ICONS = {
   mixer: "M3.5 2v5M3.5 10v4M8 2v2M8 7v7M12.5 2v7M12.5 12v2M1.75 8.5h3.5M6.25 5.5h3.5M10.75 10.5h3.5",
   devices: "M2.5 11V8a5.5 5.5 0 0 1 11 0v3M2.5 9.5h2v4h-2zM11.5 9.5h2v4h-2z",
   plugins: "M5.5 2v3.5M10.5 2v3.5M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5V15",
+  troubleshoot: "M8 1.75a6.25 6.25 0 1 0 0 12.5 6.25 6.25 0 0 0 0-12.5zM6.2 6.3a1.85 1.85 0 1 1 2.6 1.7c-.5.25-.8.6-.8 1.1M8 11.4v.01",
   settings: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4",
 };
 
-const TITLES: Partial<Record<View, string>> = { mixer: "Mixer", devices: "Devices", ear: "Ear test", mic: "Mic", plugins: "Plugins", settings: "Settings", log: "Log", setup: "Set up EarShotMixer" };
+const TITLES: Partial<Record<View, string>> = { mixer: "Mixer", devices: "Devices", ear: "Ear test", mic: "Mic", plugins: "Plugins", troubleshoot: "Troubleshoot", settings: "Settings", log: "Log", setup: "Set up EarShotMixer" };
 /** Pages reached from Settings keep it lit in the sidebar. */
 const UNDER_SETTINGS = new Set<View>(["log"]);
 /** How often a drag sends the engine its next step. */
 const PLAN_MS = 33;
+/** How long something has to be wrong before the sidebar says so: at a start the default output is ours only after a moment. */
+const ALERT_AFTER_MS = 3000;
 
 interface AppProps {
   engine: EngineApi;
@@ -55,6 +61,7 @@ interface AppProps {
   mic: MicApi;
   tray: TrayApi;
   check: CheckApi;
+  sound: SoundApi;
   autoEq: AutoEqApi;
   settings: SettingsStore;
   /** A development build sits next to the installed app, so it must not start playing by itself. */
@@ -87,6 +94,13 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const [hotkeyKeys, setHotkeyKeys] = useState(saved.hotkeyKeys);
   /** New keys are being pressed in Settings: the shortcuts are off meanwhile, or Windows would keep the presses. */
   const [recording, setRecording] = useState(false);
+  /** What Windows says about the way to EarShotMixer. Undefined: not asked yet; null: it didn't answer. */
+  const [defaultId, setDefaultId] = useState<string | null>();
+  const [disabled, setDisabled] = useState<Facts["disabled"]>();
+  /** Open apps that Windows sends to an output of their own, past every channel. */
+  const [pastApps, setPastApps] = useState<string[]>([]);
+  /** Troubleshoot was opened from a warning: it checks at once. */
+  const [checkNow, setCheckNow] = useState(false);
   const [widget, setWidget] = useState(saved.widget);
   const [mixer, setMixer] = useState(saved.channels);
   const [balance, setBalance] = useState(saved.balance);
@@ -177,7 +191,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     engine.listOutputs().then((found) => {
       setDevices(found);
       // Nothing to play into yet: this PC hasn't been set up (unless the user picked their own virtual cable).
-      if (!findVirtualDevice(found) && !saved.source && !p.imported) setView("setup");
+      if (findVirtualDevice(found) || saved.source || p.imported) return;
+      p.sound.disabled().catch(() => []).then((off) => setView(off.some((d) => isOurName(d.name)) ? "troubleshoot" : "setup")); // switched off in Windows it is no news for Setup
     });
     const poll = setInterval(() => engine.snapshot().then((s) => (setStatus(unchanged(s.status)), setRefusedOutputs(unchanged(s.refused)))), 1000);
     return () => clearInterval(poll);
@@ -427,9 +442,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   // engine that device is a dead end. So quitting hands every app back to the Windows default
   // (`release_apps` in lib.rs), and this puts them where they belong whenever audio is running:
   // apps that were there before the quit, and apps that start later.
-  const placing = useRef({ assignments, channels, adopted: false, placed: new Set<number>() });
+  const placing = useRef({ assignments, channels, devices, adopted: false, placed: new Set<number>() });
   placing.current.assignments = assignments;
   placing.current.channels = channels;
+  placing.current.devices = devices;
   const audioOn = status.state === "running";
   const seenApps = useRef<Record<string, number>>({});
   useEffect(() => {
@@ -441,6 +457,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       seenApps.current = openNow(seenApps.current, found.map((a) => a.name));
       setOpenApps(unchanged<string[] | null>(Object.keys(seenApps.current)));
       const now = placing.current;
+      const [ours, listed] = [now.channels.map((c) => c.device.id), now.devices.map((d) => d.id)];
+      setPastApps(unchanged([...new Set(found.map((a) => a.name))].filter((name) => playsPast(name, found, ours, listed))));
       const extra = now.channels.slice(1);
       // Pins from before EarShotMixer kept track (or made in Windows' own volume mixer) are taken over once.
       if (!now.adopted && found.length) {
@@ -814,6 +832,84 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const outputOff = status.state !== "stopped" && isOff(outputRail, listening);
   const micOff = mic.on && isOff(micRail, micInUse);
 
+  // Where Windows plays can change behind our back, so it is asked again every few seconds, by the pages that show it
+  // and the dot in the sidebar.
+  const askWindows = useCallback(async () => {
+    const [now, off] = await Promise.all([p.setup.defaultOutput().catch(() => null), p.sound.disabled().catch(() => null)]);
+    setDefaultId(now);
+    setDisabled((old) => (off && old && JSON.stringify(old) === JSON.stringify(off) ? old : off));
+  }, [p.setup, p.sound]);
+  useEffect(() => {
+    void askWindows();
+    const poll = setInterval(() => document.hidden || void askWindows(), 3000);
+    return () => clearInterval(poll);
+  }, [askWindows, audioOn]);
+
+  /** What the app knows about the sound by itself. Whether any of it is wrong is decided in findings.ts. */
+  const facts: Facts = {
+    devices, mics, virtual, outputs: outputs.map((o) => o.id), output: listening ?? null, status, refused: refusedOutputs, outputOff, defaultId, disabled, outputFader, bypass: eqOff,
+    channels: channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, muted: mixer[c.key]?.muted ?? false, volume: mixer[c.key]?.volume ?? 1, pull: balancePull(channelKeys, balance, c.key) })),
+    nameOf: (id) => {
+      const mic = mics.find((d) => d.id === id);
+      const own = channels.find((c) => c.device.id === id) ? fullNameOf(id).replace(/ \(.*\)$/, "") : null; // "EarShotMixer Media", not its driver
+      return mic ? shortName(mic.name, mics) : own || nameOf(id);
+    },
+    mic: { on: mic.on, cable: !!cable, name: micName ? shortName(micName, mics) : null, off: micOff, error: mic.on ? micStatus.error : null, muted: !!headset?.online && !!headset.micMuted && !!headset.model && !!micName?.includes(inDeviceName(headset.model)) },
+  };
+  const seen = findings(facts);
+  const alertText = seen.find((k) => k.alert)?.title;
+  const [alertShown, setAlertShown] = useState<string>();
+  useEffect(() => {
+    if (!alertText) return setAlertShown(undefined);
+    const show = setTimeout(() => setAlertShown(alertText), ALERT_AFTER_MS);
+    return () => clearTimeout(show);
+  }, [alertText]);
+  const onWhy = () => {
+    setCheckNow(true);
+    setView("troubleshoot");
+  };
+  useEffect(() => void (view !== "troubleshoot" && setCheckNow(false)), [view]);
+
+  /** Everything a check reads from Windows. What can't be read is null. */
+  const askAll = async (): Promise<Omit<Asked, "level" | "voice">> => {
+    const none = () => null;
+    const [now, , , calls, apps, recording, unreadable] = await Promise.all([
+      engine.listOutputs().catch(none),
+      p.mic.listMics().then((m) => setMics(unchanged(m)), () => {}),
+      askWindows(),
+      p.sound.callsOutput().catch(none),
+      p.apps.list().catch(none),
+      p.apps.recording().catch(none),
+      p.apps.unreadable().catch(none),
+    ]);
+    const found = now ?? devices;
+    setDevices(unchanged(found));
+    const looked = found.filter((d) => isVirtualDevice(d) || d.id === virtual || outputs.some((o) => o.id === d.id));
+    const volumes = Object.fromEntries(await Promise.all(looked.map(async (d) => [d.id, await p.sound.volume(d.id).catch(none)] as const)));
+    return { listed: !!now, calls, apps, recording, unreadable, volumes };
+  };
+  /** A button in Troubleshoot. It does what it says and nothing more; Windows refusing it rejects. */
+  const runFix = async (fix: Fix): Promise<unknown> => {
+    switch (fix.do) {
+      case "open": return setView(fix.view);
+      case "channel": return openChannel(fix.key);
+      case "unmuteChannel": return setMixer((old) => ({ ...old, [fix.key]: { ...(old[fix.key] ?? DEFAULT_CHANNEL), muted: false } }));
+      case "start": return setRunning(true);
+      case "makeDefault": return p.setup.makeDefault();
+      case "calls": return p.sound.callsToUs();
+      case "unmuteOutput": return unmuteOutput?.();
+      case "balance": return setBalance(0);
+      case "eqOn": return setBypass(false);
+      case "micOn": return setMicSettings((m) => ({ ...m, on: true }));
+      case "soundSettings": return p.setup.openSoundSettings();
+      case "sendApp": return Promise.all(fix.pids.map((pid) => p.apps.assign(pid, null)));
+      case "unmuteApp": return Promise.all(fix.pids.map((pid) => p.apps.unmute(pid)));
+      case "unmuteDevice": return p.sound.unmute(fix.id);
+      case "raiseDevice": return p.sound.setLevel(fix.id, RAISED_TO);
+      case "deviceSettings": return p.sound.openDevice(fix.id);
+    }
+  };
+
   // The quick controls, over the tray icon and on the desktop, show the same state as the pages and act through the same setters.
   const quick: QuickState = {
     output: quickRow(virtual ? outputRail : [], listening, chosenOutput, outputOff ? { state: "idle", word: "Headset off" } : status.state === "running" ? { state: "active", word: "Active" } : status.state === "reconnecting" ? { state: "fault", word: "No sound", error: status.error } : { state: "idle", word: "Stopped" }),
@@ -874,7 +970,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         return battery ? [{ name: h.name, status: batteryInFull(battery) }] : [];
       }),
       presets: sounds.map((n) => n.name),
-      apps: [...new Set([...(openApps ?? []), ...Object.keys(appPresets)])].map((app) => ({ name: app, open: openApps?.includes(app) ?? false, channel: channels.find((c) => c.key === channelOfApp(app))?.label ?? "", preset: appPresets[app] ?? null })),
+      apps: [...new Set([...(openApps ?? []), ...Object.keys(appPresets)])].map((app) => ({ name: app, open: openApps?.includes(app) ?? false, channel: channels.find((c) => c.key === channelOfApp(app))?.label ?? "", ...(pastApps.includes(app) && { plays_past_earshotmixer: true as const }), preset: appPresets[app] ?? null })),
       comparison: comparison && { channel: comparison.channel, playing: comparison.playing ? 2 : 1, revealed: comparison.revealed },
     }),
     preset: (name, mic) => (mic ? (micPresets.find((n) => n.name === name) ?? null) : findPreset(name)),
@@ -1103,6 +1199,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
           {navButton("plugins", "Plugins", { icon: "plugins", current: view === "plugins" || (view === "check" && checking?.from === "plugins") })}
         </nav>
         <nav className="nav-secondary" aria-label="App">
+          {navButton("troubleshoot", "Troubleshoot", { icon: "troubleshoot", alert: alertShown, onClick: () => (setCheckNow(false), setView("troubleshoot")) })}
           {navButton("settings", "Settings", { icon: "settings", alert: newVersion ? `EarShotMixer ${newVersion} is out` : undefined, current: view === "settings" || UNDER_SETTINGS.has(view) })}
         </nav>
         {/* A click on an icon pins that device, as "Play here", "Use this" and the tray do; with one there is no order to overrule. */}
@@ -1299,6 +1396,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             presetPicker={(channel) => presetPicker(channel, true)}
             appPresets={appPresets}
             onOutput={toDevices}
+            devices={devices}
+            onWhy={onWhy}
             onRefresh={() => engine.listOutputs().then(setDevices)}
           />
         )}
@@ -1383,6 +1482,18 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             onOpenLogFolder={p.log.openFolder}
           />
         )}
+        {view === "troubleshoot" && (
+          <Troubleshoot
+            key={String(checkNow)}
+            now={checkNow}
+            facts={facts}
+            onAsk={askAll}
+            levels={pageLevels}
+            inputLevel={p.mic.inputLevel}
+            onFix={runFix}
+            onAdvice={(source) => void p.sound.openAdvice(source).catch(() => {})}
+          />
+        )}
         {view === "setup" && (
           <Setup
             setup={p.setup}
@@ -1407,6 +1518,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             onAutoSwitch={setAutoSwitch}
             headsets={headsets}
             headsetAway={headsetAway}
+            onWhy={onWhy}
             status={micStatus}
             level={pageVoice}
             inputLevel={p.mic.inputLevel}
@@ -1450,6 +1562,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             headsets={headsets}
             headsetAway={headsetAway}
             status={status}
+            seen={seen}
+            defaultId={defaultId}
+            onWhy={onWhy}
             refused={refusedOutputs}
             onSource={setSource}
             onOutputs={(next) => {

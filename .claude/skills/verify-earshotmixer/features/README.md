@@ -9,6 +9,7 @@ Baseline for every recipe: a fresh profile (the driver clears storage), mock bac
 - [Headset battery and switched off](./battery.md)
 - [Quick controls and shortcuts](./quick.md)
 - [Headset check](./headset-check.md)
+- [Troubleshoot](./troubleshoot.md)
 - [Export and import of settings](./settings-file.md)
 - [Checking for a new version](./updates.md)
 

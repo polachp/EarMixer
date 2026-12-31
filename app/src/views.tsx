@@ -3,7 +3,9 @@ import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, Aud
 import { CABLE_FAILED, unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, peakDb, totalGainDb } from "./eqmath";
-import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullWords, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
+import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullWords, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, playsPast, shortName, straysInto } from "./devices";
+import { EQ_OFF, NOT_INSTALLED, overText } from "./findings";
+import type { Finding } from "./findings";
 import { DEVICE_ICONS, fitLabels, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
 import { ALERT_LEVELS, DEFAULT_ALERTS, alertSteps, batteryLabel, batteryOf, batteryWords, inDeviceName } from "./headset";
@@ -638,7 +640,7 @@ export function Equalizer(p: {
           </p>
         ) : p.bypass ? (
           <p className="notice">
-            The EQ is off for every channel, headphone correction included.
+            {EQ_OFF}
             <button className="link" onClick={p.onEqOn}>
               Turn it on
             </button>
@@ -702,7 +704,7 @@ export function Equalizer(p: {
 function OverNotice(p: { what: string; db: number; sounds: "distorted" | "squashed"; children: React.ReactNode }) {
   return (
     <p className="notice">
-      {p.what} peaked {formatDb(p.db)} above full scale. The limiter catches it, but loud passages will sound {p.sounds}.{p.children}
+      {overText(p.what, p.db, p.sounds)}{p.children}
     </p>
   );
 }
@@ -1612,6 +1614,12 @@ export function Devices(p: {
   /** The headset's model name while it says it is switched off: its output stays listed by Windows, but nothing plays there. */
   headsetAway: string | null;
   status: Status;
+  /** What is wrong as far as the app sees it by itself (findings.ts). */
+  seen: Finding[];
+  /** The Windows default output. Undefined: not asked yet. */
+  defaultId: string | null | undefined;
+  /** "Find out why": opens Troubleshoot with a check. */
+  onWhy(): void;
   /** Outputs that should be playing and don't work, by id. */
   refused: Snapshot["refused"];
   onAutoSwitch(enabled: boolean): void;
@@ -1636,20 +1644,19 @@ export function Devices(p: {
   const virtual = p.detected?.id ?? p.source;
   // The output the picker was opened for. It shows only while that output is the one in use.
   const [pickingFor, setPickingFor] = useState<string | null>(p.openCorrection ?? null);
-  // Which device Windows plays to can change behind our back, so it is asked again every few seconds.
-  const [defaultId, setDefaultId] = useState<string | null>();
-  useEffect(() => {
-    const check = () => p.setup.defaultOutput().then(setDefaultId, () => {});
-    check();
-    const poll = setInterval(check, 3000);
-    return () => clearInterval(poll);
-  }, [p.setup]);
+  const problem = (id: string) => p.seen.find((k) => k.id === id);
+  const missing = p.seen.find((k) => k.id === "device" || k.id.startsWith("disabled:"));
+  const twice = problem("spatial-twice");
+  const elsewhere = problem("default");
+  const why = (
+    <button className="link" onClick={p.onWhy}>
+      Find out why
+    </button>
+  );
   const extras = p.devices.filter((d) => isVirtualDevice(d) && d.id !== virtual && isOurName(d.name)).map((d) => d.name.replace(/ \(.*\)$/, ""));
   const chosen = new Set(p.outputs.map((o) => o.id));
   const nameOf = (o: SavedOutput) => p.devices.find((d) => d.id === o.id)?.name ?? o.name;
   const online = (o: SavedOutput) => deviceOnline(o, p.devices, p.headsetAway);
-  // Spatial sound on the EarShotMixer device and on an output too: everything goes through it twice.
-  const doubled = p.devices.find((d) => d.id === virtual)?.spatial ? p.devices.filter((d) => chosen.has(d.id) && d.spatial).map((d) => shortName(d.name, p.devices)) : [];
   const available = p.devices.filter((d) => d.id !== virtual && !chosen.has(d.id) && !isVirtualDevice(d) && !isCableInput(d));
   // With switching off only the first output (or the one picked by hand) ever plays.
   const pinned = p.chosen && chosen.has(p.chosen) ? p.chosen : null;
@@ -1667,15 +1674,16 @@ export function Devices(p: {
           <ul className="group">
             <li className="row">
               <span className="row-title">{p.detected.name.replace(/ \(.*\)$/, "")}</span>
-              {defaultId === undefined ? null : defaultId === p.detected.id ? (
+              {p.defaultId === undefined ? null : p.defaultId === p.detected.id ? (
                 <span className="badge">Default</span>
-              ) : p.status.state === "stopped" ? (
+              ) : !elsewhere ? (
                 // Stopped, Windows plays straight to the user's own output. Start takes the default back only if
                 // EarShotMixer had it before, so this doesn't promise it: on a new PC it is setup's second step.
                 <span className="row-detail">Not in use while audio is stopped</span>
               ) : (
                 <>
-                  <span className="row-detail">Not your default yet</span>
+                  <span className="row-detail">{elsewhere.kind === "unknown" ? "Couldn't check whether it is your default" : "Not your default yet"}</span>
+                  {why}
                   <button className="link" onClick={p.setup.openSoundSettings}>
                     Open Sound settings
                   </button>
@@ -1692,10 +1700,14 @@ export function Devices(p: {
       ) : (
         <>
           <p className="notice">
-            The EarShotMixer audio device isn't installed, so there's nothing for your apps to play into yet.
-            <button className="link" onClick={p.onSetup}>
-              Set it up
-            </button>
+            {!missing || missing.kind === "fix" && missing.id === "device" ? NOT_INSTALLED : `${missing.title}.`}
+            {missing && missing.button?.label !== "Set it up" ? (
+              why
+            ) : (
+              <button className="link" onClick={p.onSetup}>
+                Set it up
+              </button>
+            )}
           </p>
           <p className="hint hint-below">Already use another virtual cable? Pick it here.</p>
           <ul className="group" role="radiogroup" aria-label="Virtual device">
@@ -1733,7 +1745,10 @@ export function Devices(p: {
           }}
           detail={(o, name) =>
             p.refused[o.id] ? (
-              <span className="device-problem" title={p.refused[o.id].error}>Doesn't work now. Replug it, or switch it off and on.</span>
+              <>
+                <span className="device-problem" title={p.refused[o.id].error}>Doesn't work now. Replug it, or switch it off and on.</span>
+                {why}
+              </>
             ) : (
               o.presets && Object.keys(o.presets).length > 0 && <PresetLabels device={name} presets={o.presets} onRemove={(key) => p.onRule(o.id, key)} />
             )
@@ -1768,12 +1783,12 @@ export function Devices(p: {
           </button>
         </div>
       ) : (
-        p.status.state === "reconnecting" && <p className="hint">{p.status.error}</p>
+        p.status.state === "reconnecting" && <p className="hint">{p.status.error} {why}</p>
       )}
-      {doubled.length > 0 && (
+      {twice && (
         <p className="notice">
-          Spatial sound is also switched on for {doubled.join(" and ")}. Sound that was already made spatial on the EarShotMixer device goes
-          through it a second time there, and comes out hollow. Set Spatial sound to Off for {doubled.length === 1 ? "it" : "them"}.
+          {twice.text}
+          {why}
           <button className="link" onClick={p.setup.openSoundSettings}>
             Open Sound settings
           </button>
@@ -2597,6 +2612,8 @@ export function Mixer(p: {
   appPresets: Record<string, string>;
   /** Open the output's headphone correction in Devices. */
   onOutput(): void;
+  devices: Device[];
+  onWhy(): void;
   /** The user moved an app: remembered, so it can be put back after EarShotMixer was closed. */
   onAssign(app: string, key: string): void;
   onRefresh(): void;
@@ -2708,11 +2725,15 @@ export function Mixer(p: {
   }
 
   // Discord, browsers and games are several processes each: the user thinks in apps, so they move together.
-  const names = [...new Set(apps.map((a) => a.name))];
+  const open = [...new Set(apps.map((a) => a.name))];
+  // One that Windows sends to an output of its own plays in no channel, so it isn't shown in one (issue #151).
+  const pastTo = (name: string) => playsPast(name, apps, p.channels.map((c) => c.deviceId), p.devices.map((d) => d.id));
+  const past = open.filter(pastTo);
+  const names = open.filter((name) => !past.includes(name));
   const main = p.channels[0];
   const stripOf = (name: string) => {
     const pinned = apps.find((a) => a.name === name && a.device)?.device;
-    return p.channels.find((c) => c.deviceId === pinned) ?? main; // unpinned, or pinned elsewhere: it plays with everything else
+    return p.channels.find((c) => c.deviceId === pinned) ?? main; // unpinned: it plays with everything else
   };
   const move = (name: string, to: Strip) => {
     setError(undefined);
@@ -2739,9 +2760,17 @@ export function Mixer(p: {
     <div className={`console${p.bypass ? " is-bypassed" : ""}`}>
       {p.bypass && (
         <p className="notice">
-          The EQ is off for every channel, headphone correction included.
+          {EQ_OFF}
           <button className="link" onClick={p.onEqOn}>
             Turn it on
+          </button>
+        </p>
+      )}
+      {past.length > 0 && (
+        <p className="hint past-apps">
+          {past.map((name) => `${name} plays straight to ${shortName(p.devices.find((d) => d.id === pastTo(name))!.name, p.devices)}`).join(", ")}, not through a channel. That is set in the Windows Volume mixer.
+          <button className="link" onClick={p.onWhy}>
+            Change it
           </button>
         </p>
       )}
@@ -3778,6 +3807,8 @@ export function Mic(p: {
   headsets: LearnedHeadset[];
   /** The headset's model name while it is switched off: Windows still lists its mic. */
   headsetAway: string | null;
+  /** "Find out why": opens Troubleshoot with a check. */
+  onWhy(): void;
   status: MicSnapshot;
   level(): Promise<number>;
   /** The voice at the compressor's input since the last call, for the voice setup. */
@@ -3932,7 +3963,14 @@ export function Mic(p: {
         </section>
       </div>
 
-      {p.mic.on && p.status.error && <p className="notice notice-below">{p.status.error}</p>}
+      {p.mic.on && p.status.error && (
+        <p className="notice notice-below">
+          {p.status.error}
+          <button className="link" onClick={p.onWhy}>
+            Find out why
+          </button>
+        </p>
+      )}
       <p className="hint hint-below mic-hint">
         {running ? (
           <>

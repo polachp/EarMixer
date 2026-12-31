@@ -256,7 +256,7 @@ export interface QuickApi {
 export interface Icon { width: number; height: number; rgba: number[] }
 
 /** `device` is where the app is pinned, `playing` where it has a running stream: an app with its own output setting ignores the pin. */
-export interface AudioApp { pid: number; name: string; path: string; device: string | null; playing: string[] }
+export interface AudioApp { pid: number; name: string; path: string; device: string | null; playing: string[]; /** Where the Windows volume mixer has it muted. */ muted: string[] }
 
 /** Which app plays into which device: the per-app output setting of the Windows volume mixer. */
 export interface AppsApi {
@@ -265,6 +265,42 @@ export interface AppsApi {
   assign(pid: number, device: string | null): Promise<void>;
   /** The icon Windows shows for that executable, or null. */
   icon(path: string): Promise<Icon | null>;
+  /** The apps that record right now; `playing` is what they record from. */
+  recording(): Promise<AudioApp[]>;
+  /** How many programs with sound open now Windows doesn't let us read. They are missing in the two lists. */
+  unreadable(): Promise<number>;
+  /** Unmutes one process in the Windows volume mixer. */
+  unmute(pid: number): Promise<void>;
+}
+
+/** What Windows does with the sound outside EarShotMixer. Troubleshoot reads it, and changes one thing when its button is clicked. */
+export interface SoundApi {
+  /** Playback devices switched off in Windows; `listOutputs` leaves them out. */
+  disabled(): Promise<{ id: string; name: string }[]>;
+  /** Id of the output Windows gives calls. */
+  callsOutput(): Promise<string | null>;
+  callsToUs(): Promise<void>;
+  volume(device: string): Promise<{ muted: boolean; level: number }>;
+  unmute(device: string): Promise<void>;
+  setLevel(device: string, level: number): Promise<void>;
+  /** That device's page in Windows' Settings. */
+  openDevice(device: string): Promise<void>;
+  /** The page a game's setting is advised on (`gameadvice.ts`), in the browser. */
+  openAdvice(source: string): Promise<void>;
+}
+
+export async function tauriSound(): Promise<SoundApi> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return {
+    disabled: () => invoke("disabled_outputs"),
+    callsOutput: () => invoke("calls_output"),
+    callsToUs: () => invoke("calls_to_us"),
+    volume: (device) => invoke("device_volume", { device }),
+    unmute: (device) => invoke("unmute_device", { device }),
+    setLevel: (device, level) => invoke("set_device_level", { device, level }),
+    openDevice: (device) => invoke("open_device_settings", { device }),
+    openAdvice: (source) => invoke("open_advice", { source }),
+  };
 }
 
 export interface StartupApi {
@@ -463,7 +499,7 @@ export async function tauriAgent(): Promise<AgentApi> {
 
 export async function tauriApps(): Promise<AppsApi> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return { list: () => invoke("audio_apps"), assign: (pid, device) => invoke("assign_app", { pid, device }), icon: (path) => invoke("app_icon", { path }) };
+  return { list: () => invoke("audio_apps"), assign: (pid, device) => invoke("assign_app", { pid, device }), icon: (path) => invoke("app_icon", { path }), recording: () => invoke("recording_apps"), unreadable: () => invoke("unreadable_apps"), unmute: (pid) => invoke("unmute_app", { pid }) };
 }
 
 export async function tauriStartup(): Promise<StartupApi> {
@@ -500,7 +536,7 @@ const g535 = () => location.search.includes("g535"); // asked each time: a journ
 const sample = () => location.search.includes("g535=sample");
 const g535Model = () => (sample() ? "Wireless Headset" : "Logitech G535");
 const g535Name = () => (sample() ? "Wireless Headset" : "Logitech G535 Gaming Headset");
-const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44"), away: location.search.includes("away"), micfail: location.search.includes("micfail") };
+const preview = { installed: !/fresh|switchedoff/.test(location.search), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44"), away: location.search.includes("away"), micfail: location.search.includes("micfail") };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const mockSetup = (): SetupApi => ({
@@ -518,12 +554,32 @@ export const mockSetup = (): SetupApi => ({
     return ["driver installed", `endpoint: 'Speakers' -> 'EarShotMixer ${channel === "chat" ? "Chat" : "Media"}'`];
   },
   openSoundSettings: async () => void wait(2500).then(() => (preview.isDefault = true)), // "the user" picks it
-  defaultOutput: async () => (preview.installed && preview.isDefault ? "wasapi:fx" : "wasapi:rtk"),
+  defaultOutput: async () => location.search.includes("unread") ? null : (preview.installed && preview.isDefault ? "wasapi:fx" : "wasapi:rtk"),
   makeDefault: async () => {
     if (location.search.includes("nodefault")) throw "Windows refused";
     preview.isDefault = true;
   },
 });
+
+/** What the preview's Windows is asked to do, for the journeys. */
+const asked = (what: string) => void ((window as any).asked = [...((window as any).asked ?? []), what]);
+/** `?trouble`: the first output muted, calls elsewhere, Spotify sent past us, chrome muted, Discord on another mic. `?unread`: Windows answers none of it. `?switchedoff`: our device is disabled. */
+export const mockSound = (): SoundApi => {
+  const trouble = location.search.includes("trouble");
+  const muted = new Set(trouble ? ["wasapi:hdmi"] : []);
+  let calls = trouble ? "wasapi:rtk" : "wasapi:fx";
+  const answer = <T,>(value: T): Promise<T> => (location.search.includes("unread") ? Promise.reject("Access is denied.") : Promise.resolve(value));
+  return {
+    disabled: () => answer(location.search.includes("switchedoff") ? [{ id: "wasapi:fx", name: "EarShotMixer (FxSound Audio Enhancer)" }] : []),
+    callsOutput: () => (location.search.includes("unread") ? Promise.resolve(null) : Promise.resolve(calls)),
+    callsToUs: async () => (asked("calls"), void (calls = "wasapi:fx")),
+    volume: (device) => answer({ muted: muted.has(device), level: 0.8 }),
+    unmute: async (device) => (asked(`unmute ${device}`), void muted.delete(device)),
+    setLevel: async (device, level) => asked(`level ${device} ${level}`),
+    openDevice: async (device) => asked(`open ${device}`),
+    openAdvice: async (source) => asked(`advice ${source}`),
+  };
+};
 
 /** Browser preview: a fake engine with the devices of a typical setup. */
 export function mockEngine(): EngineApi {
@@ -552,7 +608,7 @@ export function mockEngine(): EngineApi {
             { id: "wasapi:spdif", name: "Realtek Digital Output (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
           ]
         : []),
-      { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: true },
+      { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: !location.search.includes("once") },
       { id: "wasapi:rtk", name: "Speakers (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       ...(sample() ? [] : [{ id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 }]),
       ...(location.search.includes("x200") ? [{ id: "wasapi:x200", name: "Headset Earphone (Wireless Headset X200)", channels: 2, sampleRate: 48000 }] : []),
@@ -874,19 +930,23 @@ export function mockQuick(): QuickApi {
 }
 
 export function mockApps(): AppsApi {
+  const trouble = location.search.includes("trouble");
   const apps: AudioApp[] = [
-    { pid: 101, name: "Discord", path: "", device: null, playing: [] },
-    { pid: 102, name: "Discord", path: "", device: null, playing: [] },
-    { pid: 201, name: "chrome", path: "", device: null, playing: [] },
-    { pid: 301, name: "Spotify", path: "", device: null, playing: [] },
-    { pid: 401, name: "VALORANT-Win64-Shipping", path: "", device: null, playing: [] },
-    ...(location.search.includes("apps") ? ["Steam", "Battle.net", "Epic Games", "Xbox", "OBS Studio", "VLC", "Firefox", "Teams"].map((name, i) => ({ pid: 501 + i, name, path: "", device: null, playing: [] })) : []),
+    { pid: 101, name: "Discord", path: "", device: null, playing: [], muted: [] },
+    { pid: 102, name: "Discord", path: "", device: null, playing: [], muted: [] },
+    { pid: 201, name: "chrome", path: "", device: null, playing: [], muted: trouble ? ["wasapi:fx"] : [] },
+    { pid: 301, name: "Spotify", path: "", device: trouble ? "wasapi:rtk" : null, playing: [], muted: [] },
+    { pid: 401, name: "VALORANT-Win64-Shipping", path: "", device: null, playing: [], muted: [] },
+    ...(location.search.includes("apps") ? ["Steam", "Battle.net", "Epic Games", "Xbox", "OBS Studio", "VLC", "Firefox", "Teams"].map((name, i) => ({ pid: 501 + i, name, path: "", device: null, playing: [], muted: [] })) : []),
   ];
   // `apps.close("Spotify")` and `apps.open("Spotify")` in the preview's console. `apps.fail(true)`: Windows doesn't answer.
   const closed = new Set<string>();
   let failing = false;
   (window as any).apps = { open: (name: string) => closed.delete(name), close: (name: string) => closed.add(name), fail: (on: boolean) => (failing = on) };
-  return { list: async () => failing ? Promise.reject("The audio service is not running.") : apps.filter((a) => !closed.has(a.name)).map((a) => ({ ...a })), assign: async (pid, device) => void (apps.find((a) => a.pid === pid)!.device = device), icon: async () => null };
+  return { list: async () => failing || location.search.includes("unread") ? Promise.reject("The audio service is not running.") : apps.filter((a) => !closed.has(a.name)).map((a) => ({ ...a })), assign: async (pid, device) => void (apps.find((a) => a.pid === pid)!.device = device), icon: async () => null,
+    recording: async () => (failing || location.search.includes("unread") ? Promise.reject("Access is denied.") : trouble ? [{ pid: 101, name: "Discord", path: "", device: null, playing: ["mic:rtk"], muted: [] }] : []),
+    unreadable: async () => (location.search.includes("unread") ? 1 : 0),
+    unmute: async (pid) => (asked(`unmute app ${pid}`), void (apps.find((a) => a.pid === pid)!.muted = [])) };
 }
 
 export const mockLog = (): LogApi => ({
