@@ -248,7 +248,9 @@ export function Troubleshoot(p: {
         </>
       )}
 
-      <h2>In your game</h2>
+      <h2>
+        <InfoTip text="In your game">EarShotMixer can't see these, so check them in the game's menu. A game update may have changed them.</InfoTip>
+      </h2>
       <select aria-label="Game" value={shown ?? ""} onChange={(e) => setGame(e.target.value)}>
         <option value="">Any game</option>
         {GAMES.map((g) => (
@@ -273,7 +275,6 @@ export function Troubleshoot(p: {
           </li>
         ))}
       </ul>
-      <p className="hint hint-below">EarShotMixer can't see these, so check them in the game's menu. A game update may have changed them.</p>
     </div>
   );
 }
