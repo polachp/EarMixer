@@ -6,7 +6,7 @@ One button checks the way of the sound and the microphone (issue #153). What is 
 
 - `troubleshoot` finds six things with `?trouble`, clicks their buttons one by one, sees each gone after the check that follows, and that Windows was asked to change only that (`window.asked`), and nothing before the first click.
 - `troubleshoot-mixer` finds the Output and a channel muted, unmutes both, and lists the mic that is off as a question, not a fault.
-- `troubleshoot-clear` finds nothing, opens two symptoms, checks the game's advice and its source, then a silent microphone and skipping it.
+- `troubleshoot-clear` finds nothing, opens two symptoms, checks the game's advice, with a link only to an official page, then a silent microphone and skipping it.
 - `troubleshoot-unread`: with nothing readable no part it asks Windows about is shown as fine.
 - `troubleshoot-links`: "Find out why" in Devices and Mic checks at once; a device switched off in Windows opens Troubleshoot and not Setup.
 

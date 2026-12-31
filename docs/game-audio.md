@@ -29,7 +29,7 @@ The videos are all from the channel stereobites. Their ages are estimated from w
 
 ## In the game
 
-Troubleshoot in the app shows the rows that are official or from a video (`app/src/gameadvice.ts`), and leaves the unverified ones and those whose sources disagree out.
+Troubleshoot in the app shows the rows that are official or from a video (`app/src/gameadvice.ts`), links only the official ones and does not name the videos, and leaves the unverified ones and those whose sources disagree out.
 
 | Game | Set | Status |
 |---|---|---|

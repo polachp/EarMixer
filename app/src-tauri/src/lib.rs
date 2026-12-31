@@ -278,9 +278,6 @@ fn open_advice(app: tauri::AppHandle, source: String) -> Result<(), String> {
         "valorant-8.0" => "https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-0/",
         "valorant-8.01" => "https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-01/",
         "valorant-8.07" => "https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-07/",
-        "tarkov" => "https://youtu.be/Y-qZJ2g1oK4",
-        "apex" => "https://youtu.be/LKZntt5Pp5Y",
-        "pubg" => "https://youtu.be/sRF-GZsZJMA",
         _ => return Err("no such source".into()),
     };
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
