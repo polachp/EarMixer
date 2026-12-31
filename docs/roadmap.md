@@ -1182,3 +1182,19 @@ The scale in a strip belonged to the meter alone: at -11 dB the fader stood at t
 - **Left alone:** the Balance is not a volume, and Mic volume was in dB already (-12 to +12). The quick controls have no volume slider.
 
 Checked on the mock backend, silent: `check.ps1` (the conversion both ways, with the ends) and all journeys (new: `fader-scale`; `fader-still` now drags sideways). **Not checked:** the installed app and its WebView2, a real display at 150 % (the scale was emulated), a real screen reader, how a drag sounds.
+
+## A headset's correction plays on that headset only (issue #181, 2026-12-31)
+
+The owner's speakers had the headset's correction (Logitech G535) stored as their own, so it played on them whenever the headset was off. A correction still belongs to an output. What changed is how one could get to the wrong output:
+
+- **The agent's tool** set it on the output in use, which is the speakers while the headset is off. When the headset it was measured on is another output in the list, it now goes there, and the answer says so.
+- **A live edit in the engine** (`set_preset`) went to whatever played at that moment, while the page learns of a switch up to a second later. It is gone: the plan, which names the output, carries every correction.
+- **Remove and Add:** a second device of the same name, added while Windows still listed the removed one, got that one's correction. Now it doesn't.
+- **An exported file** from before brought the wrong one back. It goes through the same repair as saved settings.
+- The pinned section in Devices was fixed in #142. Falling back to another output, and a device back under a new id (`adoptRenamed`), never copied one.
+
+**The repair** (`correctionsHome` in `store.ts`, at every load; a second run changes nothing): a correction on an output that isn't headphones goes to the headset in the list, or among the removed ones, that it was measured on, unless that has one already. The match (`isMeasuredOn` in `devices.ts`) wants the whole model: only the brand may be missing on one side, and "wireless" (also "LIGHTSPEED") where a number of three digits names the model. "Cloud II Wireless" is not "Cloud II", and one with a remark such as "(wired)" matches nothing. Without a match it stays where it is.
+
+One picked from now on is marked (`picked`), so headphones in a speaker jack keep theirs, whatever the model.
+
+Checked on the mock backend, silent: `check.ps1` (names, every case of the repair, loaded twice, a file) and all journeys (new: `correction-home`). **Not checked:** the installed app with real settings, a real headset switched off and on, anything heard. At the first start after the update the speakers may play the old correction until the window's page is up. Two devices with exactly the same name can't be told apart once one is gone.

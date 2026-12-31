@@ -74,8 +74,8 @@ export interface AgentHost {
   /** Peak of the whole mix right before the limiter since the last call, linear: over 1 is over full scale. */
   mixPeak(): Promise<number>;
   searchHeadphones(query: string): Promise<string[]>;
-  /** Null removes the correction. False: no measurement by that name. */
-  useCorrection(name: string | null): Promise<boolean>;
+  /** Null removes the correction. The output it was set on, by name; null: no measurement by that name. */
+  useCorrection(name: string | null): Promise<string | null>;
   /** The microphone path. `cable`: VB-CABLE is installed, so there is one. */
   mic(): Promise<{ cable: boolean; on: boolean; running: boolean; error: string | null; device: string | null; devices: string[]; strength: number; volumeDb: number; pitch: MicPitch; compressor: Compressor; presetName: string; eq: Preset; presets: string[] }>;
   /** An `eq` loads as a preset does: an unsaved curve waits with its preset, and it can be undone. */
@@ -263,7 +263,7 @@ export const TOOLS = [
   {
     name: "use_headphone_correction",
     title: "Set the output's headphone correction",
-    description: "Downloads and applies the AutoEq correction with exactly this name to the current output device. It assumes the headset's own EQ is off. Leave name out to remove the correction.",
+    description: "Downloads and applies the AutoEq correction with exactly this name to the current output device, or to the headset it was measured on when that is another one of the person's outputs (switched off, say). No other output plays it. It assumes the headset's own EQ is off. Leave name out to remove the correction.",
     inputSchema: { type: "object", properties: { name: { type: "string" } } },
   },
   {
@@ -607,8 +607,9 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     case "use_headphone_correction": {
       if (!state.output) throw new ToolError("the user has not added an output device yet (Devices page)");
       const wanted = args.name === undefined || args.name === null ? null : text("name");
-      if (!(await host.useCorrection(wanted))) throw new ToolError(`no measurement called "${wanted}". Use search_headphones for the exact name.`);
-      return { output: state.output.name, headphone_correction: wanted };
+      const on = await host.useCorrection(wanted);
+      if (!on) throw new ToolError(`no measurement called "${wanted}". Use search_headphones for the exact name.`);
+      return { output: on, headphone_correction: wanted, ...(on !== state.output.name && { note: `set on ${on}, the headset it was measured on. ${state.output.name}, the output in use, stays as it was.` }) };
     }
     default:
       return undefined;
