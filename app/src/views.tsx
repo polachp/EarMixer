@@ -2198,10 +2198,12 @@ export function Settings(p: {
         <div className="hint hint-below">
           Try:{" "}
           <InfoTip text={'"Make footsteps easier to hear in Tarkov."'}>
-            <ul className="tip-list">
+            <h3 className="cap" id="agent-prompts">What to tell an agent</h3>
+            <ul className="tip-list" aria-labelledby="agent-prompts">
               <li>Make everyone in Chat equally loud.</li>
               <li>My voice sounds dull in Discord. Listen to it and fix it.</li>
               <li>Let me compare two presets blind and tell me which one I picked.</li>
+              <li>Or just: "Use EarShotMixer to tune my sound."</li>
             </ul>
           </InfoTip>
         </div>
