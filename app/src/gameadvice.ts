@@ -14,7 +14,7 @@ const SPATIAL = (spatial: boolean): Advice => ({
   anyGame: true,
 });
 
-interface Game { name: string; /** In the app's name or its file's. */ is: RegExp; own(spatial: boolean): Advice[]; /** What its own advice already covers. */ without: string[]; /** The built-in preset for it, when that has another name. */ preset?: string }
+interface Game { name: string; /** In the app's name or its file's. */ is: RegExp; own(spatial: boolean): Advice[]; /** What its own advice already covers. */ without: string[]; /** The built-in preset for it. */ preset?: string }
 
 export const GAMES: Game[] = [
   {
@@ -29,15 +29,15 @@ export const GAMES: Game[] = [
             { what: "HRTF", set: "On, for direction in headphones", why: "It works only with Stereo.", source: { id: "valorant-8.01", label: "Riot, patch notes 8.01" } },
           ],
   },
-  { name: "Escape from Tarkov", is: /escape ?from ?tarkov/i, without: ["Music"], own: () => [{ what: "Sound", set: "Defaults, music off", why: "The preset for this game is made for these settings." }] },
+  { name: "Escape from Tarkov", is: /escape ?from ?tarkov/i, without: ["Music"], preset: "Game Escape from Tarkov", own: () => [{ what: "Sound", set: "Defaults, music off", why: "The preset for this game is made for these settings." }] },
   {
     name: "Apex Legends",
     is: /apex legends|r5apex/i,
     without: ["Music"],
-    preset: "Apex, Siege, ARC Raiders",
+    preset: "Game Apex, Siege, ARC Raiders",
     own: () => [{ what: "Sound", set: "Sound effects 100 %, dialogue about 50 %, music down", why: "The preset for this game is made for these settings." }],
   },
-  { name: "PUBG", is: /pubg|tslgame/i, without: [], own: () => [{ what: "Sound", set: "Defaults", why: "The preset for this game is made for these settings." }] },
+  { name: "PUBG", is: /pubg|tslgame/i, without: [], preset: "Game PUBG", own: () => [{ what: "Sound", set: "Defaults", why: "The preset for this game is made for these settings." }] },
 ];
 
 /** The game with advice of its own among the open apps. */

@@ -17,7 +17,7 @@ import { RAISED_TO, findings } from "./findings";
 import type { Asked, Facts, Fix } from "./findings";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, baseName, changeOutputs, channelSound, chatNoise, countChanges, dropRules, followNames, editedName, followApps, followOutput, openNow, freeName, isOldCopy, isUnsaved, keepPlace, leaveHeld, leavePreset, loadOver, micSound, onThisPc, plannedNoiseRemoval, pushUndo, relabel, renamed, reservedName, restoreRules, savedSound, settled, spaced, withChatNoise, withCompressor, withMicSound, withSound } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, baseName, changeOutputs, channelSound, chatNoise, countChanges, dropRules, findNamed, followNames, editedName, followApps, followOutput, openNow, freeName, isOldCopy, isUnsaved, keepPlace, leaveHeld, leavePreset, loadOver, micSound, onThisPc, plannedNoiseRemoval, pushUndo, relabel, renamed, reservedName, restoreRules, savedSound, settled, spaced, withChatNoise, withCompressor, withMicSound, withSound } from "./store";
 import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, UndoStep } from "./store";
 import { DEMOS, demoSamples } from "./demos";
 import { levelMatch, skippedText } from "./eqmath";
@@ -783,7 +783,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       }),
     );
 
-  const findPreset = (name: string) => sounds.find((n) => n.name === name) ?? null;
+  const findPreset = (name: string) => findNamed(sounds, name);
   /** Takes over the channels a rule changed. Undo takes that back like any other load. */
   const follow = (next: { channels: typeof mixer; held: typeof held }) => {
     for (const key of Object.keys(next.channels)) if (next.channels[key] !== mixer[key]) remember(key, true);
@@ -1010,7 +1010,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     setCompressor,
     setChatNoiseRemoval: (strength) => setMixer((old) => ({ ...old, chat: withChatNoise(old.chat ?? DEFAULT_CHANNEL, strength) })),
     usePreset: (key, name) => {
-      const named = (key === "mic" ? [loadable[0], ...micPresets] : loadable).find((n) => n.name === name);
+      const named = key === "mic" ? [loadable[0], ...micPresets].find((n) => n.name === name) : findNamed(loadable, name);
       return named ? loadPreset(key, named) : null;
     },
     savePreset: (key, name) => {

@@ -1,6 +1,6 @@
 import type { Compressor, LearnedRule, MicPitch, Preset } from "./api";
 import type { AgentUse } from "./agent.ts";
-import { BUILTIN, MERGED, OLD_FOOTSTEPS } from "./builtin.ts";
+import { BUILTIN, MERGED, OLD_FOOTSTEPS, RENAMED } from "./builtin.ts";
 import { homeOf, isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
 import type { DeviceIcon } from "./deviceicons.ts";
@@ -16,8 +16,6 @@ export interface NamedPreset {
   compressor?: Compressor;
   /** What a built-in one does, in a few words. */
   about?: string;
-  /** A built-in one for games: the menu lists those apart. */
-  game?: true;
 }
 
 /** One of the user's real outputs. The only EQ that belongs to it is the one that fixes the device itself. */
@@ -255,7 +253,7 @@ export function migrate(stored: Record<string, any>): Partial<Saved> {
   const named = [...BUILTIN, ...(raw.library ?? [])] as NamedPreset[];
   const channels: Record<string, SavedChannel> = {};
   for (const [key, c] of Object.entries<Record<string, any>>({ main: {}, ...raw.channels })) {
-    const picked = named.find((n) => n.name === c.presetName);
+    const picked = findNamed(named, c.presetName);
     const sound =
       c.preset ? { presetName: c.presetName ?? "Flat", preset: c.preset }
       : picked ? { presetName: picked.name, preset: picked.preset }
@@ -278,6 +276,10 @@ export const nameCustomFlat = (channels: Record<string, SavedChannel>) =>
 
 /** Names a preset of one's own can't have: a lookup by name finds the built-in first (a deleted one can come back), and "(edited)" means unsaved. */
 export const reservedName = (name: string, builtin = BUILTIN) => / \(edited\)$/.test(name) || ["Flat", ...builtin.map((n) => n.name)].some((n) => n.toLowerCase() === name.toLowerCase());
+
+/** The preset with this name. A name that a built-in one had in an earlier version finds the one it is now. */
+export const findNamed = (presets: NamedPreset[], name: string): NamedPreset | null =>
+  presets.find((n) => n.name === name) ?? presets.find((n) => n.name === (RENAMED.get(name) ?? MERGED.get(name))) ?? null;
 
 /** `name`, or "name 2", "name 3" when it is taken. */
 export function freeName(library: NamedPreset[], name: string, builtin = BUILTIN): string {
@@ -594,7 +596,7 @@ export function followNames(links: PresetLinks, nameNow: (name: string) => strin
   const rename = (rules: Record<string, string>) => Object.fromEntries(Object.entries(rules).map(([key, name]) => [key, nameNow(name)]));
   const outputs = (list: SavedOutput[]) => list.map((o) => (o.presets ? { ...o, presets: rename(o.presets) } : o));
   return {
-    channels: Object.fromEntries(Object.entries(links.channels).map(([key, c]) => [key, { ...sound(c), ...(c.drafts && { drafts: c.drafts.map((d) => ({ ...d, presetName: nameNow(d.presetName) })) }) }])),
+    channels: Object.fromEntries(Object.entries(links.channels).map(([key, c]) => [key, { ...sound(c), ...(c.drafts && { drafts: c.drafts.map((d) => sound(d)) }) }])),
     held: Object.fromEntries(Object.entries(links.held).map(([key, stack]) => [key, stack.map((h) => ({ ...h, preset: nameNow(h.preset), before: sound(h.before) }))])),
     outputs: outputs(links.outputs),
     removed: outputs(links.removed),
@@ -623,12 +625,12 @@ export function meetBuiltins<T extends Pick<Saved, "library" | "channels" | "hel
     const base = baseName(name);
     return names.has(base) ? names.get(base)! + name.slice(base.length) : name;
   };
-  const footsteps = builtin("Footsteps")!;
-  const isOld = (s: Sound) => nameNow(s.presetName) === "Footsteps" && same(s.preset, OLD_FOOTSTEPS);
+  const footsteps = builtin("Game Footsteps")!;
+  const isOld = (s: Sound) => s.presetName === "Footsteps" && !saved.library.some((n) => n.name === "Footsteps") && same(s.preset, OLD_FOOTSTEPS);
   const sound = <S extends Sound>(s: S): S => {
     if (!isOld(s)) return { ...s, presetName: nameNow(s.presetName) };
     if (s.compressor?.on && !library.some((n) => same([n.preset, n.compressor], [s.preset, s.compressor]))) library = [...library, { name: freeName(library, "Footsteps (before update)"), preset: s.preset, compressor: s.compressor }];
-    return { ...s, presetName: "Footsteps", preset: footsteps.preset, compressor: footsteps.compressor, compressorWas: undefined };
+    return { ...s, presetName: footsteps.name, preset: footsteps.preset, compressor: footsteps.compressor, compressorWas: undefined };
   };
   // Going back to the new Footsteps brings its compressor along, as `followOutput` does.
   const held = Object.fromEntries(Object.entries(saved.held).map(([key, stack]) => [key, stack.map((h) => ({ ...h, ...(isOld(h.before) && { compressor: true }) }))]));
@@ -640,10 +642,17 @@ export function meetBuiltins<T extends Pick<Saved, "library" | "channels" | "hel
  * Settings from before some built-in game presets were merged (issue #170): what names one that is gone names the one
  * that stands for it. Unedited, it plays that one's curve; an edited sound keeps its own. When the one that stands for
  * it was deleted, that stays deleted: the curve stays as an unsaved one and the rules go, as after any deletion.
+ * Before that, the ones that only got a new name (issue #183) take it, deleted or not.
  * A preset of one's own that has such a name now is left alone. Runs after `meetBuiltins`; a second run changes nothing.
  */
-export function mergeBuiltins<T extends PresetLinks & Pick<Saved, "library" | "deleted">>(saved: T): T {
-  const apex = "Apex, Siege, ARC Raiders";
+export function mergeBuiltins<T extends PresetLinks & Pick<Saved, "library" | "deleted">>(stored: T): T {
+  const newName = (name: string) => {
+    const base = baseName(name);
+    return stored.library.some((n) => n.name === base) ? name : (RENAMED.get(base) ?? base) + name.slice(base.length);
+  };
+  const names = followNames(stored, newName, (s) => (s.agent ? s : { ...s, presetName: newName(s.presetName) }));
+  const saved: T = { ...stored, ...names, deleted: stored.deleted.map((name) => RENAMED.get(name) ?? name) };
+  const apex = "Game Apex, Siege, ARC Raiders";
   const deleted = saved.deleted.filter((name) => !MERGED.has(name));
   if ([...MERGED].every(([from, to]) => to !== apex || saved.deleted.includes(from))) deleted.push(apex);
   const heir = (name: string) => (saved.library.some((n) => n.name === baseName(name)) ? undefined : BUILTIN.find((b) => b.name === MERGED.get(baseName(name))));

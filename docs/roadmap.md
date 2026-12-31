@@ -1209,3 +1209,13 @@ Checked on the mock backend, silent: `check.ps1` (names, every case of the repai
 - **The token** is no longer in the explanation of "Let an agent tune your sound"; it is only in what is copied. The choice is remembered on this PC and stays out of an exported file.
 
 Checked: every copied form read back with a made-up token (`npm run check`), Claude Code 2.1.358 took its command into a throwaway configuration, and on the mock backend, silent, all journeys (new: `agent-choice`). **Not checked:** any of the other agents with the real endpoint, the installed app and its WebView2, a screen reader.
+
+## Built-in presets named by their channel (issue #183, 2026-12-31)
+
+"Game Escape from Tarkov", "Media Bass boost", "Chat Voice clarity": the first word says what a preset is meant for, and every channel can still load every one. Only names and groups changed, no curve.
+
+- **The menu** lists Flat under "Every channel", then Game, Media and Chat. Late night now stands before Voice clarity, also for the shortcuts. A built-in name is never cut in the menu, and a Mixer strip wraps a long one on up to three lines.
+- **Saved settings and settings files** (`RENAMED`, `mergeBuiltins`): what plays, unsaved changes, open games, rules and deleted presets take the new names; those retired in #170 go straight there. One's own preset that already has a new name becomes "Game Footsteps 2" and what used it follows. Copies such as "Footsteps custom" stay, and so does an own preset with an old name, which is free now.
+- **An agent that asks for an old name** gets the preset, retired names included, and is answered with the new one (`findNamed`). One's own preset of that name comes first, and a deleted one isn't found.
+
+Checked on the mock backend, silent: `check.ps1` (every old name, loaded twice) and all journeys. **Not checked:** the installed app and its WebView2 with real settings, the real MCP endpoint, a screen reader.

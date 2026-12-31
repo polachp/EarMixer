@@ -5,7 +5,7 @@
 import type { Band, Kind, Compressor, MicPitch, Preset } from "./api";
 import { MIC_BUILTIN } from "./builtin.ts";
 import { isBroadcast } from "./devices.ts";
-import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, FLAT, PITCH_LIMITS, isUnsaved, reservedName } from "./store.ts";
+import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, FLAT, PITCH_LIMITS, baseName, isUnsaved, reservedName } from "./store.ts";
 import type { NamedPreset, Sound } from "./store.ts";
 import { toDb } from "./micsetup.ts";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, frequencies, peakDb, totalGainDb } from "./eqmath.ts";
@@ -94,7 +94,7 @@ const LISTEN_BANDS = 30; // about third-octave
 
 const INSTRUCTIONS = `EarShotMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound. The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
-Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is not lost when you replace it: it waits as unsaved changes to its preset and comes back when that preset is loaded again. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes. A channel's preset carries its compressor as well as its EQ (so do Footsteps and the built-in game presets; the other built-in ones and imported ones hold only the EQ and leave the compressor as it is).
+Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is not lost when you replace it: it waits as unsaved changes to its preset and comes back when that preset is loaded again. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes. The first word of a built-in preset's name is the channel it is meant for; any channel can load it. A channel's preset carries its compressor as well as its EQ (so do the built-in presets whose name starts with Game; the other built-in ones and imported ones hold only the EQ and leave the compressor as it is).
 The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -100 cents (as low as it goes) before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first. The mic EQ has presets of its own, apart from the channels' (get_mic lists them): get_preset, use_preset and save_preset take channel "mic" for them. They hold the EQ only. An unsaved mic EQ waits with its preset like a channel's when you replace it.
 The Chat channel has its own noise removal, for the other people's voices coming in (set_chat_noise_removal, off by default). It is not the mic's: that one cleans the person's own voice on the way out (set_mic).`;
 
@@ -394,6 +394,13 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     if (reservedName(name, isMic ? MIC_BUILTIN : undefined)) throw new ToolError(`"${name}" is a built-in preset's name (or ends in "(edited)"), so it could not be found again. Use another, like "${name.replace(/ \(edited\)$/, "")}, tuned".`);
     return name;
   };
+  /** The preset a rule is to load, by the name it has now: `host.preset` also knows those from before issue #183. */
+  const ruled = () => {
+    const wanted = text("name");
+    const found = wanted === "Flat" ? { name: wanted } : host.preset(wanted);
+    if (!found) throw new ToolError(`no preset "${wanted}". There are: Flat, ${state.presets.join(", ")}`);
+    return found.name;
+  };
   // What reaches the output is the correction with the sound on top, so that is what may clip.
   const played = (preset: Preset): Preset => (state.loud ? { ...preset, preampDb: Math.max(0, preset.preampDb) } : preset); // as Eq::set_loud in eq.rs
   const headroom = (sound: Preset) => tidy(round(peakDb(combine(state.output?.correction ? played(state.output.correction.preset) : undefined, played(sound)))));
@@ -413,10 +420,10 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     }
     case "get_preset": {
       const wanted = text("name");
-      const named = wanted === "Flat" ? { preset: FLAT, compressor: undefined } : host.preset(wanted, isMic);
+      const named = wanted === "Flat" ? { name: wanted, preset: FLAT, compressor: undefined } : host.preset(wanted, isMic);
       if (!named) throw new ToolError(`no preset "${wanted}". There are: Flat, ${(isMic ? (await host.mic()).presets : state.presets).join(", ")}`);
       const { preset, compressor } = named;
-      return { name: wanted, ...describe(preset), ...(compressor && { compressor: effect(compressor, COMPRESSOR_ARGS) }), loudest_point_db: tidy(round(peakDb(preset))), curve: curve(preset) };
+      return { name: named.name, ...describe(preset), ...(compressor && { compressor: effect(compressor, COMPRESSOR_ARGS) }), loudest_point_db: tidy(round(peakDb(preset))), curve: curve(preset) };
     }
     case "get_state":
       return {
@@ -563,16 +570,14 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     case "set_device_preset": {
       const key = channel().key;
       if (!state.running || !state.output) throw new ToolError("audio is stopped: a rule belongs to the output that is playing. Ask the person to start audio first.");
-      const wanted = args.name === null ? null : text("name");
-      if (wanted !== null && wanted !== "Flat" && !host.preset(wanted)) throw new ToolError(`no preset "${wanted}". There are: Flat, ${state.presets.join(", ")}`);
+      const wanted = args.name === null ? null : ruled();
       host.setDevicePreset(key, wanted);
       return wanted === null ? { removed: `${state.output.name} no longer changes ${channel().label}` } : { rule: `${channel().label} loads ${wanted} whenever ${state.output.name} starts playing`, note: "Nothing changed for now." };
     }
     case "set_app_preset": {
       const app = state.apps.find((a) => a.name.toLowerCase() === text("app").toLowerCase());
       if (!app) throw new ToolError(`no app "${args.app}". ${state.apps.length ? `There are: ${state.apps.map((a) => a.name).join(", ")}. ` : ""}An app shows up once it is open and has made sound while EarShotMixer plays.`);
-      const wanted = args.name === null ? null : text("name");
-      if (wanted !== null && wanted !== "Flat" && !host.preset(wanted)) throw new ToolError(`no preset "${wanted}". There are: Flat, ${state.presets.join(", ")}`);
+      const wanted = args.name === null ? null : ruled();
       host.setAppPreset(app.name, wanted);
       return wanted === null ? { removed: `${app.name} no longer changes ${app.channel}` } : { rule: `${app.channel} loads ${wanted} while ${app.name} is open`, loaded_now: app.open };
     }
@@ -585,7 +590,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       }
       const sound = host.usePreset(channel().key, text("name"));
       if (!sound) throw new ToolError(`no preset "${args.name}". There are: Flat, ${state.presets.join(", ")}`);
-      return { loaded: text("name"), into: channel().label, ...changes(sound), ...(sound.compressor && { compressor: effect(sound.compressor, COMPRESSOR_ARGS) }) };
+      return { loaded: baseName(sound.presetName), into: channel().label, ...changes(sound), ...(sound.compressor && { compressor: effect(sound.compressor, COMPRESSOR_ARGS) }) };
     }
     case "save_preset": {
       if (isMic) await micWithCable();
@@ -593,7 +598,8 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       if (isMic && args.preamp_db !== undefined) throw new ToolError("the mic EQ has no preamp, use set_mic's volume_db");
       if (args.bands !== undefined) {
         const preset = toPreset(isMic ? { ...args, preamp_db: 0 } : args);
-        const had = isMic ? undefined : host.preset(ownName())?.compressor;
+        const replaced = isMic ? null : host.preset(ownName());
+        const had = replaced?.name === ownName() ? replaced.compressor : undefined;
         const compressor = args.compressor === undefined ? had : toEffect("compressor", had ?? DEFAULT_COMPRESSOR, args.compressor, COMPRESSOR_ARGS);
         host.saveCurve(ownName(), preset, isMic, compressor);
         return { saved: text("name"), ...describe(preset), ...(compressor && { compressor: effect(compressor, COMPRESSOR_ARGS) }), applied: false, ...unsaved };

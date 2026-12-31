@@ -86,7 +86,7 @@ console.log("eqmath ok");
 // the main channel otherwise inherits what the output played, and outputs keep only their correction.
 const curve = { preampDb: -2, bands: [] };
 const stacked = migrate({ outputs: [{ id: "a", name: "A", presetName: "Mine (edited)", preset: curve, correction: null }], channels: { main: { volume: 0.5, muted: false, presetName: "Bass boost" }, chat: { volume: 1, muted: true, presetName: null } } });
-if (stacked.channels!.main.presetName !== "Bass boost" || stacked.channels!.main.preset.preampDb !== -6 || stacked.channels!.main.volume !== 0.5) throw new Error(`a channel's own pick wins: ${JSON.stringify(stacked.channels!.main)}`);
+if (stacked.channels!.main.presetName !== "Media Bass boost" || stacked.channels!.main.preset.preampDb !== -6 || stacked.channels!.main.volume !== 0.5) throw new Error(`a channel's own pick wins: ${JSON.stringify(stacked.channels!.main)}`);
 if (stacked.channels!.chat.presetName !== "Flat" || !stacked.channels!.chat.muted) throw new Error(`chat starts flat: ${JSON.stringify(stacked.channels!.chat)}`);
 if ("preset" in stacked.outputs![0]) throw new Error("outputs keep no sound");
 const single = migrate({ outputs: [{ id: "a", name: "A", presetName: "Mine (edited)", preset: curve }] });
@@ -141,9 +141,9 @@ if (renamed.main.presetName !== "Flat (edited)" || renamed.chat.presetName !== "
   is(["Flat (unsaved)", "Mine (unsaved 2)", "A (before agent)", "A (before app opened 3)", "A (before switching output)", "unsaved", "Mine (before)", "Night (loud)"].map(isOldCopy), [true, true, true, true, true, false, false, false], "copies from before");
 }
 // A preset of one's own can't share a name with a built-in one: every lookup by name would find the built-in.
-if (!reservedName("Footsteps") || !reservedName("flat") || !reservedName("Mine (edited)") || reservedName("Mine")) throw new Error("reservedName");
-if (freeName([{ name: "Arctis", preset: band }], "Arctis") !== "Arctis 2" || freeName([], "Footsteps") !== "Footsteps 2" || freeName([], "Arctis") !== "Arctis") throw new Error("freeName");
-if (ownNames([{ name: "Footsteps", preset: band }, { name: "Mine", preset: band }]).map((n) => n.name).join() !== "Footsteps 2,Mine") throw new Error("a stored preset hidden behind a built-in gets a name of its own");
+if (!reservedName("Game Footsteps") || !reservedName("flat") || !reservedName("Mine (edited)") || reservedName("Mine")) throw new Error("reservedName");
+if (freeName([{ name: "Arctis", preset: band }], "Arctis") !== "Arctis 2" || freeName([], "Game Footsteps") !== "Game Footsteps 2" || freeName([], "Arctis") !== "Arctis") throw new Error("freeName");
+if (ownNames([{ name: "Game Footsteps", preset: band }, { name: "Mine", preset: band }]).map((n) => n.name).join() !== "Game Footsteps 2,Mine") throw new Error("a stored preset hidden behind a built-in gets a name of its own");
 
 // Presets that follow the output: a rule loads its preset, an unsaved edit waits with its own,
 // a channel already on the rule's preset (even edited) and a rule naming a deleted preset change nothing.
@@ -226,7 +226,7 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
 
   // Changing it edits a preset of one's own, so it can be saved back and isn't lost; Flat and most built-in ones carry none.
   const on = (name: string) => withCompressor({ ...ch(name), preset: band }, night, library).presetName;
-  if ([on("Shooter"), on("Shooter (edited)"), on("Flat"), on("Bass boost"), on("Footsteps")].join() !== "Shooter (edited),Shooter (edited),Flat,Bass boost,Footsteps (edited)") throw new Error("which names a compressor change edits");
+  if ([on("Shooter"), on("Shooter (edited)"), on("Flat"), on("Media Bass boost"), on("Game Footsteps")].join() !== "Shooter (edited),Shooter (edited),Flat,Media Bass boost,Game Footsteps (edited)") throw new Error("which names a compressor change edits");
   const edited = channelSound(withCompressor({ ...ch("Shooter"), preset: band }, night, library));
   if (loadOver(edited, [], { presetName: "Flat", preset: FLAT }, look).drafts[0]?.compressor !== night) throw new Error("a changed compressor alone is worth keeping");
   const step1 = pushUndo([], channelSound(idle.channels.main), 0, true)[0].sound;
@@ -339,7 +339,7 @@ let mic = { strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_
 const micCalls: unknown[] = [];
 const host = {
   state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] }, ...outputFader }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null, demo: { channel: "main", sound: "Firefight" } }),
-  preset: (name: string, mic?: boolean) => (name === (mic ? "Clear voice" : "Footsteps") ? { name, preset: { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } } : name === "Night" && !mic ? { name, preset: FLAT, compressor: loud } : null),
+  preset: (name: string, mic?: boolean) => name === "Steps" && !mic ? { name: "Footsteps", preset: FLAT, compressor: loud } : (name === (mic ? "Clear voice" : "Footsteps") ? { name, preset: { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } } : name === "Night" && !mic ? { name, preset: FLAT, compressor: loud } : null),
   saveCurve: (name: string, preset: ReturnType<typeof toPreset>, mic?: boolean, compressor?: typeof DEFAULT_COMPRESSOR) => void (mic ? micCalls.push(["curve", name, preset.preampDb]) : saved.push({ name, preset, compressor })),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
   setCompressor: (channel: string, compressor: typeof DEFAULT_COMPRESSOR) => void compressed.push([channel, compressor]),
@@ -498,7 +498,7 @@ if (top > 0 || top < -0.5) throw new Error(`the previewed curve includes the aut
 if (!(await tool("preview_eq", { channel: "nope", bands: [] })).error) throw new Error("preview_eq refuses an unknown channel");
 const stored = await tool("save_preset", { name: "Silent", bands: [{ type: "low_shelf", fc: 100, gain_db: -3 }] });
 if (stored.error || saved.length !== 1 || saved[0].name !== "Silent" || applied.length !== 1) throw new Error(`save_preset with bands saves silently: ${JSON.stringify(stored)}`);
-if (!(await tool("save_preset", { name: "Footsteps", bands: [] })).error || !(await tool("set_eq", { channel: "main", name: "Flat", bands: [] })).error || saved.length !== 1 || applied.length !== 1) throw new Error("an agent can't take a built-in preset's name");
+if (!(await tool("save_preset", { name: "Game Footsteps", bands: [] })).error || !(await tool("set_eq", { channel: "main", name: "Flat", bands: [] })).error || saved.length !== 1 || applied.length !== 1) throw new Error("an agent can't take a built-in preset's name");
 // Issue #138: with a compressor of its own, or the one the replaced preset had; the mic's presets have none.
 const quietSave = async (args: object) => ((await tool("save_preset", args)).error ? "refused" : saved.pop()!.compressor?.makeupDb);
 if (saved[0].compressor || (await quietSave({ name: "Night", bands: [] })) !== 8 || (await quietSave({ name: "Night", bands: [], compressor: { makeup_db: 3 } })) !== 3 || (await quietSave({ name: "New", bands: [], compressor: { on: false } })) !== 5) throw new Error("save_preset with a compressor");
@@ -522,6 +522,8 @@ Object.assign(setup, { loud: false, saves: true });
 // set_device_preset: a known preset or null reaches the host by channel key; an unknown one doesn't.
 if ((await tool("set_device_preset", { channel: "Game", name: "Footsteps" })).error || (await tool("set_device_preset", { channel: "main", name: null })).error) throw new Error("set_device_preset");
 if (!(await tool("set_device_preset", { channel: "main", name: "Nope" })).error || JSON.stringify(rules) !== '[["main","Footsteps"],["main",null]]') throw new Error(`set_device_preset rules: ${JSON.stringify(rules)}`);
+if ((await tool("set_device_preset", { channel: "main", name: "Steps" })).error || JSON.stringify(rules.pop()) !== '["main","Footsteps"]' || (await tool("get_preset", { name: "Steps" })).name !== "Footsteps") throw new Error("a preset asked for by an old name goes by its new one");
+if ((await quietSave({ name: "Steps", bands: [] })) !== undefined) throw new Error("a new preset with an old name replaces nothing");
 // set_app_preset: the same for an app get_state knows, however it is capitalised.
 if ((await tool("set_app_preset", { app: "game.EXE", name: "Footsteps" })).error || (await tool("set_app_preset", { app: "Game.exe", name: null })).error) throw new Error("set_app_preset");
 if (!(await tool("set_app_preset", { app: "Game.exe", name: "Nope" })).error || !(await tool("set_app_preset", { app: "Other", name: "Flat" })).error || JSON.stringify(appRules) !== '[["Game.exe","Footsteps"],["Game.exe",null]]') throw new Error(`set_app_preset rules: ${JSON.stringify(appRules)}`);
@@ -1107,7 +1109,7 @@ import { BUILTIN } from "./builtin.ts";
   // Their own preset called "PSense Game": nothing about it changes; "PSense Media" is still retired.
   const own = dropRetired({ ...before, library: [{ name: "PSense Game", preset: curve }] });
   if (own.channels.main.presetName !== "PSense Game" || own.outputs[0].presets.main !== "PSense Game" || own.appPresets["game.exe"] !== "PSense Game" || own.held.main[0].before.presetName !== "PSense Media (edited)") throw new Error(`their own preset stays: ${JSON.stringify(own)}`);
-  if (BUILTIN.map((n) => n.name).join() !== "Footsteps,Escape from Tarkov,Apex, Siege, ARC Raiders,PUBG,Arena Breakout,Delta Force,Bass boost,Voice clarity,Late night") throw new Error(`built in: ${BUILTIN.map((n) => n.name)}`);
+  if (BUILTIN.map((n) => n.name).join() !== "Game Footsteps,Game Escape from Tarkov,Game Apex, Siege, ARC Raiders,Game PUBG,Game Arena Breakout,Game Delta Force,Media Bass boost,Media Late night,Chat Voice clarity") throw new Error(`built in: ${BUILTIN.map((n) => n.name)}`);
 }
 console.log("retired presets ok");
 
@@ -1117,39 +1119,39 @@ import { OLD_FOOTSTEPS } from "./builtin.ts";
 {
   for (const { name, preset } of BUILTIN) if (Math.abs(peakDb(preset)) > 0.35) throw new Error(`${name}'s preamp cancels its loudest point: ${peakDb(preset)}`);
   const builtIn = (name: string) => BUILTIN.find((b) => b.name === name)!;
-  const [apex, footsteps] = [builtIn("Apex, Siege, ARC Raiders"), builtIn("Footsteps")];
+  const [apex, footsteps] = [builtIn("Game Apex, Siege, ARC Raiders"), builtIn("Game Footsteps")];
   const mine = { preampDb: 0, bands: [{ kind: "peak" as const, fc: 900, gainDb: 2, q: 1 }] };
   const soft = { on: true, thresholdDb: -30, ratio: 4, attackMs: 5, releaseMs: 120, makeupDb: 10 };
   // The same preset with its fields in another order, as an import and the sliders write it.
   const twin = { compressor: Object.fromEntries(Object.entries(apex.compressor!).reverse()) as unknown as typeof soft, preset: { bands: apex.preset.bands.map(({ q, ...b }) => ({ q, ...b })), preampDb: apex.preset.preampDb }, name: apex.name };
   const on = (presetName: string, preset: typeof mine | typeof apex.preset, compressor?: typeof soft) => ({ volume: 0.7, muted: false, presetName, preset, compressor });
   const after = meetBuiltins({
-    library: [twin, { name: "pubg", preset: mine }, { name: "Delta Force", preset: builtIn("Delta Force").preset }, { name: "Footsteps (video)", preset: footsteps.preset }] as typeof BUILTIN,
-    channels: { main: on("pubg", mine), media: { ...on("pubg (edited)", FLAT), drafts: [{ presetName: "pubg (edited)", preset: mine }] }, chat: on("Footsteps", OLD_FOOTSTEPS, soft) },
-    held: { main: [{ app: "p.exe", preset: "pubg", before: { presetName: "Footsteps", preset: OLD_FOOTSTEPS } }] },
-    outputs: [{ id: "a", name: "A", presets: { main: "Footsteps", media: "pubg", chat: apex.name } }, { id: "c", name: "C" }],
-    removed: [{ id: "b", name: "B", presets: { main: "Delta Force" } }],
-    appPresets: { "a.exe": apex.name, "p.exe": "pubg" },
+    library: [twin, { name: "game pubg", preset: mine }, { name: "Game Delta Force", preset: builtIn("Game Delta Force").preset }, { name: "Footsteps (video)", preset: footsteps.preset }] as typeof BUILTIN,
+    channels: { main: on("game pubg", mine), media: { ...on("game pubg (edited)", FLAT), drafts: [{ presetName: "game pubg (edited)", preset: mine }] }, chat: on("Footsteps", OLD_FOOTSTEPS, soft) },
+    held: { main: [{ app: "p.exe", preset: "game pubg", before: { presetName: "Footsteps", preset: OLD_FOOTSTEPS } }] },
+    outputs: [{ id: "a", name: "A", presets: { main: "Footsteps", media: "game pubg", chat: apex.name } }, { id: "c", name: "C" }],
+    removed: [{ id: "b", name: "B", presets: { main: "Game Delta Force" } }],
+    appPresets: { "a.exe": apex.name, "p.exe": "game pubg" },
   });
   const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
-  is(after.library.map((n) => n.name), ["pubg 2", "Delta Force 2", "Footsteps (video)", "Footsteps (before update)"], "the same one becomes the built-in, one that differs (also only in the compressor) gets a free name");
-  is([after.channels.main.presetName, after.channels.media.presetName, after.channels.main.preset], ["pubg 2", "pubg 2 (edited)", mine], "channels follow their preset");
-  is(after.channels.media.drafts?.map((d) => d.presetName), ["pubg 2 (edited)"], "and so do unsaved changes that wait");
-  is([after.channels.chat.presetName, after.channels.chat.preset, after.channels.chat.compressor, after.channels.chat.volume], ["Footsteps", footsteps.preset, footsteps.compressor, 0.7], "the old Footsteps becomes the new one");
+  is(after.library.map((n) => n.name), ["game pubg 2", "Game Delta Force 2", "Footsteps (video)", "Footsteps (before update)"], "the same one becomes the built-in, one that differs (also only in the compressor) gets a free name");
+  is([after.channels.main.presetName, after.channels.media.presetName, after.channels.main.preset], ["game pubg 2", "game pubg 2 (edited)", mine], "channels follow their preset");
+  is(after.channels.media.drafts?.map((d) => d.presetName), ["game pubg 2 (edited)"], "and so do unsaved changes that wait");
+  is([after.channels.chat.presetName, after.channels.chat.preset, after.channels.chat.compressor, after.channels.chat.volume], ["Game Footsteps", footsteps.preset, footsteps.compressor, 0.7], "the old Footsteps becomes the new one");
   is([after.library[3].preset, after.library[3].compressor], [OLD_FOOTSTEPS, soft], "a compressor that was on with it is kept");
-  is([after.outputs[0].presets, after.removed[0].presets, after.appPresets], [{ main: "Footsteps", media: "pubg 2", chat: apex.name }, { main: "Delta Force 2" }, { "a.exe": apex.name, "p.exe": "pubg 2" }], "rules follow their preset");
+  is([after.outputs[0].presets, after.removed[0].presets, after.appPresets], [{ main: "Footsteps", media: "game pubg 2", chat: apex.name }, { main: "Game Delta Force 2" }, { "a.exe": apex.name, "p.exe": "game pubg 2" }], "rules follow their preset");
   is(meetBuiltins(after), after, "a second load changes nothing");
   // The game that was open closes: back to the new Footsteps, compressor and all.
   const closed = followApps(after.channels, after.held, [], after.appPresets, () => "main", (name) => [...BUILTIN, ...after.library].find((n) => n.name === name) ?? null)!;
-  is([closed.channels.main.presetName, closed.channels.main.preset, closed.channels.main.compressor], ["Footsteps", footsteps.preset, footsteps.compressor], "a held sound moves on too");
+  is([closed.channels.main.presetName, closed.channels.main.preset, closed.channels.main.compressor], ["Game Footsteps", footsteps.preset, footsteps.compressor], "a held sound moves on too");
   is(meetBuiltins({ ...after, channels: { main: on("Footsteps (edited)", mine) } }).channels.main.preset, mine, "an edited Footsteps stays as it was tuned");
 }
 // Issue #170: nine built-in game presets became six. What names one that is gone, on a channel, waiting, held, in a rule or among the deleted.
 import { mergeBuiltins } from "./store.ts";
 {
   const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
-  const APEX = "Apex, Siege, ARC Raiders";
-  const [footsteps, apex] = ["Footsteps", APEX].map((name) => BUILTIN.find((b) => b.name === name)!);
+  const APEX = "Game Apex, Siege, ARC Raiders";
+  const [footsteps, apex] = ["Game Footsteps", APEX].map((name) => BUILTIN.find((b) => b.name === name)!);
   const game = footsteps.compressor!;
   const curve = (gainDb: number): (typeof BUILTIN)[number]["preset"] => ({ preampDb: 0, bands: [{ kind: "peak" as const, fc: 900, gainDb, q: 1 }] });
   const on = (presetName: string, preset = curve(1), more = {}) => ({ volume: 0.7, muted: false, presetName, preset, compressor: game, ...more });
@@ -1168,27 +1170,27 @@ import { mergeBuiltins } from "./store.ts";
   }
   is(channel(on("Apex Legends (edited)", apex.preset)).presetName, APEX, "changes that are the new preset are none");
   is(channel(on("Call of Duty", curve(1), { agent: true })).preset, curve(1), "an agent's curve of that name is no preset");
-  is(loads(on("PUBG")), ["PUBG", curve(1), game, 0.7], "others stay");
+  is(loads(on("Mine")), ["Mine", curve(1), game, 0.7], "others stay");
 
   const drafts = (c: object) => channel(c).drafts!.map((d) => [d.presetName, d.preset.bands[0].gainDb]);
   const wait = (presetName: string, gainDb: number) => ({ presetName, preset: curve(gainDb), compressor: game });
   is(drafts(on("Flat", FLAT, { drafts: [wait("Call of Duty (edited)", 2), wait("Footsteps (edited)", 3), wait("Wardogs + Battlefield 6 (edited)", 4), wait("Rainbow Six Siege + ARC Raiders (edited)", 5)] })),
-    [["Footsteps (edited)", 3], ["Footsteps 2 (edited)", 2], ["Footsteps 3 (edited)", 4], [`${APEX} (edited)`, 5]], "changes that wait all stay, under names of their own");
-  is(drafts(on("Call of Duty (edited)", curve(1), { drafts: [wait("Footsteps (edited)", 3)] })), [["Footsteps 2 (edited)", 3]], "also beside the ones that play");
+    [["Game Footsteps (edited)", 3], ["Game Footsteps 2 (edited)", 2], ["Game Footsteps 3 (edited)", 4], [`${APEX} (edited)`, 5]], "changes that wait all stay, under names of their own");
+  is(drafts(on("Call of Duty (edited)", curve(1), { drafts: [wait("Footsteps (edited)", 3)] })), [["Game Footsteps 2 (edited)", 3]], "also beside the ones that play");
 
   const rules = { a: "Call of Duty", b: "Wardogs + Battlefield 6", c: "Apex Legends", d: "Rainbow Six Siege + ARC Raiders", e: "PUBG" };
-  const now = { a: "Footsteps", b: "Footsteps", c: APEX, d: APEX, e: "PUBG" };
+  const now = { a: "Game Footsteps", b: "Game Footsteps", c: APEX, d: APEX, e: "Game PUBG" };
   const used = { appPresets: rules, outputs: [{ id: "a", name: "A", presets: rules }, { id: "c", name: "C" }], removed: [{ id: "b", name: "B", presets: rules }], held: { main: [{ app: "a", preset: "Call of Duty", before: on("Apex Legends") }] } };
   const after = merged(used);
   is([after.appPresets, after.outputs.map((o) => o.presets), after.removed[0].presets], [now, [now, undefined], now], "rules of apps and outputs, also removed ones");
-  is([after.held.main[0].preset, after.held.main[0].before.presetName, after.held.main[0].before.preset], ["Footsteps", APEX, apex.preset], "an open game, and what it goes back to");
+  is([after.held.main[0].preset, after.held.main[0].before.presetName, after.held.main[0].before.preset], ["Game Footsteps", APEX, apex.preset], "an open game, and what it goes back to");
 
-  is(merged({ deleted: ["PUBG", "Apex Legends", "Call of Duty", "Wardogs + Battlefield 6"] }).deleted, ["PUBG"], "one of the two behind it is not enough, and Footsteps was not deleted");
-  is(merged({ deleted: ["Apex Legends", "Rainbow Six Siege + ARC Raiders", "Footsteps"] }).deleted, ["Footsteps", APEX], "both are, and a deleted one stays deleted");
+  is(merged({ deleted: ["PUBG", "Apex Legends", "Call of Duty", "Wardogs + Battlefield 6"] }).deleted, ["Game PUBG"], "one of the two behind it is not enough, and Footsteps was not deleted");
+  is(merged({ deleted: ["Apex Legends", "Rainbow Six Siege + ARC Raiders", "Footsteps"] }).deleted, ["Game Footsteps", APEX], "both are, and a deleted one stays deleted");
   // Nothing brings the deleted Footsteps back: what stood on Call of Duty goes on as unsaved, its rules go.
   const without = merged({ ...used, deleted: ["Footsteps"], channels: { main: on("Call of Duty", curve(1), { drafts: [wait("Wardogs + Battlefield 6 (edited)", 4)] }) } });
-  is([without.deleted, without.channels.main.presetName, without.channels.main.preset, without.channels.main.drafts!.map((d) => d.presetName)], [["Footsteps"], "Call of Duty (edited)", curve(1), ["Wardogs + Battlefield 6 (edited)"]], "its sounds stay");
-  is([without.appPresets, without.outputs[0].presets, without.removed[0].presets], [{ c: APEX, d: APEX, e: "PUBG" }, { c: APEX, d: APEX, e: "PUBG" }, { c: APEX, d: APEX, e: "PUBG" }], "its rules go");
+  is([without.deleted, without.channels.main.presetName, without.channels.main.preset, without.channels.main.drafts!.map((d) => d.presetName)], [["Game Footsteps"], "Call of Duty (edited)", curve(1), ["Wardogs + Battlefield 6 (edited)"]], "its sounds stay");
+  is([without.appPresets, without.outputs[0].presets, without.removed[0].presets], [{ c: APEX, d: APEX, e: "Game PUBG" }, { c: APEX, d: APEX, e: "Game PUBG" }, { c: APEX, d: APEX, e: "Game PUBG" }], "its rules go");
 
   // One's own preset with the new name gets a free one first, through a restart and a settings file; one that has a name which is free now keeps it.
   const own = { library: [{ name: APEX, preset: curve(7) }, { name: "Call of Duty", preset: curve(8) }], channels: { main: on(APEX, curve(7)), media: on("Apex Legends"), chat: on("Call of Duty", curve(8)) }, appPresets: { mine: APEX, theirs: "Apex Legends", cod: "Call of Duty" }, deleted: ["Rainbow Six Siege + ARC Raiders"] };
@@ -1206,6 +1208,60 @@ import { mergeBuiltins } from "./store.ts";
   }
 }
 console.log("merged game presets ok");
+
+// Issue #183: the built-in presets carry their channel in the name. Only names move: in what plays, waits, is held, in rules and among the deleted.
+import { findNamed } from "./store.ts";
+import { MERGED, RENAMED } from "./builtin.ts";
+{
+  const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+  const curve = (gainDb: number) => ({ preampDb: 0, bands: [{ kind: "peak" as const, fc: 900, gainDb, q: 1 }] });
+  const file = (settings: object) => importSettings(JSON.stringify({ app: "EarShotMixer", settings }));
+  const load = (settings: object) => {
+    const once = file(settings);
+    is(file(JSON.parse(exportSettings(once)).settings), once, "a second load changes nothing");
+    return once;
+  };
+  const on = (presetName: string, preset: object = curve(1), more = {}) => ({ volume: 0.7, muted: false, presetName, preset, ...more });
+  is([...RENAMED.values()].sort(), BUILTIN.map((n) => n.name).sort(), "every built-in one has its old name");
+
+  for (const [from, to] of RENAMED) {
+    const { preset, compressor } = BUILTIN.find((n) => n.name === to)!;
+    const rules = { main: from };
+    const got = load({
+      channels: { main: on(from, preset, { compressor, drafts: [on(`${from} (edited)`, curve(2))] }), media: on(`${from} (edited)`) },
+      held: { main: [{ app: "a", preset: from, before: on(`${from} (edited)`, curve(3)) }] },
+      outputs: [{ id: "a", name: "A", presets: rules }], removed: [{ id: "b", name: "B", presets: rules }], appPresets: rules,
+    });
+    const { main, media } = got.channels;
+    is([main.presetName, main.preset, main.compressor, main.volume, main.drafts!.map((d) => [d.presetName, d.preset])], [to, preset, compressor, 0.7, [[`${to} (edited)`, curve(2)]]], `${from}: what plays and what waits`);
+    is([media.presetName, media.preset], [`${to} (edited)`, curve(1)], `${from}: unsaved changes`);
+    is([got.held.main[0].preset, got.held.main[0].before.presetName, got.held.main[0].before.preset], [to, `${to} (edited)`, curve(3)], `${from}: an open game`);
+    is([got.outputs[0].presets, got.removed[0].presets, got.appPresets], [{ main: to }, { main: to }, { main: to }], `${from}: rules`);
+    // Deleted stays deleted, and its unsaved changes are not taken for the preset itself.
+    const gone = load({ deleted: [from], channels: { main: on(`${from} (edited)`, preset, { compressor }) } });
+    is([gone.deleted, gone.channels.main.presetName, gone.channels.main.preset], [[to], `${to} (edited)`, preset], `${from}, deleted`);
+  }
+  for (const [from, to] of MERGED) is(load({ appPresets: { a: from } }).appPresets, { a: to }, `${from} goes straight to the new name`);
+  is(load({ deleted: ["Apex Legends", "Rainbow Six Siege + ARC Raiders"] }).deleted, ["Game Apex, Siege, ARC Raiders"], "deleted before the merge");
+  is(load({ channels: { main: on("Footsteps", OLD_FOOTSTEPS) } }).channels.main.presetName, "Game Footsteps", "the first Footsteps");
+  is(migrate({ outputs: [{ id: "a", name: "A" }], channels: { main: { presetName: "Late night" } } }).channels!.main.presetName, "Media Late night", "from before 0.2.0");
+
+  // One's own: with the new name it gets a free one and what used it follows; a copy, and one that has an old name, stay.
+  const mine = [{ name: "Game Footsteps", preset: curve(7) }, { name: "Footsteps custom", preset: curve(8) }, { name: "PUBG", preset: curve(9) }];
+  const own = load({ library: mine, channels: { main: on("Game Footsteps", curve(7)), media: on("Footsteps custom (edited)"), chat: on("PUBG", curve(9)) }, appPresets: { a: "Game Footsteps", b: "Footsteps", c: "Footsteps custom", d: "PUBG" } });
+  is(own.library, [{ name: "Game Footsteps 2", preset: curve(7) }, mine[1], mine[2]], "one's own presets");
+  is(Object.values(own.channels).map((c) => [c.presetName, c.preset]), [["Game Footsteps 2", curve(7)], ["Footsteps custom (edited)", curve(1)], ["PUBG", curve(9)]], "their channels");
+  is(own.appPresets, { a: "Game Footsteps 2", b: "Game Footsteps", c: "Footsteps custom", d: "PUBG" }, "their rules");
+  is(load({ library: [{ name: "Footsteps", preset: OLD_FOOTSTEPS }], channels: { main: on("Footsteps", OLD_FOOTSTEPS) } }).channels.main, on("Footsteps", OLD_FOOTSTEPS), "one's own Footsteps is not the first built-in one");
+  const agents = load({ channels: { main: on("Footsteps", curve(1), { agent: true, drafts: [on("PUBG (edited)", curve(2), { agent: true })] }) } }).channels.main;
+  is([agents.presetName, agents.drafts![0].presetName], ["Footsteps", "PUBG (edited)"], "an agent's curves are no presets");
+
+  // An agent may still ask by an old name.
+  const all = [...BUILTIN, ...mine];
+  is(["Footsteps", "Call of Duty", "PUBG", "Nope"].map((name) => findNamed(all, name)?.name ?? null), ["Game Footsteps", "Game Footsteps", "PUBG", null], "a preset by its old name, unless one's own has it");
+  is(findNamed(BUILTIN.slice(1), "Footsteps"), null, "a deleted one isn't found");
+}
+console.log("renamed presets ok");
 
 // Issue #149: a preset renamed or deleted in the menu takes everything that names it along.
 import { followNames, leaveHeld, leavePreset, relabel as relabelled, renamed as toName, restoreRules } from "./store.ts";
@@ -1235,7 +1291,7 @@ import { followNames, leaveHeld, leavePreset, relabel as relabelled, renamed as 
   is(leaveHeld(links.held, "Mine", next).main[0].before, { presetName: "Next", preset: FLAT, compressor: DEFAULT_COMPRESSOR }, "a closing game goes back to a preset that is there");
   is(restoreRules({ chat: "New", x: "Renamed" }, { main: "Mine", chat: "Mine", x: "Old" }, "Mine"), { main: "Mine", chat: "New", x: "Renamed" }, "only its own rules come back, and none over a newer one");
   is(relabelled({ presetName: "Mine", preset: curve }, find).presetName, "Mine (edited)", "Undo to a deleted preset is unsaved, not lost");
-  is([freeName([{ name: "mine copy", preset: FLAT }], "Mine copy"), freeName([], "Footsteps")], ["Mine copy 2", "Footsteps 2"], "a copy never takes a name that differs only in its case");
+  is([freeName([{ name: "mine copy", preset: FLAT }], "Mine copy"), freeName([], "Game Footsteps")], ["Mine copy 2", "Game Footsteps 2"], "a copy never takes a name that differs only in its case");
 }
 console.log("preset menu ok");
 
@@ -1358,12 +1414,12 @@ console.log("settings file ok");
   const curve = { preampDb: 0, bands: [{ kind: "peak" as const, fc: 1000, gainDb: 3, q: 1 }] };
   stored = JSON.stringify({ library: [{ name: "Mine", preset: curve }], appPresets: { cs2: "Footsteps" }, mic: { library: [{ name: "Voice", preset: curve }] } });
   const old = localSettings().load();
-  is([old.deleted, old.mic.deleted, old.library[0].name, old.appPresets, old.mic.library[0].name, old.unreadable], [[], [], "Mine", { cs2: "Footsteps" }, "Voice", null], "settings from before");
+  is([old.deleted, old.mic.deleted, old.library[0].name, old.appPresets, old.mic.library[0].name, old.unreadable], [[], [], "Mine", { cs2: "Game Footsteps" }, "Voice", null], "settings from before");
   localSettings().save({ ...old, deleted: ["Footsteps", "PUBG"], mic: { ...old.mic, deleted: ["Broadcast"] } });
   const next = localSettings().load();
-  is([next.deleted, next.mic.deleted], [["Footsteps", "PUBG"], ["Broadcast"]], "a restart");
+  is([next.deleted, next.mic.deleted], [["Game Footsteps", "Game PUBG"], ["Broadcast"]], "a restart");
   const file = exportSettings(next);
-  is([importSettings(file).deleted, importSettings(file).mic.deleted], [["Footsteps", "PUBG"], ["Broadcast"]], "a settings file");
+  is([importSettings(file).deleted, importSettings(file).mic.deleted], [["Game Footsteps", "Game PUBG"], ["Broadcast"]], "a settings file");
   for (const bad of [{ deleted: [1] }, { deleted: "Footsteps" }, { mic: { ...next.mic, deleted: [null] } }]) {
     let took = true;
     try { importSettings(JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(file).settings, ...bad } })); } catch { took = false; }
@@ -1371,9 +1427,9 @@ console.log("settings file ok");
   }
   is([freeName([], "Footsteps custom"), freeName([{ name: "Footsteps custom", preset: curve }], "Footsteps custom")], ["Footsteps custom", "Footsteps custom 2"], "the name a changed one gets");
   // Its unsaved changes, back by the toolbar's Undo, stay unsaved when only the compressor is put back to what the deleted one held.
-  const footsteps = BUILTIN.find((n) => n.name === "Footsteps")!;
-  const loose = { volume: 1, muted: false, presetName: "Footsteps (edited)", preset: footsteps.preset };
-  is([withCompressor(loose, footsteps.compressor!, [], []).presetName, withCompressor(loose, footsteps.compressor!, []).presetName], ["Footsteps (edited)", "Footsteps"], "a deleted preset's compressor");
+  const footsteps = BUILTIN.find((n) => n.name === "Game Footsteps")!;
+  const loose = { volume: 1, muted: false, presetName: "Game Footsteps (edited)", preset: footsteps.preset };
+  is([withCompressor(loose, footsteps.compressor!, [], []).presetName, withCompressor(loose, footsteps.compressor!, []).presetName], ["Game Footsteps (edited)", "Game Footsteps"], "a deleted preset's compressor");
   if (real) Object.defineProperty(globalThis, "localStorage", real);
   else delete (globalThis as { localStorage?: unknown }).localStorage;
 }

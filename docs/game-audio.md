@@ -9,18 +9,18 @@ Last checked: 2026-12-30. An entry whose check is older than six months counts a
 - Turn the game's music down or off, and effects up.
 - Use one spatial processing only: the game's own, or the one in Windows.
 - A preset can't add direction the game doesn't send. It only makes what is there easier to hear.
-- Compare a game's preset with Footsteps by the blind A/B. If you hear no difference, Footsteps is enough.
+- Compare a game's preset with Game Footsteps by the blind A/B. If you hear no difference, Game Footsteps is enough.
 
 ## The presets
 
 | Preset | For | Source | Status |
 |---|---|---|---|
-| Footsteps | Any game without a preset of its own: CS2, Valorant, Call of Duty, Battlefield 6, Wardogs | [video](https://youtu.be/8uKkHto_thY), late 2025 or newer | Curve from the video |
-| Escape from Tarkov | Escape from Tarkov | [video](https://youtu.be/Y-qZJ2g1oK4), summer 2025 | Curve from the video, from before version 1.0 |
-| Apex, Siege, ARC Raiders | Apex Legends, Rainbow Six Siege, ARC Raiders | [video](https://youtu.be/LKZntt5Pp5Y), probably the oldest of the six | Curve from the video for Apex Legends; the game's footsteps are said to have changed in March 2026 |
-| Arena Breakout | Arena Breakout Infinite | [video](https://youtu.be/3enUCSrvYjA), probably 2025 | Curve from the video |
-| Delta Force | Delta Force | [video](https://youtu.be/_gWg9tOCVhM), August 2025 | Curve from the video |
-| PUBG | PUBG | [video](https://youtu.be/sRF-GZsZJMA), probably 2025 | Curve from the video |
+| Game Footsteps | Any game without a preset of its own: CS2, Valorant, Call of Duty, Battlefield 6, Wardogs | [video](https://youtu.be/8uKkHto_thY), late 2025 or newer | Curve from the video |
+| Game Escape from Tarkov | Escape from Tarkov | [video](https://youtu.be/Y-qZJ2g1oK4), summer 2025 | Curve from the video, from before version 1.0 |
+| Game Apex, Siege, ARC Raiders | Apex Legends, Rainbow Six Siege, ARC Raiders | [video](https://youtu.be/LKZntt5Pp5Y), probably the oldest of the six | Curve from the video for Apex Legends; the game's footsteps are said to have changed in March 2026 |
+| Game Arena Breakout | Arena Breakout Infinite | [video](https://youtu.be/3enUCSrvYjA), probably 2025 | Curve from the video |
+| Game Delta Force | Delta Force | [video](https://youtu.be/_gWg9tOCVhM), August 2025 | Curve from the video |
+| Game PUBG | PUBG | [video](https://youtu.be/sRF-GZsZJMA), probably 2025 | Curve from the video |
 
 The videos are all from the channel stereobites. Their ages are estimated from what is on screen, not from the upload date.
 
@@ -28,11 +28,11 @@ The videos are all from the channel stereobites. Their ages are estimated from w
 
 Nine presets became six, because three were nearly the same as others. The owner chose this from a comparison of the curves. The differences are calculated from the curves, brought to the same loudness. **Nobody listened to them**, in a game or otherwise.
 
-| Gone | In its place | Difference |
+| Gone | In its place (names without "Game" until later that day) | Difference |
 |---|---|---|
-| Call of Duty | Footsteps | 2.0 dB RMS |
-| Wardogs + Battlefield 6 | Footsteps | 1.1 dB RMS |
-| Rainbow Six Siege + ARC Raiders | Apex, Siege, ARC Raiders, which is the former Apex Legends curve | 1.0 dB RMS above 120 Hz; below 80 Hz it has much less bass |
+| Call of Duty | Game Footsteps | 2.0 dB RMS |
+| Wardogs + Battlefield 6 | Game Footsteps | 1.1 dB RMS |
+| Rainbow Six Siege + ARC Raiders | Game Apex, Siege, ARC Raiders, which is the former Apex Legends curve | 1.0 dB RMS above 120 Hz; below 80 Hz it has much less bass |
 
 The three that went followed written guides only ([Modern Warfare 4](https://dovesonic.com/guides/modern-warfare-4-audio-settings-eq-guide), [Warzone](https://dovesonic.com/guides/warzone-audio-settings-eq-guide), [Siege](https://dovesonic.com/guides/rainbow-six-siege-audio-settings-eq-guide), [ARC Raiders](https://dovesonic.com/guides/arc-raiders-audio-settings-eq-guide), [Wardogs](https://dovesonic.com/guides/wardogs-audio-settings-eq-guide), [Battlefield 6](https://dovesonic.com/guides/battlefield-6-audio-settings-eq-guide)), so nothing made for these games is built in now. Their curves are in this file's history.
 
@@ -59,12 +59,12 @@ Troubleshoot in the app shows the rows that are official or from a video (`app/s
 
 | Preset | Bands (Hz, dB, Q) | Preamp |
 |---|---|---|
-| Footsteps | low shelf 70 / -12 / 0.71; peak 2700 / +4 / 1 | -4.1 |
-| Escape from Tarkov | low shelf 60 / -18 / 0.85; peak 550 / -2 / 1.1; peak 6000 / -3 / 5; high shelf 10000 / +3 / 0.71 | -3.0 |
-| Apex, Siege, ARC Raiders | low shelf 66 / -18 / 1.35; peak 300 / +4 / 2.2; peak 440 / +3 / 9; peak 3170 / +3 / 4 | -4.9 |
-| Arena Breakout | low shelf 100 / -12 / 0.71; peak 315 / +6 / 3; peak 6300 / +6 / 3 | -6.1 |
-| Delta Force | low shelf 68 / -18 / 1.05; high shelf 2000 / +6 / 0.71 | -6.1 |
-| PUBG | low shelf 58 / -15 / 1.35; high shelf 1000 / +4 / 0.71; peak 3700 / -9 / 9; peak 10500 / -9 / 9 | -4.0 |
+| Game Footsteps | low shelf 70 / -12 / 0.71; peak 2700 / +4 / 1 | -4.1 |
+| Game Escape from Tarkov | low shelf 60 / -18 / 0.85; peak 550 / -2 / 1.1; peak 6000 / -3 / 5; high shelf 10000 / +3 / 0.71 | -3.0 |
+| Game Apex, Siege, ARC Raiders | low shelf 66 / -18 / 1.35; peak 300 / +4 / 2.2; peak 440 / +3 / 9; peak 3170 / +3 / 4 | -4.9 |
+| Game Arena Breakout | low shelf 100 / -12 / 0.71; peak 315 / +6 / 3; peak 6300 / +6 / 3 | -6.1 |
+| Game Delta Force | low shelf 68 / -18 / 1.05; high shelf 2000 / +6 / 0.71 | -6.1 |
+| Game PUBG | low shelf 58 / -15 / 1.35; high shelf 1000 / +4 / 0.71; peak 3700 / -9 / 9; peak 10500 / -9 / 9 | -4.0 |
 
 Where they differ from the videos:
 
@@ -79,4 +79,4 @@ All six switch it on with the same values: threshold -24 dB, ratio 2.5:1, attack
 ## Not done yet
 
 - Five more videos of [the playlist](https://youtube.com/playlist?list=PLnoFCwSjG3qKs-4FrLUuYhH0qOTExLs55): two on Rainbow Six Siege, one on Black Ops 7 and Warzone, one on Battlefield 6, one on The Finals. They may show whether these games need a preset of their own.
-- Gray Zone Warfare: no source with a curve was found. Footsteps is a guess for it.
+- Gray Zone Warfare: no source with a curve was found. Game Footsteps is a guess for it.
