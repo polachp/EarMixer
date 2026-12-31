@@ -5,7 +5,7 @@ import type { AgentUse } from "./agent";
 import { CABLE_FAILED, unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, peakDb, totalGainDb } from "./eqmath";
-import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullWords, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, playsPast, shortName, straysInto } from "./devices";
+import { EXTRA_CHANNELS, METER_FLOOR_DB, VOLUME_STEP_DB, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullWords, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, playsPast, shortName, sliderDb, sliderVolume, straysInto } from "./devices";
 import { EQ_OFF, NOT_INSTALLED, overText } from "./findings";
 import type { Finding } from "./findings";
 import { DEVICE_ICONS, fitLabels, iconOf, iconPath, railItems } from "./deviceicons";
@@ -2540,11 +2540,10 @@ export function Setup(p: {
 
 const CHANNEL_COLORS: Record<string, string> = { main: "#ff6a3d", media: "#3dd6ff", chat: "#c3ff3d", mic: "#b48cff" };
 export const channelColor = (key: string) => CHANNEL_COLORS[key] ?? "#f2f2f2";
-const METER_FLOOR_DB = -60;
 const THUMB_FREQS = frequencies(56);
 
-/** Fader position (0 to 1) as the gain it stands for. The engine squares the position. */
-const faderDb = (position: number) => (position <= 0 ? "−∞ dB" : formatDb(40 * Math.log10(position)));
+/** A fader's volume (0 to 1) as the gain it stands for. The engine squares the volume. */
+const faderDb = (volume: number) => (volume <= 0 ? "−∞ dB" : formatDb(40 * Math.log10(volume)));
 
 // Icons are fetched once per executable and turned into an image the browser can cache.
 const iconCache = new Map<string, Promise<string | null>>();
@@ -2744,7 +2743,7 @@ export function Mixer(p: {
             const db = Math.max(METER_FLOOR_DB, 20 * Math.log10(Math.max(levels[key] ?? 0, 1e-6)));
             const held = Math.max(db, (shown.get(key) ?? METER_FLOOR_DB) - 2.2 * steps); // rises at once, falls ~44 dB/s
             shown.set(key, held);
-            bar.style.clipPath = `inset(${(held / METER_FLOOR_DB) * 100}% 0 0 0)`; // hide the part of the scale above the level
+            bar.style.clipPath = `inset(0 ${(held / METER_FLOOR_DB) * 100}% 0 0)`; // hide the part of the scale above the level
             bar.classList.toggle("is-hot", held > -1);
           }
         }, () => {}),
@@ -2754,38 +2753,9 @@ export function Mixer(p: {
       stop();
     };
   }, [p.levels, playing]);
-  const meter = (key: string) => (
-    <>
-      <span className="meter-scale" aria-hidden="true">
-        {[0, -12, -24, -36, -48].map((db) => (
-          <span key={db} style={{ top: `${(db / METER_FLOOR_DB) * 100}%` }}>
-            {db === 0 ? "0" : `−${-db}`}
-          </span>
-        ))}
-      </span>
-      <span className="meter" aria-hidden="true">
-        <span className="meter-bar" ref={(el) => void (el ? meters.current.set(key, el) : meters.current.delete(key))} />
-      </span>
-    </>
-  );
-  /** The lower half of a strip: meter and fader, then the level, a line under it and Mute. */
+  /** The lower part of a strip: the level, a line under it and Mute, then the slider and the meter over one scale. */
   const fader = (key: string, label: string, f: Fader, onChange: (next: Fader) => void, line: string) => (
     <>
-      <div className="strip-fader">
-        {meter(key)}
-        <input
-          type="range"
-          className="fader"
-          min={0}
-          max={1}
-          step={0.01}
-          value={f.volume}
-          onChange={(e) => onChange({ volume: e.target.valueAsNumber, muted: f.muted })}
-          onDoubleClick={() => onChange({ volume: 1, muted: f.muted })}
-          aria-label={`${label} volume`}
-          title={resetTip(faderDb(1))}
-        />
-      </div>
       <div className="strip-foot">
         <div className="strip-level">
           <output>{f.muted ? "Muted" : faderDb(f.volume)}</output>
@@ -2794,6 +2764,31 @@ export function Mixer(p: {
         <button className="mute" aria-pressed={f.muted} onClick={() => onChange({ volume: f.volume, muted: !f.muted })} aria-label={`Mute ${label}`}>
           Mute
         </button>
+      </div>
+      <div className="strip-fader">
+        <input
+          type="range"
+          className="fader"
+          min={METER_FLOOR_DB}
+          max={0}
+          step={VOLUME_STEP_DB}
+          value={sliderDb(f.volume)}
+          onChange={(e) => onChange({ volume: sliderVolume(e.target.valueAsNumber), muted: f.muted })}
+          onDoubleClick={() => onChange({ volume: 1, muted: f.muted })}
+          aria-label={`${label} volume`}
+          aria-valuetext={f.volume > 0 ? faderDb(f.volume) : "Off"}
+          title={resetTip(faderDb(1))}
+        />
+        <span className="meter" aria-hidden="true">
+          <span className="meter-bar" ref={(el) => void (el ? meters.current.set(key, el) : meters.current.delete(key))} />
+        </span>
+        <span className="meter-scale" aria-hidden="true">
+          {[-48, -36, -24, -12, 0].map((db) => (
+            <span key={db} style={{ left: `${(1 - db / METER_FLOOR_DB) * 100}%` }}>
+              {db === 0 ? "0" : `−${-db}`}
+            </span>
+          ))}
+        </span>
       </div>
     </>
   );

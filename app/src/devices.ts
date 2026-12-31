@@ -112,6 +112,22 @@ export function balancePull(keys: string[], balance: number, key: string): numbe
 /** The pull in dB, gains being the square of the fader: 40 log10(1 - pull). -Infinity is silent. */
 export const pullDb = (pull: number) => 40 * Math.log10(1 - Math.min(1, pull));
 
+/** The left end of the scale the Mixer's volume sliders share with their meters, in dB. For a slider it is off. */
+export const METER_FLOOR_DB = -60;
+/** One step of a volume slider, so also an arrow key. */
+export const VOLUME_STEP_DB = 0.5;
+
+/** Where a volume (0 to 1, gains being its square) stands on its slider, in dB. The ends are only for off and full, so a volume short of one can still be moved there. */
+export function sliderDb(volume: number): number {
+  if (volume <= 0) return METER_FLOOR_DB;
+  if (volume >= 1) return 0;
+  const db = Math.round((40 * Math.log10(volume)) / VOLUME_STEP_DB) * VOLUME_STEP_DB;
+  return Math.min(-VOLUME_STEP_DB, Math.max(METER_FLOOR_DB + VOLUME_STEP_DB, db));
+}
+
+/** The volume a slider moved to `db` stands for. */
+export const sliderVolume = (db: number) => (db <= METER_FLOOR_DB ? 0 : 10 ** (Math.min(0, db) / 40));
+
 /** What a pull does to one side, in words. */
 export const pullWords = (pull: number) => (pull <= 0 ? "Normal" : pull >= 1 ? "Silent" : `${Math.round(-pullDb(pull))} dB quieter`);
 

@@ -4,7 +4,7 @@ import { bandGainDb, combine, formatPreset, followLevels, levelMatch, loudnessDb
 import { FLAT, channelSound, countChanges, savedSound, settled, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, relabel, freeName, isOldCopy, isUnsaved, keepPlace, loadOver, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, pickKeys, shortcutOf } from "./hotkeys.ts";
-import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, playsPast, sameDevice, seemsPast, shortName, straysInto, virtualChannels } from "./devices.ts";
+import { METER_FLOOR_DB, VOLUME_STEP_DB, adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, playsPast, sameDevice, seemsPast, shortName, sliderDb, sliderVolume, straysInto, virtualChannels } from "./devices.ts";
 import { MIC_BUILTIN } from "./builtin.ts";
 import { findings, hasVoice, levelOf, restOf } from "./findings.ts";
 import type { Asked, Facts } from "./findings.ts";
@@ -717,6 +717,21 @@ console.log("troubleshoot ok");
   ] as const) {
     if (balanceWords([...keys], b) !== want) throw new Error(`${keys} at ${b}: "${balanceWords([...keys], b)}", expected "${want}"`);
   }
+}
+
+// Issue #179: a volume slider is linear in dB, and off at its left end.
+{
+  const same = (got: number, want: number, what: string) => { if (got !== want) throw new Error(`${what}: ${got}, not ${want}`); };
+  same(sliderDb(0), METER_FLOOR_DB, "off stands at the left end");
+  same(sliderVolume(METER_FLOOR_DB), 0, "the left end is off");
+  same(sliderDb(1), 0, "full stands at the right end");
+  same(sliderVolume(0), 1, "the right end is full");
+  same(sliderVolume(5), 1, "never over full");
+  near(sliderVolume(-12) ** 2, 10 ** (-12 / 20), "-12 dB is the gain the engine gets");
+  same(sliderDb(0.53), -11, "a saved 0.53 is -11.0 dB and stands there");
+  same(sliderDb(0.01), METER_FLOOR_DB + VOLUME_STEP_DB, "a saved -80 dB stands near the left end, not on off");
+  same(sliderDb(0.999), -VOLUME_STEP_DB, "just under full can still be moved to full");
+  for (let db = METER_FLOOR_DB; db <= 0; db += VOLUME_STEP_DB) same(sliderDb(sliderVolume(db)), db, "every step stands where it was put");
 }
 console.log("devices ok");
 

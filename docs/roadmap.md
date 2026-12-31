@@ -1170,3 +1170,15 @@ The rule for paragraphs (#163) now holds for the grey line in a row too: what de
 - **"Paste it into a terminal"** takes the place of the state line under "Connect Claude Code" for two seconds after the last copy (#172).
 
 Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain-rows`, `agent-copy`). **Not checked:** the installed app and its WebView2, a screen reader, a real NVIDIA Broadcast microphone or a Chat device at another rate (their lines were put in by the test).
+
+## One horizontal scale for the volume and the level in the Mixer (issue #179, 2026-12-31)
+
+The scale in a strip belonged to the meter alone: at -11 dB the fader stood at the mark -24. Now the volume is a horizontal slider over the full width, with the meter and the marks under it, and all three stand on one scale, linear in dB.
+
+- **Volumes stay as saved** (0 to 1, gains being the square). Only the slider converts (`sliderDb` and `sliderVolume` in `devices.ts`): -60 dB at the left, which is off, to 0. One between off and -60 dB keeps its value and stands one step from the left end until it is moved.
+- **Steps** are 0.5 dB, 6 for Page Up and Page Down. Before, a step was 1 % of the way: 0.2 dB near the top, 12 dB near the bottom. A screen reader gets the dB, or "Off".
+- **Room:** the volume keeps one height, so Game shows six apps at 1040x700 instead of four and five at 860x600 instead of four (counted by `mixer-room`, with all three channels). A taller window gives a quarter to the EQ thumbnails and the rest to the lists.
+- **Marks:** -36 and -12 are left out where the slider is 134 px or narrower; five would nearly touch.
+- **Left alone:** the Balance is not a volume, and Mic volume was in dB already (-12 to +12). The quick controls have no volume slider.
+
+Checked on the mock backend, silent: `check.ps1` (the conversion both ways, with the ends) and all journeys (new: `fader-scale`; `fader-still` now drags sideways). **Not checked:** the installed app and its WebView2, a real display at 150 % (the scale was emulated), a real screen reader, how a drag sounds.
