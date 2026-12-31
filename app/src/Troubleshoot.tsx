@@ -5,6 +5,7 @@ import { GAMES, adviceFor, openGame } from "./gameadvice";
 import { toDb } from "./micsetup";
 import { AREAS, findings, hasVoice, levelOf, restOf } from "./findings";
 import type { Area, Asked, Facts, Finding, Fix } from "./findings";
+import { InfoTip } from "./views";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const LISTEN_MS = 1500;
@@ -123,10 +124,10 @@ export function Troubleshoot(p: {
   if (stage === "start")
     return (
       <div className="page">
-        <h2>Check your sound</h2>
-        <p className="hint">
-          Goes through everything between your game and your ears, and your microphone. It plays nothing and changes nothing. Leave the game running, so its sound can be checked too.
-        </p>
+        <h2>
+          <InfoTip text="Check your sound">Goes through everything between your game and your ears, and your microphone. It plays nothing and changes nothing.</InfoTip>
+        </h2>
+        <p className="hint">Leave the game running, so its sound can be checked too.</p>
         <div className="actions actions-tight">
           <button className="button button-primary" onClick={() => void check()}>
             Check everything

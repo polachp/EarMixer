@@ -1093,3 +1093,15 @@ The owner chose one form of this section for EarShotMixer and HeadShift. New are
 - **The clock:** "just now", minutes, hours, days, brought up to date every 10 s.
 
 Checked: `check.ps1` (refused requests never reach the UI, names, the line) and all journeys on the mock backend, silent (new: `agent-section`); the name with a real Claude Code against a throwaway listener. **Not checked:** the installed app and its endpoint, two real clients taking turns, a screen reader, and the example prompts with a real agent.
+
+## Explanations open from the title (issue #163, 2026-12-31)
+
+The paragraphs under cards and controls left the pages. Each is now the explanation of its row's title, or of the heading when it is about the whole section, in the popover the example prompts already used (`InfoTip`); the rule is in `DESIGN.md`. The texts are the same.
+
+- **What stayed:** states, warnings, results, what an empty page says to do, Setup, the headset check and the ear test. Two paragraphs were split: the ChatMix dial's need for a Chat channel and Troubleshoot's "Leave the game running" stay on the page. The rule for new shortcut keys also shows while the keys are awaited.
+- **The switch and the title:** the title is no longer in the switch's label, so a click on it opens the explanation. The rest of the row still flips the switch (`SwitchRow`).
+- **Selecting:** the pointer can go into the explanation, and a press in it keeps it open, so the MCP address and header can be selected with the mouse.
+- **The "i" of the compressor** is now its title. The EQ graph's "i" stays, because it has no title beside it.
+- **Not decided:** the grey second lines inside rows.
+
+Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain-switch`, `explain-pages`, the latter opens every title at 860x600). **Not checked:** the installed app and its WebView2, a screen reader, the clipboard after Ctrl+C.

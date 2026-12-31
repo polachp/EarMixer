@@ -217,6 +217,7 @@ export function EarTest(p: {
   const points = test && !running ? test.points : p.last?.points;
   const name = `Ear test, ${p.device}`;
   const fix = earPreset(points ?? []);
+  const found = test ? "What it found" : `Last run, ${p.last?.date}`;
   const start = () => {
     setSaved(null);
     setTest(startEar());
@@ -253,14 +254,20 @@ export function EarTest(p: {
         <>
           {points && (
             <>
-              <h2>{test ? "What it found" : `Last run, ${p.last?.date}`}</h2>
-              <p className="hint">
-                {!fix.bands.length
-                  ? "Nothing stands out: the headset sounds even on your ears, so there is nothing to fix."
-                  : saved
-                    ? `Saved as "${saved}". It plays once you pick it on a channel${p.channel ? `, where it replaces ${p.channel.label}'s ${p.channel.preset}` : ""}.`
-                    : "Weak means you needed more of that band than a typical ear does. A preset made from this fills the dips and tames the peaks, at most 6 dB each."}
-              </p>
+              <h2>
+                {fix.bands.length > 0 ? (
+                  <InfoTip text={found}>Weak means you needed more of that band than a typical ear does. A preset made from this fills the dips and tames the peaks, at most 6 dB each.</InfoTip>
+                ) : (
+                  found
+                )}
+              </h2>
+              {(!fix.bands.length || saved) && (
+                <p className="hint">
+                  {!fix.bands.length
+                    ? "Nothing stands out: the headset sounds even on your ears, so there is nothing to fix."
+                    : `Saved as "${saved}". It plays once you pick it on a channel${p.channel ? `, where it replaces ${p.channel.label}'s ${p.channel.preset}` : ""}.`}
+                </p>
+              )}
               <div className="actions actions-tight">
                 {fix.bands.length > 0 &&
                   (saved && p.channel ? (
@@ -985,7 +992,9 @@ export function PresetPicker(p: {
           {!channel && <p className="hint">Only the EQ. Volume, noise removal, pitch and the compressor stay as they are.</p>}
           {channel && (
           <>
-          <h3 className="cap">When an app opens</h3>
+          <h3 className="cap">
+            <InfoTip text="When an app opens">Closing the app brings back the sound {p.label} had before.</InfoTip>
+          </h3>
           {channel.apps.rules.length > 0 && (
             <ul className="app-rules">
               {channel.apps.rules.map(([app, preset]) => (
@@ -1021,16 +1030,18 @@ export function PresetPicker(p: {
               </button>
             </form>
           )}
-          <p className="hint">
-            {!saved
-              ? "Save this sound as a preset first: an app loads a saved preset."
-              : !channel.apps.open
-                ? "Start audio to pick an app."
-                : addable.length > 0 || channel.apps.rules.length > 0
-                  ? `Closing the app brings back the sound ${p.label} had before.`
+          {!(saved && channel.apps.open && (addable.length > 0 || channel.apps.rules.length > 0)) && (
+            <p className="hint">
+              {!saved
+                ? "Save this sound as a preset first: an app loads a saved preset."
+                : !channel.apps.open
+                  ? "Start audio to pick an app."
                   : `Open the game first. Apps on ${p.label} show up here once they make sound.`}
-          </p>
-          <h3 className="cap">On this device</h3>
+            </p>
+          )}
+          <h3 className="cap">
+            <InfoTip text="On this device">To give another device its own preset, press Play here on it in Devices, then come back.</InfoTip>
+          </h3>
           {!channel.device ? (
             <p className="hint">Start audio to give the device it plays on a preset of its own.</p>
           ) : (
@@ -1044,23 +1055,17 @@ export function PresetPicker(p: {
                     </span>
                     <input type="checkbox" role="switch" className="switch" checked={on} disabled={!saved && !on} onChange={(e) => channel.onRule(e.target.checked ? base : null)} />
                   </label>
-                  <p className="hint">
-                    {channel.device.rule && !on ? (
-                      <>
-                        {channel.device.name} loads {channel.device.rule} now. Switching this on replaces it, or{" "}
-                        <button className="link" onClick={() => channel.onRule(null)}>
-                          stop loading it
-                        </button>
-                        .
-                      </>
-                    ) : on && !saved ? (
-                      "Your edit stays until another preset loads."
-                    ) : saved ? (
-                      "To give another device its own preset, press Play here on it in Devices, then come back."
-                    ) : (
-                      "Save this sound as a preset first: a device loads a saved preset."
-                    )}
-                  </p>
+                  {channel.device.rule && !on ? (
+                    <p className="hint">
+                      {channel.device.name} loads {channel.device.rule} now. Switching this on replaces it, or{" "}
+                      <button className="link" onClick={() => channel.onRule(null)}>
+                        stop loading it
+                      </button>
+                      .
+                    </p>
+                  ) : (
+                    !saved && <p className="hint">{on ? "Your edit stays until another preset loads." : "Save this sound as a preset first: a device loads a saved preset."}</p>
+                  )}
                 </>
               );
             })()
@@ -1456,7 +1461,7 @@ function PresetLabels(p: { device: string; presets: Record<string, string>; onRe
                   className="link"
                   aria-label={`Remove ${l.name} on ${l.channel}`}
                   onClick={(e) => {
-                    focusNext(e.currentTarget.closest(loads.length > 1 ? ".preset-loads" : ".row"), ".page button");
+                    focusNext(e.currentTarget.closest(loads.length > 1 ? ".preset-loads" : ".row"), ".page button:not(.tip-text)");
                     p.onRemove(l.key);
                   }}
                 >
@@ -1474,7 +1479,7 @@ function PresetLabels(p: { device: string; presets: Record<string, string>; onRe
 /** Under a DeviceOrder while a device is picked by hand: the way back to the order. */
 function FollowOrder(p: { onClick(): void }) {
   return (
-    <button className="link follow-order" onClick={() => (focusNext(document.querySelector(".page ol.group"), ".page button"), p.onClick())} title="Stop using this one whatever the order says">
+    <button className="link follow-order" onClick={() => (focusNext(document.querySelector(".page ol.group"), ".page button:not(.tip-text)"), p.onClick())} title="Stop using this one whatever the order says">
       Follow the order
     </button>
   );
@@ -1670,35 +1675,38 @@ export function Devices(p: {
 
   return (
     <div className="page">
-      <h2>Your Windows output</h2>
-      {p.detected ? (
-        <>
-          <ul className="group">
-            <li className="row">
-              <span className="row-title">{p.detected.name.replace(/ \(.*\)$/, "")}</span>
-              {p.defaultId === undefined ? null : p.defaultId === p.detected.id ? (
-                <span className="badge">Default</span>
-              ) : !elsewhere ? (
-                // Stopped, Windows plays straight to the user's own output. Start takes the default back only if
-                // EarShotMixer had it before, so this doesn't promise it: on a new PC it is setup's second step.
-                <span className="row-detail">Not in use while audio is stopped</span>
-              ) : (
-                <>
-                  <span className="row-detail">{elsewhere.kind === "unknown" ? "Couldn't check whether it is your default" : "Not your default yet"}</span>
-                  {why}
-                  <button className="link" onClick={p.setup.openSoundSettings}>
-                    Open Sound settings
-                  </button>
-                </>
-              )}
-            </li>
-          </ul>
-          <p className="hint hint-below">
+      <h2>
+        {p.detected ? (
+          <InfoTip text="Your Windows output">
             Everything plays into this device and EarShotMixer passes it on to what you listen on. If you use spatial sound, turn it on for this device.
             Quit in Settings gives Windows back the output it had before.
             {extras.length > 0 && ` ${extras.join(" and ")} ${extras.length === 1 ? "is a channel" : "are channels"} for the Mixer, not a default to pick.`}
-          </p>
-        </>
+          </InfoTip>
+        ) : (
+          "Your Windows output"
+        )}
+      </h2>
+      {p.detected ? (
+        <ul className="group">
+          <li className="row">
+            <span className="row-title">{p.detected.name.replace(/ \(.*\)$/, "")}</span>
+            {p.defaultId === undefined ? null : p.defaultId === p.detected.id ? (
+              <span className="badge">Default</span>
+            ) : !elsewhere ? (
+              // Stopped, Windows plays straight to the user's own output. Start takes the default back only if
+              // EarShotMixer had it before, so this doesn't promise it: on a new PC it is setup's second step.
+              <span className="row-detail">Not in use while audio is stopped</span>
+            ) : (
+              <>
+                <span className="row-detail">{elsewhere.kind === "unknown" ? "Couldn't check whether it is your default" : "Not your default yet"}</span>
+                {why}
+                <button className="link" onClick={p.setup.openSoundSettings}>
+                  Open Sound settings
+                </button>
+              </>
+            )}
+          </li>
+        </ul>
       ) : (
         <>
           <p className="notice">
@@ -1725,7 +1733,13 @@ export function Devices(p: {
         </>
       )}
 
-      <h2>You listen on</h2>
+      <h2>
+        {p.outputs.length > 0 && p.autoSwitch && !pinned ? (
+          <InfoTip text="You listen on">In your order of preference: audio plays on the highest one that is online and moves when that changes.</InfoTip>
+        ) : (
+          "You listen on"
+        )}
+      </h2>
       {p.outputs.length > 0 && (
         <DeviceOrder
           items={p.outputs}
@@ -1757,16 +1771,16 @@ export function Devices(p: {
           }
         />
       )}
-      <p className="hint hint-below">
-        {p.outputs.length === 0
-          ? "Add the headphones and speakers you use."
-          : p.autoSwitch
-            ? pinned
-              ? `You picked ${shownName(pinned)} by hand.`
-              : "In your order of preference: audio plays on the highest one that is online and moves when that changes."
-            : `Only ${shownName(first!)} plays. It never switches by itself.`}
-        {pinned && <> <FollowOrder onClick={() => p.onChoose(null)} /></>}
-      </p>
+      {(p.outputs.length === 0 || !p.autoSwitch || pinned) && (
+        <p className="hint hint-below">
+          {p.outputs.length === 0
+            ? "Add the headphones and speakers you use."
+            : p.autoSwitch
+              ? `You picked ${shownName(pinned!)} by hand.`
+              : `Only ${shownName(first!)} plays. It never switches by itself.`}
+          {pinned && <> <FollowOrder onClick={() => p.onChoose(null)} /></>}
+        </p>
+      )}
       {p.unread.map((h) => (
         <p key={h.id} className="hint">
           EarShotMixer doesn't know whether {h.name} says when it is switched off. If it doesn't, sound stays on it until you pick another device.{" "}
@@ -1797,17 +1811,11 @@ export function Devices(p: {
         </p>
       )}
       {p.outputs.length > 1 && (
-        <>
-          <ul className="group group-below">
-            <li>
-              <label className="row">
-                <span className="row-title">Switch outputs and microphones automatically</span>
-                <input type="checkbox" role="switch" className="switch" checked={p.autoSwitch} onChange={(e) => p.onAutoSwitch(e.target.checked)} />
-              </label>
-            </li>
-          </ul>
-          <p className="hint hint-below">Also when a supported headset is switched off, and back when it is on again.</p>
-        </>
+        <ul className="group group-below">
+          <SwitchRow title="Switch outputs and microphones automatically" on={p.autoSwitch} onSwitch={p.onAutoSwitch}>
+            Also when a supported headset is switched off, and back when it is on again.
+          </SwitchRow>
+        </ul>
       )}
       {available.length > 0 && (
         <ul className="group group-below">
@@ -1824,7 +1832,12 @@ export function Devices(p: {
 
       {corrected && (
         <>
-          <h2>Headphone correction</h2>
+          <h2>
+            <InfoTip text="Headphone correction">
+              Every headphone model has its own bumps. A correction, measured by the AutoEq project, cancels them so games sound the way they
+              were mixed. Your sound presets sit on top. The ear test makes a preset instead: loading it replaces the one a channel has.
+            </InfoTip>
+          </h2>
           <ul className="group">
             <li className="row">
               <span className="row-title" title={nameOf(corrected)}>{shownName(corrected.id)}</span>
@@ -1850,14 +1863,7 @@ export function Devices(p: {
               )}
             </li>
           </ul>
-          {picking ? (
-            <CorrectionPicker key={corrected.id} autoEq={p.autoEq} model={/^head(phones|set)/i.test(nameOf(corrected)) ? shortName(nameOf(corrected)) : ""} current={corrected.correction ?? null} onPick={(entry) => p.onLoadAutoEq(corrected.id, entry)} />
-          ) : (
-            <p className="hint hint-below">
-              Every headphone model has its own bumps. A correction, measured by the AutoEq project, cancels them so games sound the way they
-              were mixed. Your sound presets sit on top. The ear test makes a preset instead: loading it replaces the one a channel has.
-            </p>
-          )}
+          {picking && <CorrectionPicker key={corrected.id} autoEq={p.autoEq} model={/^head(phones|set)/i.test(nameOf(corrected)) ? shortName(nameOf(corrected)) : ""} current={corrected.correction ?? null} onPick={(entry) => p.onLoadAutoEq(corrected.id, entry)} />}
         </>
       )}
 
@@ -1935,7 +1941,7 @@ function SettingsFile(p: Pick<Parameters<typeof Settings>[0], "settings" | "impo
       <ul className="group">
         <li className="row">
           <span className="row-title">
-            All settings in one file
+            <InfoTip text="All settings in one file">For a new PC, or to keep a copy. The key AI agents connect with stays out of the file.</InfoTip>
             <small>Presets, corrections, app rules, devices and mic</small>
           </span>
           <span className="picker-anchor">
@@ -2000,7 +2006,6 @@ function SettingsFile(p: Pick<Parameters<typeof Settings>[0], "settings" | "impo
       </ul>
       {savedAs && !picked && <p className="hint hint-below" role="status">{savedAs}</p>}
       {p.imported && !error && !exported && <p className="hint hint-below" role="status">Imported {p.imported}.</p>}
-      <p className="hint hint-below">For a new PC, or to keep a copy. The key AI agents connect with stays out of the file.</p>
       {error && <p className="notice" role="alert">{error}</p>}
     </>
   );
@@ -2015,6 +2020,8 @@ function LastUsed(p: { used: AgentUse }) {
   }, []);
   return <small>{lastUsed(p.used, now)}</small>;
 }
+
+const NEW_KEYS = "New keys need Ctrl or Alt, with a letter, a digit or an F-key.";
 
 export function Settings(p: {
   startup: StartupApi;
@@ -2075,41 +2082,37 @@ export function Settings(p: {
     <div className="page">
       <h2>Startup</h2>
       <ul className="group">
-        <li>
-          <label className="row">
-            <span className="row-title">Start with Windows</span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="switch"
-              checked={enabled}
-              onChange={(e) => {
-                const next = e.target.checked;
-                setError(undefined);
-                p.startup.setStartsWithWindows(next).then(() => setEnabled(next), (err) => setError(String(err)));
-              }}
-            />
-          </label>
-        </li>
+        <SwitchRow
+          title="Start with Windows"
+          on={enabled}
+          onSwitch={(next) => {
+            setError(undefined);
+            p.startup.setStartsWithWindows(next).then(() => setEnabled(next), (err) => setError(String(err)));
+          }}
+        >
+          Starts in the tray and picks up your devices and EQ from last time, so your audio works before you open anything.
+        </SwitchRow>
       </ul>
-      <p className="hint hint-below">Starts in the tray and picks up your devices and EQ from last time, so your audio works before you open anything.</p>
       {error && <p className="notice">{error}</p>}
 
       <h2>Closing and quitting</h2>
       <ul className="group">
         <li className="row">
-          <span className="row-title">Closing the window leaves your audio running, in the tray</span>
+          <span className="row-title">
+            <InfoTip text="Closing the window leaves your audio running, in the tray">
+              Quit ends EarShotMixer: sound goes straight to your output and EarShotMixer Mic falls silent. While it runs, left-click the tray icon for this window,
+              right-click it for the quick controls: your outputs and microphones as icons, and the mic switch.
+            </InfoTip>
+          </span>
           <button className="button" onClick={p.onQuit}>
             Quit EarShotMixer
           </button>
         </li>
       </ul>
-      <p className="hint hint-below">
-        Quit ends EarShotMixer: sound goes straight to your output and EarShotMixer Mic falls silent. While it runs, left-click the tray icon for this window,
-        right-click it for the quick controls: your outputs and microphones as icons, and the mic switch.
-      </p>
 
-      <h2>Keyboard shortcuts</h2>
+      <h2>
+        <InfoTip text="Keyboard shortcuts">{NEW_KEYS}</InfoTip>
+      </h2>
       <ul className="group">
         <li>
           <label className="row">
@@ -2144,44 +2147,45 @@ export function Settings(p: {
           </li>
         ))}
       </ul>
-      <p className="hint hint-below">New keys need Ctrl or Alt, with a letter, a digit or an F-key.</p>
+      {recording && <p className="hint hint-below">{NEW_KEYS}</p>}
       {clash && <p className="notice" role="alert">{clash}</p>}
 
       <h2>Desktop widget</h2>
       <ul className="group">
-        <li>
-          <label className="row">
-            <span className="row-title">Show desktop widget</span>
-            <input type="checkbox" role="switch" className="switch" checked={p.widget} onChange={(e) => p.onWidget(e.target.checked)} />
-          </label>
-        </li>
+        <SwitchRow title="Show desktop widget" on={p.widget} onSwitch={p.onWidget}>
+          The quick controls on the desktop, below your other windows: your outputs and microphones as icons, and the mic switch. Point at one for its name. Drag it by any free spot; each monitor remembers its place.
+        </SwitchRow>
       </ul>
-      <p className="hint hint-below">
-        The quick controls on the desktop, below your other windows: your outputs and microphones as icons, and the mic switch. Point at one for its name. Drag it by any free spot; each monitor remembers its place.
-      </p>
 
       <h2>Level</h2>
       <ul className="group">
-        <li>
-          <label className="row">
-            <span className="row-title">Presets with boosts, on every channel</span>
-            <select aria-label="Level, every channel" value={p.loud ? "loud" : "headroom"} onChange={(e) => p.onLoud(e.target.value === "loud")}>
-              <option value="headroom">Headroom</option>
-              <option value="loud">Loud</option>
-            </select>
-          </label>
+        <li className="row">
+          <span className="row-title">
+            <InfoTip text="Presets with boosts, on every channel">
+              Headroom turns a preset down by its preamp to make room for the boosts. Loud plays it at full level, and a limiter turns the loudest moments down.
+            </InfoTip>
+          </span>
+          <select aria-label="Level, every channel" value={p.loud ? "loud" : "headroom"} onChange={(e) => p.onLoud(e.target.value === "loud")}>
+            <option value="headroom">Headroom</option>
+            <option value="loud">Loud</option>
+          </select>
         </li>
       </ul>
-      <p className="hint hint-below">Headroom turns a preset down by its preamp to make room for the boosts. Loud plays it at full level, and a limiter turns the loudest moments down.</p>
 
       <h2>AI agents</h2>
       <ul className="group">
-        <li>
-          <label className="row">
-            <span className="row-title">Let an agent tune your sound</span>
-            <input type="checkbox" role="switch" className="switch" checked={p.agent.on} onChange={(e) => p.onAgent(e.target.checked)} />
-          </label>
-        </li>
+        <SwitchRow title="Let an agent tune your sound" on={p.agent.on} onSwitch={p.onAgent}>
+          <p>
+            Tell an agent what bothers you and it tunes the EQ with you: it reads your setup, measures what is playing and how your mic sounds, changes the EQ and mic settings and
+            looks up your headphones' correction. It can't install anything or touch other apps, and only programs on this PC with the token can
+            connect. Your unsaved changes stay with their preset when it loads something else.
+          </p>
+          {p.agent.url && (
+            <p>
+              Any other MCP client: <span className="row-selectable">{p.agent.url}</span> with the header <span className="row-selectable">Authorization: Bearer {p.agent.token}</span>
+            </p>
+          )}
+        </SwitchRow>
         {connect && (
           <li className="row">
             <span className="row-title">
@@ -2208,16 +2212,6 @@ export function Settings(p: {
           </InfoTip>
         </div>
       )}
-      {p.agent.url && (
-        <p className="hint hint-below">
-          Any other MCP client: <span className="row-selectable">{p.agent.url}</span> with the header <span className="row-selectable">Authorization: Bearer {p.agent.token}</span>
-        </p>
-      )}
-      <p className="hint hint-below">
-        Tell an agent what bothers you and it tunes the EQ with you: it reads your setup, measures what is playing and how your mic sounds, changes the EQ and mic settings and
-        looks up your headphones' correction. It can't install anything or touch other apps, and only programs on this PC with the token can
-        connect. Your unsaved changes stay with their preset when it loads something else.
-      </p>
       {p.agent.error && <p className="notice">{p.agent.error}</p>}
 
       <h2>Audio device</h2>
@@ -2252,7 +2246,11 @@ export function Settings(p: {
         </li>
       </ul>
 
-      <h2>Updates</h2>
+      <h2>
+        <InfoTip text="Updates">
+          A check asks GitHub for the latest version and sends nothing about you or your setup. GitHub sees your IP address, as with any download. Nothing is installed by itself.
+        </InfoTip>
+      </h2>
       {updates.newVersion && about && (
         <p className="notice notice-above" role="status">
           EarShotMixer {updates.newVersion} is out. You have {about.version}.
@@ -2279,20 +2277,18 @@ export function Settings(p: {
           </label>
         </li>
       </ul>
-      <p className="hint hint-below">
-        A check asks GitHub for the latest version and sends nothing about you or your setup. GitHub sees your IP address, as with any download. Nothing is installed by itself.
-      </p>
 
-      <h2>About</h2>
+      <h2>
+        <InfoTip text="About">
+          No account and no telemetry. EarShotMixer only goes online to fetch a headphone preset when you search for one, and to look for a new version when you press the button or switch the daily check on.
+        </InfoTip>
+      </h2>
       <ul className="group">
         <li className="row">
           <span className="row-title">License</span>
           <span className="row-detail">Free software, AGPL-3.0</span>
         </li>
       </ul>
-      <p className="hint hint-below">
-        No account and no telemetry. EarShotMixer only goes online to fetch a headphone preset when you search for one, and to look for a new version when you press the button or switch the daily check on.
-      </p>
     </div>
   );
 }
@@ -2961,11 +2957,11 @@ const SCREEN_MODES: { mode: ScreenMode; label: string; detail: string }[] = [
 ];
 
 /** The row with the battery levels Windows notifies at, for one headset. */
-function AlertsRow(p: { name: string; alerts: BatteryAlerts; onAlerts(next: BatteryAlerts): void }) {
+function AlertsRow(p: { name: string; /** What there is to know about this headset's levels. */ info?: string; alerts: BatteryAlerts; onAlerts(next: BatteryAlerts): void }) {
   const picked = p.alerts[p.name] ?? DEFAULT_ALERTS;
   return (
     <li className="row">
-      <span className="row-title">Windows notification at</span>
+      <span className="row-title">{p.info ? <InfoTip text="Windows notification at">{p.info}</InfoTip> : "Windows notification at"}</span>
       <span className="alert-levels" role="group" aria-label={`${shortName(p.name)}: Windows notification at`}>
         {ALERT_LEVELS.map(({ percent }) => (
           <label key={percent}>
@@ -2987,12 +2983,13 @@ function DetectFeatures(p: { devices: Detectable[]; onDetect(device: Detectable)
   const { box, trigger } = usePopover(open, () => setOpen(false));
   return (
     <>
-      <h2>Headset not listed?</h2>
+      <h2>
+        <InfoTip text="Headset not listed?">Finds out whether a headset reports its battery, charging and when it is switched off.</InfoTip>
+      </h2>
       <div className="actions actions-tight detect">
         <button ref={trigger} className="button" aria-expanded={open} disabled={p.devices.length === 0} onClick={() => setOpen(!open)}>
           Detect headset features
         </button>
-        <span className="hint">Finds out whether a headset reports its battery, charging and when it is switched off.</span>
         {open && (
           <div ref={box} className="rail-list" role="group" aria-label="Device to check">
             {p.devices.map((d) => (
@@ -3008,6 +3005,14 @@ function DetectFeatures(p: { devices: Detectable[]; onDetect(device: Detectable)
     </>
   );
 }
+
+/** The explanation of the Plugins page, on its title in the toolbar (App.tsx). */
+export const PluginsTitle = () => (
+  <InfoTip text="Plugins">
+    <p>Extras for the hardware you have plugged in. A plugin appears by itself when its device does.</p>
+    <p>Each plugin is a small table describing a device, written by someone who owns it and shipped with EarShotMixer.</p>
+  </InfoTip>
+);
 
 /**
  * Plugins are what EarShotMixer knows about particular hardware. One shows up here while its device
@@ -3042,7 +3047,12 @@ export function Plugins(p: {
   const detect = <DetectFeatures devices={p.detectable} onDetect={p.onDetect} />;
   const learned = p.learned.length > 0 && (
     <>
-      <h2>Learned from a check</h2>
+      <h2>
+        <InfoTip text="Learned from a check">
+          EarShotMixer uses only what the check detected. It listens and never asks, so after a start it knows nothing until the headset says something: one
+          that was already off counts as on.
+        </InfoTip>
+      </h2>
       <ul className="group">
         {p.learned.map((l) => {
           const battery = batteryOf([l], l.name);
@@ -3068,10 +3078,6 @@ export function Plugins(p: {
           );
         })}
       </ul>
-      <p className="hint hint-below">
-        EarShotMixer uses only what the check detected. It listens and never asks, so after a start it knows nothing until the headset says something: one
-        that was already off counts as on.
-      </p>
     </>
   );
   if (!p.headset && learned)
@@ -3099,7 +3105,6 @@ export function Plugins(p: {
   if (open !== p.headset.model) {
     return (
       <div className="page">
-        <p className="hint">Extras for the hardware you have plugged in. A plugin appears by itself when its device does.</p>
         <ul className="group">
           <li>
             <button className="row row-link" onClick={() => setOpen(p.headset!.model)}>
@@ -3109,15 +3114,13 @@ export function Plugins(p: {
             </button>
           </li>
         </ul>
-        <p className="hint hint-below">
-          Each plugin is a small table describing a device, written by someone who owns it and shipped with EarShotMixer.
-        </p>
         {detect}
         {learned}
       </div>
     );
   }
 
+  const controls = p.headset.dial || p.headset.settings.length > 0;
   return (
     <div className="page">
       <div className="actions actions-tight">
@@ -3125,25 +3128,27 @@ export function Plugins(p: {
           All plugins
         </button>
       </div>
-      <h2>{p.headset.model}</h2>
+      <h2>
+        {controls ? (
+          p.headset.model
+        ) : (
+          <InfoTip text={p.headset.model}>The headset tells EarShotMixer its battery and when it is switched off, so the sound can move to your next device.</InfoTip>
+        )}
+      </h2>
       <p className="hint">{status}</p>
       {/* shortcut: every table so far has a battery, hide this for one that doesn't */}
       <h2>Low battery</h2>
       <ul className="group">
-        <AlertsRow name={inDeviceName(p.headset.model)} alerts={p.batteryAlerts} onAlerts={p.onBatteryAlerts} />
+        <AlertsRow name={inDeviceName(p.headset.model)} info={p.headset.batterySteps ? alertSteps(p.headset.batterySteps).replace(/ %/g, "\u00a0%") : undefined} alerts={p.batteryAlerts} onAlerts={p.onBatteryAlerts} />
       </ul>
-      {p.headset.batterySteps && <p className="hint hint-below">{alertSteps(p.headset.batterySteps).replace(/ %/g, "\u00a0%")}</p>}
-      {p.headset.dial || p.headset.settings.length > 0 ? (
+      {controls && (
         <>
           <h2>Controls</h2>
           <ul className="group">
             {p.headset.dial && (
-              <li>
-                <label className="row">
-                  <span className="row-title">The ChatMix dial sets the Mixer's balance</span>
-                  <input type="checkbox" role="switch" className="switch" checked={p.dial} onChange={(e) => p.onDial(e.target.checked)} />
-                </label>
-              </li>
+              <SwitchRow title="The ChatMix dial sets the Mixer's balance" on={p.dial} onSwitch={p.onDial}>
+                The slider in the Mixer makes the same balance. SteelSeries GG wants the dial for itself, so close it if the dial doesn't respond.
+              </SwitchRow>
             )}
             {p.headset.dial && p.headset.display && (
               <li>
@@ -3173,15 +3178,8 @@ export function Plugins(p: {
               );
             })}
           </ul>
-          {p.headset.dial && (
-            <p className="hint hint-below">
-              {!p.hasChat && "The dial needs a Chat channel: add it in the Mixer. "}The slider in the Mixer makes the same balance. SteelSeries GG wants the dial for itself, so close it if the dial
-              doesn't respond.
-            </p>
-          )}
+          {p.headset.dial && !p.hasChat && <p className="hint hint-below">The dial needs a Chat channel: add it in the Mixer.</p>}
         </>
-      ) : (
-        <p className="hint hint-below">The headset tells EarShotMixer its battery and when it is switched off, so the sound can move to your next device.</p>
       )}
 
       {p.headset.display && (
@@ -3198,7 +3196,13 @@ export function Plugins(p: {
               </li>
             ))}
           </ul>
-          <h2>Burn-in protection</h2>
+          <h2>
+            <InfoTip text="Burn-in protection">
+              An OLED keeps a ghost of whatever sits still on it for months. EarShotMixer can only protect the screen while it is the one drawing:
+              with the headset's own screen selected, that is up to the headset. The dial and the volume knob show up on the EarShotMixer screen;
+              anything else you do on the headset gives it its own screen back for ten seconds, so its menu stays usable.
+            </InfoTip>
+          </h2>
           <ul className="group">
             <li>
               <label className={`row${p.screen.mode === "ours" ? "" : " is-unused"}`}>
@@ -3218,11 +3222,6 @@ export function Plugins(p: {
               </label>
             </li>
           </ul>
-          <p className="hint hint-below">
-            An OLED keeps a ghost of whatever sits still on it for months. EarShotMixer can only protect the screen while it is the one drawing:
-            with the headset's own screen selected, that is up to the headset. The dial and the volume knob show up on the EarShotMixer screen;
-            anything else you do on the headset gives it its own screen back for ten seconds, so its menu stays usable.
-          </p>
         </>
       )}
     </div>
@@ -3321,7 +3320,7 @@ function SliderCell(p: Slider) {
 /** An effect with a switch, under the EQ of a channel or the mic: its head, and its sliders while it is on. */
 function EffectStrip(p: {
   title: string;
-  info?: React.ReactNode;
+  info: React.ReactNode;
   state: string;
   on: boolean;
   /** Null hides the switch and Reset: something else (the voice setup) has the settings. */
@@ -3334,17 +3333,16 @@ function EffectStrip(p: {
   const switchId = useId();
   return (
     <section className="effect" aria-label={p.title} data-reset-scope>
-      {/* Reset and the "i" sit outside the labels, so a click on them never switches the effect. */}
+      {/* Reset and the title, which opens the explanation, sit outside the label, so a click on them never switches the effect. */}
       <div className="effect-head">
-        <label htmlFor={switchId}>
-          <b>{p.title}</b>
-        </label>
-        {p.info && <InfoTip label={`About ${p.title}`}>{p.info}</InfoTip>}
+        <b>
+          <InfoTip text={p.title}>{p.info}</InfoTip>
+        </b>
         <label htmlFor={switchId} className="effect-state" title={p.state}>
           <small>{p.state}</small>
         </label>
         {p.onSwitch && p.on && !p.atDefaults && <ResetButton label={p.resetLabel} onReset={p.onReset} />}
-        {p.onSwitch && <input id={switchId} type="checkbox" role="switch" className="switch" checked={p.on} onChange={(e) => p.onSwitch!(e.target.checked)} />}
+        {p.onSwitch && <input id={switchId} type="checkbox" role="switch" className="switch" aria-label={p.title} checked={p.on} onChange={(e) => p.onSwitch!(e.target.checked)} />}
       </div>
       {p.children}
     </section>
@@ -3387,28 +3385,42 @@ export function DemoRow(p: { sounds: DemoSound[]; picked: string; playing: boole
   );
 }
 
+/** The explanation that was opened to stay: opening another one from the keyboard closes it. */
+let pinnedTip: ((open: false) => void) | undefined;
+
 /**
- * A round "i" after a heading, with a popover that explains it. It opens on hover, on a click (which keeps it open)
- * and from the keyboard; moving off it (unless clicked), Escape or a click elsewhere closes it. Its Escape is its own,
- * so it never also cancels the voice setup. With `text`, that text is the button, in place of the "i". It sits in the top layer, so a scrolled page or the window's edge can't cut it.
+ * An explanation on demand: `text`, a title with a dotted underline, opens a popover. A title that is explained must
+ * not sit in a label, or a click would also flip its switch (SwitchRow). Where there is no title (the EQ graph),
+ * `label` names a round "i" instead. It opens on hover, on a click (which keeps it open) and from the keyboard;
+ * moving off it (unless clicked), Escape or a click elsewhere closes it. The pointer can go into it to select
+ * its text. Its Escape is its own, so it never also cancels the voice setup or closes the preset menu. It sits in
+ * the top layer, so a scrolled page or the window's edge can't cut it.
  */
 export function InfoTip(p: ({ label: string; text?: undefined } | { label?: undefined; text: string }) & { children: React.ReactNode }) {
   const [open, setOpen] = useState<false | "hover" | "pinned">(false);
   const button = useRef<HTMLButtonElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const id = useId();
+  const timer = useRef(0);
+  const soon = (ms: number, next: () => void) => (clearTimeout(timer.current), void (timer.current = window.setTimeout(next, ms)));
+  /** Leaving the title or the explanation: long enough to cross the gap between the two. */
+  const leave = () => soon(200, () => setOpen((o) => (o === "hover" ? false : o)));
   useLayoutEffect(() => {
     const el = tip.current;
     if (!el) return;
     if (!open) return void (el.matches(":popover-open") && el.hidePopover());
     if (!el.matches(":popover-open")) el.showPopover();
-    // Under the button, or over it when there is no room below; never past the window's edge.
+    if (open === "pinned" && pinnedTip !== setOpen) {
+      pinnedTip?.(false);
+      pinnedTip = setOpen;
+    }
+    // Under the button, or over it when there is no room below, from where the title starts; never past the window's edge.
     const place = () => {
       const b = button.current!.getBoundingClientRect();
       const r = el.getBoundingClientRect();
       const top = b.bottom + 6 + r.height <= innerHeight - 8 ? b.bottom + 6 : Math.max(8, b.top - 6 - r.height);
       el.style.top = `${top}px`;
-      el.style.left = `${clamp(b.left + b.width / 2 - r.width / 2, 8, innerWidth - r.width - 8)}px`;
+      el.style.left = `${clamp(p.label ? b.left + b.width / 2 - r.width / 2 : b.left, 8, innerWidth - r.width - 8)}px`;
     };
     place();
     const key = (e: KeyboardEvent) => {
@@ -3439,15 +3451,30 @@ export function InfoTip(p: ({ label: string; text?: undefined } | { label?: unde
         aria-expanded={!!open}
         aria-controls={id}
         onClick={() => setOpen((o) => (o === "pinned" ? false : "pinned"))}
-        onPointerEnter={() => setOpen((o) => o || "hover")}
-        onPointerLeave={() => setOpen((o) => (o === "hover" ? false : o))}
+        onPointerEnter={() => soon(120, () => setOpen((o) => o || "hover"))} // one only crossed on the way elsewhere stays shut
+        onPointerLeave={leave}
       >
         {p.text ?? "i"}
       </button>
-      <div ref={tip} id={id} popover="manual" role="tooltip" className="info-tip">
+      {/* A press in it starts a selection, which may be dragged past its edge: that keeps it open. */}
+      <div ref={tip} id={id} popover="manual" role="tooltip" className="info-tip" onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={leave} onPointerDown={() => setOpen("pinned")}>
         {p.children}
       </div>
     </>
+  );
+}
+
+/** A switch in a group whose title opens an explanation. Only the title does that; the rest of the row flips the switch. */
+function SwitchRow(p: { title: string; on: boolean; onSwitch(on: boolean): void; /** The explanation. */ children: React.ReactNode }) {
+  return (
+    <li className="row">
+      <span className="row-title">
+        <InfoTip text={p.title}>{p.children}</InfoTip>
+      </span>
+      <label className="row-switch">
+        <input type="checkbox" role="switch" className="switch" aria-label={p.title} checked={p.on} onChange={(e) => p.onSwitch(e.target.checked)} />
+      </label>
+    </li>
   );
 }
 
@@ -3921,12 +3948,27 @@ export function Mic(p: {
     );
   }
   const pinned = p.mic.list.find((m) => m.id === p.mic.chosen);
+  /** What the list does now, under it. Following the order is the explanation of its heading instead. */
+  const order =
+    p.mic.list.length === 0
+      ? "Add the microphone you talk into."
+      : pinned && p.autoSwitch
+        ? `You picked ${shortName(nameOf(pinned), mics)} by hand.`
+        : p.mic.list.length === 1
+          ? available.length > 0 && "Add a second one to fall back on when this one is off or unplugged."
+          : !p.autoSwitch && `Only ${shortName(nameOf(pinned ?? p.mic.list[0]), mics)} is used. It never switches by itself.`;
   const broadcast = isBroadcast(mics.find((d) => d.id === p.inUse)?.name);
   const canTest = running && !!p.listenOn;
   const testLine = !p.mic.on ? "Switch the mic on first" : p.status.error ? "Mic failed" : !p.status.running ? "Starting" : !p.listenOn ? "Add your headphones in Devices first" : p.testing ? `On ${p.listenOn}` : "With all effects and EQ";
   return (
     <div className="page page-mic">
-      <h2>You talk into</h2>
+      <h2>
+        {p.mic.list.length > 1 && p.autoSwitch && !pinned ? (
+          <InfoTip text="You talk into">In your order of preference. When one is switched off or unplugged, the next one goes live by itself.</InfoTip>
+        ) : (
+          "You talk into"
+        )}
+      </h2>
       {p.mic.list.length > 0 && (
         <DeviceOrder
           items={p.mic.list}
@@ -3945,30 +3987,18 @@ export function Mic(p: {
           onUse={(m) => p.onMic({ ...p.mic, chosen: m.id })}
         />
       )}
-      <p className="hint hint-below">
-        {p.mic.list.length === 0
-          ? "Add the microphone you talk into."
-          : pinned && p.autoSwitch
-            ? `You picked ${shortName(nameOf(pinned), mics)} by hand.`
-            : p.mic.list.length === 1
-            ? available.length > 0 && "Add a second one to fall back on when this one is off or unplugged."
-            : p.autoSwitch
-              ? "In your order of preference. When one is switched off or unplugged, the next one goes live by itself."
-              : `Only ${shortName(nameOf(pinned ?? p.mic.list[0]), mics)} is used. It never switches by itself.`}
-        {pinned && <> <FollowOrder onClick={() => p.onMic({ ...p.mic, chosen: null })} /></>}
-      </p>
+      {(order || pinned) && (
+        <p className="hint hint-below">
+          {order}
+          {pinned && <> <FollowOrder onClick={() => p.onMic({ ...p.mic, chosen: null })} /></>}
+        </p>
+      )}
       {p.mic.list.length > 1 && (
-        <>
-          <ul className="group group-below">
-            <li>
-              <label className="row">
-                <span className="row-title">Switch outputs and microphones automatically</span>
-                <input type="checkbox" role="switch" className="switch" checked={p.autoSwitch} onChange={(e) => p.onAutoSwitch(e.target.checked)} />
-              </label>
-            </li>
-          </ul>
-          <p className="hint hint-below">Also when a supported headset is switched off, and back when it is on again.</p>
-        </>
+        <ul className="group group-below">
+          <SwitchRow title="Switch outputs and microphones automatically" on={p.autoSwitch} onSwitch={p.onAutoSwitch}>
+            Also when a supported headset is switched off, and back when it is on again.
+          </SwitchRow>
+        </ul>
       )}
       {available.length > 0 && (
         <ul className="group group-below">
