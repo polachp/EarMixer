@@ -2856,6 +2856,8 @@ export function Mixer(p: {
           </button>
         </p>
       )}
+      {/* Above the strips: the app lists make room for it, and no fader moves under the pointer. */}
+      {(error ?? listError) && <p className="notice">{error ?? listError}</p>}
       <div className="mix">
         <div className="mix-channels">
           <div className="strips">
@@ -3002,7 +3004,6 @@ export function Mixer(p: {
           </section>
         )}
       </div>
-      {(error ?? listError) && <p className="notice">{error ?? listError}</p>}
     </div>
   );
 }

@@ -36,6 +36,22 @@ const mixerRoom = `call document.body.dataset.room = (() => {
   list.scrollTop = 0; if (wrong.length) throw new Error(innerWidth + "x" + innerHeight + ": " + wrong.join()); return Math.min(7, [...list.querySelectorAll(".app")].filter((e) => box(e).bottom <= box(list).bottom + 1).length) + "+";
 })()`.replace(/\n\s*/g, " ");
 
+// Drags a strip's fader from the middle up to 0 dB, down to −∞ and back, and throws if anything in the Mixer moved or the volume jumped against the pointer.
+const fader = (strip) => [`call (() => {
+  const el = document.querySelector('${strip} .fader'), text = "output, .strip-in small", rect = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+  const look = () => [...document.querySelectorAll(".strip-col *")].filter((e) => !e.matches(".meter-bar")).map((e) => e.matches(text) ? rect(e).filter((_, i) => i % 2) : rect(e)).join("|");
+  const before = look(), seen = window.seen = { values: [], moved: "" };
+  el.addEventListener("input", () => { seen.values.push(el.valueAsNumber); requestAnimationFrame(() => look() === before || (seen.moved ||= document.querySelector('${strip} output').textContent)); });
+})()`.replace(/\n\s*/g, " "), `drag ${strip} .fader >> ${strip} .strip-eq >> ${strip} .strip-foot >> ${strip} .strip-eq`, "wait 50", `call (() => {
+  const { values, moved } = window.seen, low = values.indexOf(0), rises = (list) => list.every((v, i) => !i || v >= list[i - 1]), top = values.indexOf(1);
+  if (moved) throw new Error("${strip.replace(/"/g, "'")} at " + innerWidth + ": the strip moves at " + moved);
+  if (top < 0 || low < top || values.at(-1) !== 1 || !rises(values.slice(top, low + 1).reverse()) || !rises(values.slice(low))) throw new Error("the volume jumps: " + values.join());
+})()`.replace(/\n\s*/g, " ")];
+// Keeps where the faders are, and throws if they are anywhere else later.
+const fadersAt = "[...document.querySelectorAll('.fader')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.height].map(Math.round); }).join('|')";
+const keepFaders = `call window.faders = ${fadersAt}`;
+const fadersStay = (when) => `call (() => { const now = ${fadersAt}; if (now !== window.faders) throw new Error(innerWidth + ', ${when}: the faders move from ' + window.faders + ' to ' + now); })()`;
+
 // Opens every explained title on the page (in the preset menu, if that is open) from the keyboard's focus and throws what is wrong with one.
 const everyTip = `call (async () => {
   const titles = [...(document.querySelector(".popover") ?? document).querySelectorAll(".tip-text")].filter((b) => b.offsetParent), frame = () => new Promise((r) => setTimeout(r, 60));
@@ -584,6 +600,13 @@ export const journeys = {
   // Issue #123: a file that is read slowly, and another preset loaded meanwhile: Undo goes back to that one.
   "import-late": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click .popover summary::Import or copy", "call (() => { const read = File.prototype.text; File.prototype.text = async function () { await new Promise((go) => (window.arrive = go)); return read.call(this); }; const el = document.querySelector('.popover input[type=file]'); const d = new DataTransfer(); d.items.add(new File(['Preamp: -3 dB\\nFilter 1: ON PK Fc 100 Hz Gain -4 dB Q 2'], 'room.txt')); el.files = d.files; el.dispatchEvent(new Event('change', { bubbles: true })); })()",
     "wait 100", "call window.hotkey('next-sound')", "gone .preset-trigger::Flat", "call document.body.dataset.meanwhile = document.querySelector('.preset-trigger').textContent", "call window.arrive()", "see .preset-trigger::room", "click .toolbar button[aria-label=Undo]", "gone .preset-trigger::room", "call (() => { const now = document.querySelector('.preset-trigger').textContent; if (now !== document.body.dataset.meanwhile) throw new Error(`${now}, not ${document.body.dataset.meanwhile}`); })()"],
+  // Issue #171: the value under a fader wrapped in a narrow strip, which moved the fader away from under the pointer. Nor may an app that comes or goes move it.
+  "fader-still": ["go /?media&chat&trouble", ...playing.slice(1), "click button.nav::Mixer",
+    ...["1040x700", "860x600", "981x700@1.5", "860x600@1.5"].flatMap((size) => [`size ${size}`, "wait 200", ...["Game channel", "Media channel", "Chat channel", "Output"].flatMap((name) => fader(`section[aria-label="${name}"]`)),
+      "click section[aria-label=\"Game channel\"] .fader", "key ArrowDown", "key ArrowDown", "shot fader-" + size.replace("@", "-at-")]),
+    "size 860x600", "wait 200", keepFaders, "call apps.close('chrome')", "gone li.app::chrome", fadersStay("an app leaves"), "call apps.open('chrome')", "see li.app::chrome", fadersStay("an app appears"),
+    "call apps.close('Spotify')", "gone .past-apps", fadersStay("the line above goes"), "call apps.open('Spotify')", "see .past-apps", fadersStay("the line above appears"),
+    "call apps.close('Spotify')", "gone .past-apps", "call apps.fail(true)", "see .notice::The audio service", fadersStay("the app list fails"), "shot fader-list-fails", "call apps.fail(false)", "gone .notice::The audio service", fadersStay("it works again")],
   // Issue #123: a drag. Its first step is saved at once, then four a second, and always the last one, also when the page goes away or into the tray.
   "save-drag": [...playing, "click button.nav::Mixer", "wait 400", `call (async () => { ${setRange} const el = document.querySelector('input[aria-label="Everything volume"]') ?? document.querySelector('.strip-fader input'), saves = [], put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'freeseries') saves.push(JSON.parse(v).channels.main.volume); return put.call(this, k, v); }; window.plans = []; for (let i = 1; i <= 60; i++) { set(el, 1 - i / 100); await wait(8); if (i === 1 && saves[0] !== 0.99) throw new Error('the first step waits'); } const during = saves.length, plans = window.plans.length; await wait(400); Storage.prototype.setItem = put; if (during > 8 || saves.at(-1) !== 0.4) throw new Error(\`\${during} saves, the last \${saves.at(-1)}\`); if (plans > 40 || Math.abs(window.plans.at(-1).channels[0].volume - 0.16) > 1e-6) throw new Error(\`\${plans} plans, the last \${window.plans.at(-1).channels[0].volume}\`); })()`,
     `call (async () => { ${setRange} const el = document.querySelector('.strip-fader input'); set(el, 0.7); await wait(20); set(el, 0.3); await wait(20); location.reload(); })()`, "wait 1000", "see button.status::Playing on", "click button.nav::Mixer", "value .strip-fader input >> 0.3",
