@@ -14,7 +14,7 @@ const SPATIAL = (spatial: boolean): Advice => ({
   anyGame: true,
 });
 
-interface Game { name: string; /** In the app's name or its file's. */ is: RegExp; own(spatial: boolean): Advice[]; /** What its own advice already covers. */ without: string[] }
+interface Game { name: string; /** In the app's name or its file's. */ is: RegExp; own(spatial: boolean): Advice[]; /** What its own advice already covers. */ without: string[]; /** The built-in preset for it, when that has another name. */ preset?: string }
 
 export const GAMES: Game[] = [
   {
@@ -34,6 +34,7 @@ export const GAMES: Game[] = [
     name: "Apex Legends",
     is: /apex legends|r5apex/i,
     without: ["Music"],
+    preset: "Apex, Siege, ARC Raiders",
     own: () => [{ what: "Sound", set: "Sound effects 100 %, dialogue about 50 %, music down", why: "The preset for this game is made for these settings." }],
   },
   { name: "PUBG", is: /pubg|tslgame/i, without: [], own: () => [{ what: "Sound", set: "Defaults", why: "The preset for this game is made for these settings." }] },
