@@ -335,17 +335,6 @@ a,
   color: var(--dim);
 }
 
-.battery-away {
-  flex: initial;
-  min-width: 0;
-  font-weight: 400;
-}
-
-.battery-away span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .status .cap {
   display: flex;
   gap: 6px;
@@ -2813,7 +2802,7 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   text-align: left;
 }
 
-.strip-plate button:hover span {
+.strip-plate button:hover > span:first-of-type {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -2826,6 +2815,26 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
   font-size: 12px;
   font-weight: 400;
   color: var(--dim);
+}
+
+.strip-plate .battery {
+  margin-left: auto;
+}
+
+/* A long name is cut, "mic muted" at its right is not. */
+.strip-plate .strip-device {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.strip-device span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip-device span + span {
+  flex: none;
 }
 
 .strip-eq {
@@ -3463,6 +3472,12 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
     flex: 0 0 144px;
   }
 
+  /* As in the low sidebar: just the figure, or just the mark when charging. */
+  .strip-out .battery.is-level svg,
+  .strip-out .battery:not(.is-level) span {
+    display: none;
+  }
+
   .strip-out .strip-foot {
     gap: 4px;
   }
@@ -3526,7 +3541,7 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
     white-space: nowrap;
   }
 
-  /* No room for both: the battery is just the figure, or just the mark when charging or off. */
+  /* No room for both: the battery is just the figure, or just the mark when charging. */
   .status .battery.is-level svg,
   .status .battery:not(.is-level) span {
     display: none;
@@ -3534,12 +3549,6 @@ li.row > .row-title:has(> :is(small, .copy-lines)) {
 
   .status .cap:has(.battery) {
     grid-column: 1 / -1;
-  }
-
-  .status > .battery {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
   }
 
   .status small {

@@ -1498,7 +1498,7 @@ import { checkReport, checkResults, messageHex } from "./checksteps.ts";
     if (hardwareName(full) !== name || !full.includes(name)) throw new Error(`hardware name of ${full}: ${hardwareName(full)}`);
 }
 console.log("headset check ok");
-// The battery (issue #40): whose it is, what it says, what stands beside the device in use when the headset is off, and when to warn.
+// The battery (issue #40): whose it is, what it says, what stands beside the device in use, and when to warn.
 import { alertSteps, batteryBeside, batteryLabel, batteryOf, batteryWords, isOff, lowBattery } from "./headset.ts";
 {
   const g535 = { name: "Logitech G535", online: true as boolean | null, battery: 0.72 as number | null, charging: false as boolean | null };
@@ -1520,7 +1520,7 @@ import { alertSteps, batteryBeside, batteryLabel, batteryOf, batteryWords, isOff
   if (says({}, "Speakers (Realtek(R) Audio)") !== null || says({ name: "Arctis Nova Pro" }, "Headphones (8- Arctis Nova Pro Wireless)") !== "level 72 %") throw new Error("whose battery it is");
   const pair = (change: object) => [{ id: "h", battery: batteryOf([{ ...g535, ...change }], out) }, { id: "s", battery: null }];
   const beside = (change: object, current: string) => batteryBeside(pair(change), current)?.battery.kind;
-  if (beside({}, "h") !== "level" || beside({}, "s") !== undefined || beside({ online: false }, "s") !== "off") throw new Error("the chip beside the device in use");
+  if (beside({}, "h") !== "level" || beside({}, "s") !== undefined || beside({ online: false }, "s") !== undefined || beside({ online: false }, "h") !== undefined) throw new Error("the chip beside the device in use");
   const label = (change: object) => batteryLabel("G535", batteryOf([{ ...g535, ...change }], out));
   if ([label({}), label({ battery: 0.15 }), label({ battery: 0.1, charging: true }), label({ battery: null, charging: true }), label({ online: false }), label({ battery: null })].join("|") !== "G535, battery: 72 %|G535, battery: 15 %, low|G535, battery: 10 %, charging|G535, battery: Charging|G535 is switched off|G535") throw new Error("the battery in full");
   if (!isOff(pair({ online: false }), "h") || isOff(pair({ online: false }), "s") || isOff(pair({ online: null }), "h") || isOff(pair({}), "h")) throw new Error("only the device in use, and only when it says it is off");

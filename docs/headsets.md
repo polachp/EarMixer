@@ -117,7 +117,7 @@ hardware before the app leaves.
 
 In the app: state arrives as "headset" events; the ChatMix dial sets the balance between Game
 and Media together and Chat (chat side minus game side, snapping to the middle), only while a Chat channel exists, with
-a switch on the plugin page; the Mixer's output strip shows battery and "mic muted" while the headset is on.
+a switch on the plugin page; the Mixer's output strip shows battery and "mic muted" while the headset plays and is on.
 
 Checked on a real Arctis Nova Pro Wireless: the base station is found, accepts the status request
 and the dial on/off commands, and its status reply decodes as documented (seen with the headset

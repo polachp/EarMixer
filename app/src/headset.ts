@@ -55,9 +55,9 @@ export const batteryLabel = (device: string, b: Battery | null | undefined): str
 /** Whether the device in use, or the one that would be, is a headset that is switched off. */
 export const isOff = (devices: { id: string; battery?: Battery | null }[], current: string | null | undefined): boolean => devices.some((d) => d.id === current && d.battery?.kind === "off");
 
-/** The battery to show beside the device in use: its own, or that of a headset in the same list that is off, which is why something else is in use. */
+/** The battery to show beside the device in use: its own, and only while it is on. */
 export function batteryBeside<D extends { id: string; battery?: Battery | null }>(devices: D[], current: string | null | undefined): { device: D; battery: Battery } | null {
-  const device = devices.find((d) => d.id === current && d.battery) ?? devices.find((d) => d.battery?.kind === "off");
+  const device = devices.find((d) => d.id === current && d.battery && d.battery.kind !== "off");
   return device ? { device, battery: device.battery! } : null;
 }
 
