@@ -1,4 +1,5 @@
 import type { Device } from "./api";
+import { guessIcon } from "./deviceicons.ts";
 
 // EarShotMixer only works through a virtual device apps can play into: the FxSound driver it
 // installs. Found by name so nobody has to pick it.
@@ -64,6 +65,33 @@ export const shortName = (name: string, among: { name: string }[] = []): string 
  * its microphone have in common. Whole, unlike `shortName`, because it is looked for in other full names.
  */
 export const hardwareName = (name: string): string => name.match(/\((?:\d+- )?(.+)\)$/)?.[1] ?? name;
+
+const FILLER = /^(?:gaming|headsets?|headphones?|earphones?|earbuds?|stereo|usb|bluetooth)$/;
+const modelOf = (name: string) => {
+  const bare = name.replace(MARKS, " ").trim();
+  const words = bare.replace(VENDOR, "").toLowerCase().replace("lightspeed", "wireless").split(/[^\p{L}\p{N}+]+/u).filter((w) => w && !FILLER.test(w));
+  return { brand: bare.match(VENDOR)?.[0].slice(0, 4).toLowerCase(), words }; // four letters: "Logi" is Logitech
+};
+
+/**
+ * Whether an AutoEq correction ("Logitech G535 LIGHTSPEED") was measured on the headset that is this device ("Headset
+ * Earphone (Logitech G535 Gaming Headset)"). Strict, as a correction moves on it: the whole model has to be the same,
+ * so "Cloud II Wireless" is not "Cloud II" and one with a remark, "(wired)", is nobody's. Only the brand may be missing
+ * on one side, and "wireless" where a number of three digits names the model.
+ */
+export function isMeasuredOn(correction: string, device: string): boolean {
+  const [a, b] = [modelOf(correction), modelOf(hardwareName(device))];
+  if (NO_MODEL.test(a.words.join(" ")) || (a.brand && b.brand && a.brand !== b.brand)) return false;
+  const text = ({ words }: typeof a, wireless: boolean) => words.filter((w) => wireless || w !== "wireless").join("");
+  return text(a, true) === text(b, true) || (/\d{3}/.test(text(a, true)) && text(a, false) === text(b, false));
+}
+
+/**
+ * The output a correction belongs to when that plainly isn't the one named `on`: the headset it was measured on is
+ * another one of `outputs`. An output that calls itself headphones may carry another model's on purpose.
+ */
+export const homeOf = <T extends { name: string }>(correction: string, on: string, outputs: T[]): T | undefined =>
+  ["headset", "headphones", "earbuds"].includes(guessIcon(on, "output")) || isMeasuredOn(correction, on) ? undefined : outputs.find((o) => isMeasuredOn(correction, o.name));
 
 /** NVIDIA Broadcast has already removed the noise: RNNoise on top only adds its own artefacts. */
 export const isBroadcast = (name: string | undefined): boolean => !!name?.includes("NVIDIA Broadcast");

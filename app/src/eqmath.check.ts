@@ -356,6 +356,7 @@ const host = {
   spectrum: async (bands: number, channel?: { key: string; afterEq: boolean }) => (listened.push(channel), new Array(bands).fill(channel?.afterEq === false ? -30 : -20)),
   mixPeak: async () => mixPeaks.shift() ?? 0.5,
   micPeak: async () => 2,
+  useCorrection: async (name: string | null) => (name === "Unknown" ? null : name === "G535" ? "Headset (G535)" : "Arctis"),
   micSpectrum: async (bands: number) => Array.from({ length: bands }, (_, i) => (i === 10 || i === 11 ? -20 : -80)),
 } as unknown as AgentHost;
 const mixPeaks: number[] = [];
@@ -416,6 +417,8 @@ const tool = async (name: string, args: object) => {
   const reply = (await rpc("tools/call", { name, arguments: args })).result;
   return reply.isError ? { error: reply.content[0].text } : JSON.parse(reply.content[0].text);
 };
+const corrected = await Promise.all(["Plain", "G535", "Unknown"].map((name) => tool("use_headphone_correction", { name })));
+if (corrected[0].output !== "Arctis" || corrected[0].note || corrected[1].output !== "Headset (G535)" || !corrected[1].note || !corrected[2].error) throw new Error(`the agent hears which output got the correction: ${JSON.stringify(corrected)}`);
 if (!(await tool("get_mic", {})).virtual_microphone.startsWith("running")) throw new Error("get_mic reads the host");
 const micSet = await tool("set_mic", { strength: 0.6, volume_db: -20, bands: [{ type: "high_shelf", fc: 3000, gain_db: 3 }] });
 if (micSet.error || mic.strength !== 0.6 || mic.eq.bands.length !== 1 || mic.eq.preampDb !== 0 || mic.volumeDb !== -12) throw new Error(`set_mic: ${JSON.stringify(micSet)}`);
@@ -763,9 +766,59 @@ for (const [text, want] of [["1200", 1200], ["1.2k", 1200], ["1,5 kHz", 1500], [
   if (back.outputs[1].id !== "c" || back.outputs[1].correction?.name !== "Arctis" || back.outputs[1].presets?.main !== "Mine" || back.removed.length) throw new Error("gets it back");
   if (changeOutputs([other], [], []).removed.length) throw new Error("nothing set up, nothing to remember");
   if (changeOutputs([headset, other], [other, headset], []).removed.length) throw new Error("a new order removes nothing");
+  // A second device of the same name, while Windows still lists the removed one, is not that one come back.
+  const second = changeOutputs([other], [other, { id: "c", name: "Headphones (8- Arctis)" }], gone.removed, ["a", "b", "c"]);
+  if (second.outputs[1].correction || second.removed[0]?.id !== "a") throw new Error("another device gets nobody's correction");
   if (dropRules([headset, other], "Mine")[0].presets?.main !== undefined || dropRules([headset], "Yours")[0].presets?.main !== "Mine") throw new Error("a deleted preset takes its rules along");
 }
 console.log("edits ok");
+
+// Issue #181: whose correction is it. Names as AutoEq and Windows write them.
+import { homeOf, isMeasuredOn } from "./devices.ts";
+import { correctionsHome } from "./store.ts";
+{
+  const g535 = "Headset Earphone (Logitech G535 Gaming Headset)", nova = "Headphones (7- Arctis Nova Pro Wireless)", speakers = "Speakers (Realtek(R) Audio)";
+  const cases: [string, string, boolean][] = [
+    ["Logitech G535 LIGHTSPEED", g535, true],
+    ["Logitech G535 LIGHTSPEED", "Headset Earphone (2- G535 Wireless Gaming Headset)", true],
+    ["SteelSeries Arctis Nova Pro Wireless", nova, true],
+    ["Sony WH-1000XM4", "Headphones (WH-1000XM4 Stereo)", true],
+    ["HyperX Cloud II Wireless", "Headset (HyperX Cloud II Wireless)", true],
+    ["HyperX Cloud II Wireless", "Headset (HyperX Cloud II)", false],
+    ["HyperX Cloud II", "Headset (HyperX Cloud III)", false],
+    ["SteelSeries Arctis Nova Pro", nova, false],
+    ["SteelSeries Arctis Nova Pro Wireless (wired)", nova, false],
+    ["Logitech G533", g535, false],
+    ["Razer G535", g535, false],
+    ["Logitech G535 LIGHTSPEED", speakers, false],
+    ["Sennheiser HD 560S", speakers, false],
+    ["Logitech Gaming Headset", "Headset (USB Gaming Headset)", false],
+    ["", "", false],
+  ];
+  for (const [correction, device, want] of cases) if (isMeasuredOn(correction, device) !== want) throw new Error(`"${correction}" on "${device}" should be ${want}`);
+  const both = [{ name: g535 }, { name: speakers }];
+  if (homeOf("Logitech G535 LIGHTSPEED", speakers, both) !== both[0]) throw new Error("the headset's, not the speakers'");
+  if (homeOf("Logitech G535 LIGHTSPEED", g535, both) || homeOf("Sennheiser HD 560S", speakers, both) || homeOf("Logitech G535 LIGHTSPEED", nova, both) || homeOf("Logitech G535 LIGHTSPEED", "Sluchátka (Realtek(R) Audio)", both)) throw new Error("its own output, an unknown model and other headphones keep it");
+
+  const c = (name: string, gainDb = 1, more = {}) => ({ name, preset: { preampDb: 0, bands: [{ kind: "peak" as const, fc: 1000, gainDb, q: 1 }] }, ...more });
+  const out = (name: string, correction?: ReturnType<typeof c>) => ({ id: name, name, correction });
+  const after = (outputs: ReturnType<typeof out>[], removed: ReturnType<typeof out>[] = []) => {
+    const once = correctionsHome({ outputs, removed });
+    if (correctionsHome(once) !== once) throw new Error("a second run changes nothing");
+    return [...once.outputs, ...once.removed].map((o) => (o.correction ? `${o.correction.name} ${o.correction.preset.bands[0].gainDb}` : "-")).join();
+  };
+  const wrong = c("Logitech G535 LIGHTSPEED"), own = c("Logitech G535 LIGHTSPEED", 2);
+  const is = (got: string, want: string, what: string) => { if (got !== want) throw new Error(`${what}: ${got}`); };
+  is(after([out(g535), out(speakers, wrong)]), "Logitech G535 LIGHTSPEED 1,-", "the headset gets it");
+  is(after([out(speakers, wrong), out(g535, own)]), "-,Logitech G535 LIGHTSPEED 2", "the headset keeps its own");
+  is(after([out(speakers, wrong)], [out(g535)]), "-,Logitech G535 LIGHTSPEED 1", "a headset taken off the list");
+  is(after([out(g535)], [out(speakers, wrong)]), "Logitech G535 LIGHTSPEED 1,-", "speakers taken off the list");
+  is(after([out(nova), out(speakers, wrong)]), "-,Logitech G535 LIGHTSPEED 1", "no output matches: it stays");
+  is(after([out(g535), out(speakers, c("Logitech G535 LIGHTSPEED", 1, { picked: true }))]), "-,Logitech G535 LIGHTSPEED 1", "picked for this output: it stays");
+  is(after([out(g535), out(speakers, c("Sennheiser HD 560S"))]), "-,Sennheiser HD 560S 1", "headphones in the speaker jack");
+  is(after([out(g535, own), out(nova, wrong)]), "Logitech G535 LIGHTSPEED 2,Logitech G535 LIGHTSPEED 1", "another headset keeps what it has");
+}
+console.log("correction's output ok");
 
 // Ear test: ISO 226 says a typical ear needs more level in the bass at 60 phon; the staircase closes in
 // on the level that sounds the same, a "same" ends a band at once, and a flat result makes a flat preset.
@@ -1308,6 +1361,8 @@ import type { Saved } from "./store.ts";
   if (JSON.stringify(onThisPc(next, mine)) !== JSON.stringify(mine)) throw new Error("a round trip changes nothing");
   const there = onThisPc(next, { ...fresh, agentToken: "other" });
   if (there.agentToken !== "other" || there.running || there.source !== null || there.updates.auto || there.library[0].name !== "Night") throw new Error("another PC keeps its own token, state and cable");
+  const older = importSettings(JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(text).settings, outputs: [{ id: "a", name: "Headset Earphone (Logitech G535 Gaming Headset)" }, { id: "b", name: "Speakers (Realtek(R) Audio)", correction: { name: "Logitech G535 LIGHTSPEED", preset: curve } }] } }));
+  if (older.outputs[0].correction?.name !== "Logitech G535 LIGHTSPEED" || older.outputs[1].correction) throw new Error("a file from before issue #181 brings no headset correction back to the speakers");
   if (settingsSummary(next) !== "2 presets, 1 headphone correction, 2 app rules, 2 outputs and 0 mics.") throw new Error(settingsSummary(next));
   const file = (change: object) => JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(text).settings, ...change } });
   if (importSettings(file({ library: [{ name: "Night", preset: curve }] })).library[0].compressor) throw new Error("a preset from before issue #138 stays without a compressor");

@@ -491,7 +491,6 @@ impl Dsp {
 
 enum Cmd {
     Plan(Option<Plan>),
-    Preset(Preset),
     Lost(u64),
     Look,
     Quit,
@@ -586,17 +585,6 @@ impl Engine {
                             continue; // a step of a dragged slider: nothing to open
                         }
                         down = None;
-                    }
-                    // A live edit belongs to the output that is playing, so it is still there when
-                    // audio moves away and comes back.
-                    Some(Cmd::Preset(preset)) => {
-                        if let (Some(p), Some((_, active))) = (&mut plan, &session) {
-                            if let Some(o) = p.outputs.iter_mut().find(|o| &o.id == active) {
-                                o.preset = preset.clone();
-                            }
-                        }
-                        dsp.eq.set(preset);
-                        continue;
                     }
                     Some(Cmd::Lost(g)) if g == live => {
                         let Some((_, on)) = session.take() else { continue };
@@ -752,11 +740,6 @@ impl Engine {
     pub fn looker(&self) -> impl Fn() + Send + Sync + Clone + 'static {
         let cmd = self.cmd.clone();
         move || drop(cmd.send(Cmd::Look))
-    }
-
-    /// Changes the EQ of the output that is playing, and remembers it for that output.
-    pub fn set_preset(&self, preset: Preset) {
-        let _ = self.cmd.send(Cmd::Preset(preset));
     }
 
     pub fn status(&self) -> Status {
@@ -1076,7 +1059,9 @@ mod tests {
         wait_for("headset first", || engine.status() == running("headset"));
         assert_eq!(engine.dsp.eq.get(), preset(1.0));
 
-        engine.set_preset(preset(1.5)); // the user tunes the headset
+        let mut tuned = plan(); // the user picks another correction for the headset
+        tuned.outputs[0].preset = preset(1.5);
+        engine.set_plan(Some(tuned));
         wait_for("live edit", || engine.dsp.eq.get() == preset(1.5));
 
         fake.off.lock().unwrap().insert("headset".into()); // headset switched off
@@ -1085,7 +1070,7 @@ mod tests {
 
         fake.off.lock().unwrap().clear(); // headset back on
         wait_for("back to the headset", || engine.status() == running("headset"));
-        assert_eq!(engine.dsp.eq.get(), preset(1.5), "the headset gets its tuned EQ back, not the plan's original");
+        assert_eq!(engine.dsp.eq.get(), preset(1.5), "the headset gets its own EQ back");
 
         // A better output that refuses to open must not cost the one that works.
         fake.off.lock().unwrap().insert("headset".into());

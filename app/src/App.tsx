@@ -6,7 +6,7 @@ import type { QuickState } from "./tray";
 import { hotkeysWith, pickKeys } from "./hotkeys";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
-import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isOurName, isVirtualDevice, lostNames, pickMic, playsPast, shortName, virtualChannels } from "./devices";
+import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, homeOf, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isOurName, isVirtualDevice, lostNames, pickMic, playsPast, shortName, virtualChannels } from "./devices";
 import { batteryBeside, batteryInFull, batteryOf, inDeviceName, isOff, lowBattery } from "./headset";
 import { BUILTIN, MIC_BUILTIN } from "./builtin";
 import { callerOf, createAgent } from "./agent";
@@ -436,9 +436,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     const look = setInterval(() => document.hidden || relist(), 5000);
     return () => clearInterval(look);
   }, [listing, relist]);
-  const idle = planned.filter((o) => o.id !== activeNow).map((o) => o.correction?.preset);
   // At a start the shell plays what played last before this page is up. That goes on until the devices are known.
-  const shape = running && listed && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${planned.map((o) => o.id).join("|")}|${JSON.stringify(idle)}` : null;
+  const shape = running && listed && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${JSON.stringify(planned.map((o) => [o.id, o.correction?.preset]))}` : null;
   const nothing = !shape && (!running || listed);
   useEffect(() => {
     const now = latest.current;
@@ -814,24 +813,21 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   }, [openApps, appPresets, assignments, testing, layout]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** For whatever waited (a download, a file being read): the page has moved on since the render it started in. */
-  const fresh = useRef({ now, activeId, presetsOf, loadPreset, soundOf });
-  fresh.current = { now, activeId, presetsOf, loadPreset, soundOf };
+  const fresh = useRef({ now, presetsOf, loadPreset, soundOf });
+  fresh.current = { now, presetsOf, loadPreset, soundOf };
   /** Counts the choices per output, so a download that comes in after another choice is dropped. */
   const corrections = useRef<Record<string, number>>({});
   const chooseCorrection = (outputId: string) => (corrections.current[outputId] = (corrections.current[outputId] ?? 0) + 1);
   const applyCorrection = (outputId: string, correction: SavedOutput["correction"]) => {
     chooseCorrection(outputId);
-    setOutputs((old) => old.map((o) => (o.id === outputId ? { ...o, correction } : o)));
-    if (outputId !== fresh.current.activeId) return;
-    plan.flush(); // a plan held back still has the old one in it
-    engine.setPreset(correction?.preset ?? FLAT);
+    setOutputs((old) => old.map((o) => (o.id === outputId ? { ...o, correction } : o))); // the plan takes it to the engine, by the output's id
   };
   /** False: another correction was chosen for that output meanwhile, or it was removed. */
   const downloadCorrection = async (outputId: string, entry: AutoEqEntry) => {
     const choice = chooseCorrection(outputId);
     const { preset } = await engine.parsePreset(await p.autoEq.fetchPreset(entry));
     if (choice !== corrections.current[outputId] || !fresh.current.now.outputs.some((o) => o.id === outputId)) return false;
-    applyCorrection(outputId, { name: entry.name, source: entry.source, path: entry.path, preset });
+    applyCorrection(outputId, { name: entry.name, source: entry.source, path: entry.path, preset, picked: true });
     return true;
   };
 
@@ -1035,11 +1031,14 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       return (await p.autoEq.index()).filter((e) => words.every((w) => e.name.toLowerCase().includes(w))).slice(0, 20).map((e) => e.name);
     },
     useCorrection: async (name) => {
-      if (!editing) return false;
-      if (name === null) return applyCorrection(editing.id, null), true;
+      if (!editing) return null;
+      if (name === null) return applyCorrection(editing.id, null), fullNameOf(editing.id);
       const entry = (await p.autoEq.index()).find((e) => e.name === name);
-      if (entry && !(await downloadCorrection(editing.id, entry))) throw new Error("not applied: another correction was chosen for that output meanwhile, or the output was removed");
-      return !!entry;
+      if (!entry) return null;
+      // The headset may be off and the speakers playing: its correction is not for them.
+      const { id } = homeOf(name, fullNameOf(editing.id), outputs) ?? editing;
+      if (!(await downloadCorrection(id, entry))) throw new Error("not applied: another correction was chosen for that output meanwhile, or the output was removed");
+      return fullNameOf(id);
     },
     mic: async () => {
       const list = (await p.mic.listMics().catch(() => [])).filter((d) => !isCable(d));
@@ -1603,7 +1602,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             refused={refusedOutputs}
             onSource={setSource}
             onOutputs={(next) => {
-              const change = changeOutputs(outputs, next, removed);
+              const change = changeOutputs(outputs, next, removed, devices.map((d) => d.id));
               setOutputs(change.outputs);
               setRemoved(change.removed);
               setCheckHidden(checkHidden.filter((name) => next.some((o) => hardwareName(o.name) === name)));

@@ -3,7 +3,6 @@
 //! first plan replaces this one, and mostly only retunes what already plays.
 
 use freeseries::engine::{Engine, Plan};
-use freeseries::eq::Preset;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Sender};
 use std::time::Duration;
@@ -32,13 +31,6 @@ impl Last {
             engine.dsp.set_bypass(self.bypass);
             engine.dsp.set_loud(self.loud);
             engine.set_plan(self.plan);
-        }
-    }
-
-    /// The page sends the playing output's EQ by itself, without a plan.
-    pub fn correct(&mut self, output: &str, preset: Preset) {
-        if let Some(o) = self.plan.iter_mut().flat_map(|p| &mut p.outputs).find(|o| o.id == output) {
-            o.preset = preset;
         }
     }
 }
@@ -179,16 +171,6 @@ mod tests {
             std::thread::yield_now();
         }
         assert_eq!(*opening.0.lock().unwrap(), [(0.0, true, true)]);
-    }
-
-    #[test]
-    fn a_new_correction_of_the_playing_output_is_kept() {
-        let mut last = Last { plan: plan(1.0), ..Last::default() };
-        let correction = Preset { preamp_db: -4.0, bands: vec![] };
-        last.correct("other", correction.clone());
-        assert_eq!(last.plan, plan(1.0));
-        last.correct("headset", correction.clone());
-        assert_eq!(last.plan.unwrap().outputs[0].preset, correction);
     }
 
     #[test]

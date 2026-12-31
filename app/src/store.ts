@@ -1,7 +1,7 @@
 import type { Compressor, LearnedRule, MicPitch, Preset } from "./api";
 import type { AgentUse } from "./agent.ts";
 import { BUILTIN, MERGED, OLD_FOOTSTEPS, RENAMED } from "./builtin.ts";
-import { isBroadcast, sameDevice } from "./devices.ts";
+import { homeOf, isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
 import type { DeviceIcon } from "./deviceicons.ts";
 import type { BatteryAlerts } from "./headset.ts";
@@ -32,8 +32,8 @@ export interface SavedOutput {
   icon?: DeviceIcon;
 }
 
-/** Several people measured the same model: `source` and `path` say which measurement this is. Missing before 2026-12-22. */
-export type Correction = NamedPreset & { source?: string; path?: string };
+/** Several people measured the same model: `source` and `path` say which measurement this is. Missing before 2026-12-22. `picked`: chosen for its output since issue #181, so it stays there whatever the output is. */
+export type Correction = NamedPreset & { source?: string; path?: string; picked?: true };
 
 /** The microphone path: which mic, whether it runs, and whether its background noise is removed. */
 export interface SavedMic {
@@ -336,12 +336,16 @@ export function pushUndo(steps: UndoStep[], sound: UndoStep["sound"], now: numbe
   return [...steps.slice(-99), { sound: { presetName: sound.presetName, preset: sound.preset, agent: sound.agent, compressor: sound.compressor, compressorWas: sound.compressorWas }, drafts, at: now, load }];
 }
 
-/** The list of outputs after the user changed it. What a removed one had set up is kept, and comes back with it. */
-export function changeOutputs(old: SavedOutput[], next: SavedOutput[], removed: SavedOutput[]): { outputs: SavedOutput[]; removed: SavedOutput[] } {
+/**
+ * The list of outputs after the user changed it. What a removed one had set up is kept, and comes back with it, also
+ * under a new id. One that Windows still lists (`listed`: the ids) is not back under another: that is a second device of the same name.
+ */
+export function changeOutputs(old: SavedOutput[], next: SavedOutput[], removed: SavedOutput[], listed: string[] = []): { outputs: SavedOutput[]; removed: SavedOutput[] } {
   const gone = old.filter((o) => !next.some((n) => n.id === o.id) && (o.correction || o.earTest || o.icon || Object.keys(o.presets ?? {}).length > 0));
-  let kept = [...removed.filter((r) => !gone.some((g) => sameDevice(g.name, r.name))), ...gone];
+  const isBack = (r: SavedOutput, now: SavedOutput) => r.id === now.id || (!listed.includes(r.id) && sameDevice(r.name, now.name));
+  let kept = [...removed.filter((r) => !gone.some((g) => isBack(r, g))), ...gone];
   const outputs = next.map((n) => {
-    const before = old.some((o) => o.id === n.id) ? undefined : (kept.find((r) => r.id === n.id) ?? kept.find((r) => sameDevice(r.name, n.name)));
+    const before = old.some((o) => o.id === n.id) ? undefined : (kept.find((r) => r.id === n.id) ?? kept.find((r) => isBack(r, n)));
     if (!before) return n;
     kept = kept.filter((r) => r !== before);
     return { ...before, id: n.id, name: n.name };
@@ -678,6 +682,22 @@ export function mergeBuiltins<T extends PresetLinks & Pick<Saved, "library" | "d
   return { ...saved, ...links, channels: Object.fromEntries(Object.entries(saved.channels).map(([key, c]) => [key, channel(c)])), deleted };
 }
 
+/**
+ * Settings from before issue #181, where the correction of a headset in the list could sit on another output, such as
+ * the speakers: it goes to the headset, unless that has one already. One whose headset isn't in the list, and one that
+ * was `picked` for its output, stays. A second run changes nothing.
+ */
+export function correctionsHome<T extends Pick<Saved, "outputs" | "removed">>(saved: T): T {
+  const all = [...saved.outputs, ...saved.removed];
+  const moves = all.flatMap((from) => {
+    const home = from.correction && !from.correction.picked && homeOf(from.correction.name, from.name, all);
+    return home ? [{ from, home }] : [];
+  });
+  if (!moves.length) return saved;
+  const put = (o: SavedOutput): SavedOutput => ({ ...o, correction: (moves.some((m) => m.from === o) ? null : o.correction) ?? moves.find((m) => m.home === o)?.from.correction });
+  return { ...saved, outputs: saved.outputs.map(put), removed: saved.removed.map(put) };
+}
+
 /** Copies unreadable settings to a key of their own. An earlier copy is never replaced, and loading twice makes one copy. */
 function setAside(key: string): Unreadable {
   try {
@@ -697,7 +717,7 @@ function current(stored: Record<string, any>): Saved {
   const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
   // Before issue #82 there was only the 20 % level, and a list of names.
   if (Array.isArray(raw.lowTold)) raw.lowTold = Object.fromEntries(raw.lowTold.map((name) => [name, 20]));
-  return mergeBuiltins(meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] })));
+  return correctionsHome(mergeBuiltins(meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] }))));
 }
 
 /** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, and who used it last, whether it may look for new versions online, and where unreadable settings were put. */
