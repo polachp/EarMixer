@@ -16,6 +16,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 - `chat-noise-migrate` loads Chat settings from before the switch: a strength is on, 0 is off and switches on at 100 %.
 - `save-drag` (issue #123): how often a fader drag is saved and sent to the engine, and that its last step always is.
 - `fader-still` (issue #171): each fader dragged to 0 dB, to −∞ and back at 1040x700 and 860x600, also at 150 % scaling: nothing in the strips moves and the volume follows the pointer. An app that comes or goes, or a notice, leaves the faders where they are.
+- `fader-headset` (issue #186): the headset goes off in the middle of a drag of the Output's slider, and comes back: its battery goes and comes, the strip names only the output in use, and nothing in it moves. "mic muted" is in `fader-still`: only while that headset plays.
 - `fader-scale` (issue #179): the cap pulled to a mark of the scale gives that volume and the meter spans the same scale, at five sizes, also at 150 %; the marks stay apart. A saved −80 dB stands near the left end and is not changed by showing it; arrows, Page Up and Down, Home, End and the double-click.
 - `apps-fail` (issue #123): the notice about the app list goes away once the list works again.
 - `unfocused` (issue #114): without the focus the meters and the EQ page's analyser ask for about 10 frames a second, and for the 20 to 50 they paint again once it is back. The driver gives every page the focus, so the journey overrides `document.hasFocus`.

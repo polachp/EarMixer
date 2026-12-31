@@ -871,6 +871,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(poll);
   }, [askWindows, audioOn]);
 
+  /** The mic of the headset this output or mic is on is muted, and the headset is on. */
+  const mutedOn = (name: string | null | undefined) => !!headset?.online && !!headset.micMuted && !!headset.model && !!name?.includes(inDeviceName(headset.model));
+
   /** What the app knows about the sound by itself. Whether any of it is wrong is decided in findings.ts. */
   const facts: Facts = {
     devices, mics, virtual, outputs: outputs.map((o) => o.id), output: listening ?? null, status, refused: refusedOutputs, outputOff, defaultId, disabled, outputFader, bypass: eqOff,
@@ -880,7 +883,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       const own = channels.find((c) => c.device.id === id) ? fullNameOf(id).replace(/ \(.*\)$/, "") : null; // "EarShotMixer Media", not its driver
       return mic ? shortName(mic.name, mics) : own || nameOf(id);
     },
-    mic: { on: mic.on, cable: !!cable, name: micName ? shortName(micName, mics) : null, off: micOff, error: mic.on ? micStatus.error : null, muted: !!headset?.online && !!headset.micMuted && !!headset.model && !!micName?.includes(inDeviceName(headset.model)) },
+    mic: { on: mic.on, cable: !!cable, name: micName ? shortName(micName, mics) : null, off: micOff, error: mic.on ? micStatus.error : null, muted: mutedOn(micName) },
   };
   const seen = findings(facts);
   const alertText = seen.find((k) => k.alert)?.title;
@@ -1078,7 +1081,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     const known = [...headsets.map((h) => h.name), ...learned.map((l) => l.outputName)];
     return headset && name && ["headset", "headphones", "earbuds"].includes(iconOf({ name, icon: o.icon }, "output")) && !known.some((k) => name.includes(k)) && !checkHidden.includes(hardwareName(name));
   });
-  /** The headset's battery beside what is playing, or that it is off while something else plays. */
+  /** The battery of the headset that plays, while it is on. */
   const battery = batteryBeside(outputRail, activeId ?? editing?.id);
   const statusHead = outputOff ? "Headset off" : status.state === "running" ? (eqOff ? "Playing, EQ off" : backOn && fullNameOf(status.output).includes(backOn) ? "Back on" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
   const statusLine = outputOff ? nameOf(listening!) : status.state === "running" ? nameOf(status.output) : status.state === "reconnecting" ? status.error : !virtual ? "Finish setup" : outputs.length ? "Press Start in Devices" : "Pick your outputs to start";
@@ -1247,10 +1250,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
           <span className="cap">
             <span className={`status-dot is-${outputOff ? "stopped" : status.state === "running" && eqOff ? "bypassed" : status.state}`} />
             {statusHead}
-            {status.state === "running" && battery && battery.battery.kind !== "off" && <BatteryChip battery={battery.battery} device={battery.device.name} />}
+            {status.state === "running" && battery && <BatteryChip battery={battery.battery} device={battery.device.name} />}
           </span>
           <b className={status.state === "running" || outputOff ? "status-device" : undefined}>{statusLine}</b>
-          {status.state === "running" && !outputOff && battery?.battery.kind === "off" && <BatteryChip battery={battery.battery} device={battery.device.name} away />}
         </StatusBlock>
         {/* The voice has a state of its own: it goes out whether or not anything is playing. */}
         {mic.on && cable && (
@@ -1412,9 +1414,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
           <Mixer
             apps={p.apps}
             levels={pageLevels}
-            output={editing && { name: nameOf(activeId ?? editing.id), fullName: fullNameOf(activeId ?? editing.id), correction: editing.correction ?? null, playing: activeId !== undefined }}
+            output={editing && { name: nameOf(activeId ?? editing.id), fullName: fullNameOf(activeId ?? editing.id), correction: editing.correction ?? null, playing: activeId !== undefined, off: outputOff }}
             battery={battery}
-            micMuted={!!headset?.online && !!headset.micMuted && battery?.device.id === (activeId ?? editing?.id)}
+            micMuted={!!editing && mutedOn(fullNameOf(activeId ?? editing.id))}
             channels={channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, device: c.device.name.replace(/ \(.*\)$/, ""), ...(mixer[c.key] ?? DEFAULT_CHANNEL) }))} // the name to look for in an app's device list
             balance={balance}
             outputFader={outputFader}

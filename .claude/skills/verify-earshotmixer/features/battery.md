@@ -4,10 +4,10 @@ See the headset's battery wherever its name is, and have the sound and the mic m
 
 ## Sub-features
 
-- `battery`: the chip in the sidebar, Devices, Mic and the Mixer: 72 %, 18 % (amber), charging, off while the sound plays elsewhere, "Back on".
+- `battery`: the chip in the sidebar, Devices, Mic and the Mixer: 72 %, 18 % (amber), charging, "Back on"; off (issue #186) only in the headset's own row, with nothing of it beside the output that plays instead.
 - `battery-flyout`: the same states in the quick controls.
 - `battery-bar`: the bar under the headset's icon at 100, 40 and 15 % and the bolt while charging: sidebar, Devices, Mic, flyout, widget (no widget for charging).
-- `headset-off-selected`: switching off, so the headset stays the one in use while it is off: "Headset off" and nothing green, on the same surfaces.
+- `headset-off-selected`: switching off, so the headset stays the one in use while it is off: "Headset off" and nothing green, on the same surfaces and in the Mixer's Output strip.
 - `headset-off`: the output and the mic move separately, each only when the headset is ahead in its own list, and neither with switching off, which is one setting for both.
 - `headset-off-mic`: settings from when the mic had a switch of its own, off: the mic moves with the output and comes back.
 - `headset-off-lost` (issue #117): its receiver stops answering while it is off: it stays off, for the sound and the mic, until it says it is on.

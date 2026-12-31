@@ -1219,3 +1219,14 @@ Checked: every copied form read back with a made-up token (`npm run check`), Cla
 - **An agent that asks for an old name** gets the preset, retired names included, and is answered with the new one (`findNamed`). One's own preset of that name comes first, and a deleted one isn't found.
 
 Checked on the mock backend, silent: `check.ps1` (every old name, loaded twice) and all journeys. **Not checked:** the installed app and its WebView2 with real settings, the real MCP endpoint, a screen reader.
+
+## Battery of a headset only while it is on (issue #186, 2026-12-31)
+
+The Mixer's Output strip said "G535 is off" with a crossed battery while the speakers played. What stands beside the output in use now belongs to that output alone:
+
+- **Battery:** shown only while the headset plays and is on, in the Output strip, the sidebar and the quick controls (one rule, `batteryBeside` in `headset.ts`). "Off" stays in the headset's own row in Devices and Mic, and its icon stays struck out. The tray icon and its menu show no battery.
+- **No line of its own in the strip:** the battery moved to the right of "Output", "mic muted" to the right of the device's name. Nothing in the strip moves when the headset goes on or off or its mic is muted, also in the middle of a drag.
+- **"mic muted"** is now said for the headset whose mic it is. Before, it was enough that the output in use had a battery, so a second headset read by the guided check could have got it.
+- **Nothing else to play on:** the strip still names the headset, since it is the output in use, under "Headset off" instead of "Output".
+
+Checked on the mock backend, silent: `check.ps1` and the journeys (new: `fader-headset`). `flyout-8` is unstable under load, on main too; the cause is not found. **Not checked:** the installed app and its WebView2, a real headset switched off and on, two headsets at once.

@@ -1220,21 +1220,20 @@ function CorrectionPicker(p: { autoEq: AutoEqApi; current: Correction | null; /*
 
 /**
  * A headset's battery: the mark and the figure, amber when low, a bolt while charging, struck out when off.
- * `away`: it stands under another device, so it says whose it is.
  */
-export function BatteryChip(p: { battery: Battery; device: string; away?: boolean }) {
+export function BatteryChip(p: { battery: Battery; device: string }) {
   const b = p.battery;
   const words = batteryWords(b);
   const title = batteryLabel(p.device, b);
   return (
-    <span className={`battery is-${b.kind}${b.kind === "level" && b.low ? " is-low" : ""}${p.away ? " battery-away" : ""}`} role="img" aria-label={title} title={title}>
+    <span className={`battery is-${b.kind}${b.kind === "level" && b.low ? " is-low" : ""}`} role="img" aria-label={title} title={title}>
       <svg viewBox="0 0 20 12" aria-hidden="true">
         <path d="M3 1.5h12A1.5 1.5 0 0 1 16.5 3v6a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5zM18.5 4.5v3" />
         {b.kind === "level" && <rect x="3.5" y="3.5" width={Math.max(1, (b.percent / 100) * 11)} height="5" rx="0.5" />}
         {b.kind === "charging" && <path className="battery-bolt" d="M9.8 2.8 6.6 6.5h4.8L8.2 9.2" />}
         {b.kind === "off" && <path d="M5.5 8.5l7-5" />}
       </svg>
-      <span>{p.away ? `${p.device} is off` : words}</span>
+      <span>{words}</span>
     </span>
   );
 }
@@ -2690,8 +2689,8 @@ export function Mixer(p: {
   apps: AppsApi;
   levels(): Promise<Record<string, number>>;
   channels: Strip[];
-  output: { name: string; fullName: string; correction: NamedPreset | null; playing: boolean } | undefined;
-  /** The battery of the output's headset, or of one that is off while something else plays. */
+  output: { name: string; fullName: string; correction: NamedPreset | null; playing: boolean; /** A headset that is switched off, with nothing else to play on. */ off: boolean } | undefined;
+  /** The battery of the output's headset, while it is on. */
   battery: { device: RailDevice; battery: Battery } | null;
   /** The output's headset is on and its mic is muted. */
   micMuted: boolean;
@@ -2990,16 +2989,14 @@ export function Mixer(p: {
           <section className={`strip-col strip-out${p.outputFader.muted ? " is-muted" : ""}`} aria-label="Output">
             <h2 className="strip-plate">
               <button onClick={p.onDevices} title="Open Devices">
-                <span>{p.output.playing ? "Output" : "Stopped"}</span>
-                <small title={p.output.fullName}>{p.output.name}</small>
-              </button>
-              {(p.battery || p.micMuted) && (
-                <small>
-                  {p.battery && <BatteryChip battery={p.battery.battery} device={p.battery.device.name} away={p.battery.battery.kind === "off" && p.battery.device.name !== p.output.name} />}
-                  {p.battery && p.micMuted && ", "}
-                  {p.micMuted && "mic muted"}
+                <span>{p.output.off ? "Headset off" : p.output.playing ? "Output" : "Stopped"}</span>
+                {/* On the lines that are always there: nothing moves under a drag when the headset goes on or off. */}
+                {p.battery && <BatteryChip battery={p.battery.battery} device={p.battery.device.name} />}
+                <small className="strip-device" title={p.output.fullName}>
+                  <span>{p.output.name}</span>
+                  {p.micMuted && <span> mic muted</span>}
                 </small>
-              )}
+              </button>
             </h2>
             <div className="strip-eq">
               <button className="eq-thumb-button" onClick={p.onOutput} title="The headphone correction for this output. Change it in Devices." aria-label="Headphone correction">
