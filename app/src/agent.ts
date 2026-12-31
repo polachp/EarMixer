@@ -615,6 +615,38 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
   }
 }
 
+/** The last request that got past the token. `at` in ms, 0 is never; `client` is empty when it can't be told who asked. */
+export interface AgentUse { at: number; client: string }
+
+/** Only for display, and text from outside: one line, no invisible or direction-changing characters, 40 at most. */
+const shownName = (said: unknown) => (typeof said === "string" ? [...said.replace(/[\p{C}\p{Z}]+/gu, " ").trim()].slice(0, 40).join("").trim() : "");
+
+/**
+ * Who sent this message. A client says its name in `initialize` (Claude Code also in the probe before it, under `_meta`);
+ * what follows carries none. So a later request gets the name only while one client has been heard: with two, or one
+ * that never said it, it can't be told whose it is. `heard` holds the names since the app started, "" for no name.
+ */
+export function callerOf(message: string, heard: Set<string>): string {
+  let request: any;
+  try {
+    request = JSON.parse(message);
+  } catch {} // not JSON: somebody without a name
+  const params = request?.params;
+  const info = params?.clientInfo ?? params?._meta?.["io.modelcontextprotocol/clientInfo"];
+  const said = shownName(info?.title) || shownName(info?.name);
+  if (heard.size < 2 && (info || request?.method === "initialize" || !heard.size)) heard.add(said);
+  return said || (heard.size === 1 ? [...heard][0] : "");
+}
+
+/** The state line in Settings. Never that somebody is connected: requests are separate, there is no session. */
+export function lastUsed({ at, client }: AgentUse, now: number): string {
+  if (!at) return "Nobody has used it yet";
+  const minutes = Math.floor((now - at) / 60_000);
+  const days = Math.floor(minutes / 1440);
+  const ago = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : days < 1 ? `${Math.floor(minutes / 60)} h ago` : `${days} day${days === 1 ? "" : "s"} ago`;
+  return client ? `Last used by ${client}, ${ago}` : `Last used ${ago}`;
+}
+
 /** Answers one JSON-RPC message. Null: it was a notification, there is nothing to say. */
 export function createAgent(host: AgentHost, version: string): (message: string) => Promise<string | null> {
   return async (message) => {

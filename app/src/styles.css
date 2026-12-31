@@ -3884,6 +3884,28 @@ li.row > .row-title:has(> small) {
   color: var(--ink);
 }
 
+/* InfoTip on a piece of text instead of the "i". */
+.tip-text {
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline dotted var(--faint);
+  text-underline-offset: 3px;
+}
+
+.tip-text:hover,
+.tip-text[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.tip-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* In the top layer, placed by InfoTip under or over its button. */
 .info-tip {
   position: fixed;

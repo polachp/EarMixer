@@ -9,7 +9,7 @@ import { iconOf } from "./deviceicons";
 import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isOurName, isVirtualDevice, lostNames, pickMic, playsPast, shortName, virtualChannels } from "./devices";
 import { batteryBeside, batteryInFull, batteryOf, inDeviceName, isOff, lowBattery } from "./headset";
 import { BUILTIN, MIC_BUILTIN } from "./builtin";
-import { createAgent } from "./agent";
+import { callerOf, createAgent } from "./agent";
 import { shareLevels } from "./headroom";
 import { HeadsetCheck } from "./HeadsetCheck";
 import { Troubleshoot } from "./Troubleshoot";
@@ -166,6 +166,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const hasPlugin = (name: string) => withPlugin.some((w) => name.includes(w));
   const [agentOn, setAgentOn] = useState(saved.agent);
   const [agentToken, setAgentToken] = useState(saved.agentToken);
+  const [agentUsed, setAgentUsed] = useState(saved.agentUsed);
+  const agentsHeard = useRef(new Set<string>());
   const [updates, setUpdates] = useState(saved.updates);
   const [updateCheck, setUpdateCheck] = useState<"checking" | "failed" | null>(null);
   const [about, setAbout] = useState<About>();
@@ -198,10 +200,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(poll);
   }, [engine]);
 
-  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, graph, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
+  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, graph, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, agentUsed, mic, updates, unreadable };
   useEffect(
     () => settings.saveSoon(now),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, graph, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, mic, updates, unreadable],
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, graph, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, agentUsed, mic, updates, unreadable],
   );
 
   const [plan] = useState(() => spaced(PLAN_MS, (next: Plan | null) => void engine.setPlan(next)));
@@ -1031,6 +1033,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   useEffect(() => {
     const version = p.info.about().then((a) => a.version, () => "unknown");
     const answer = async (message: string) => {
+      setAgentUsed({ at: Date.now(), client: callerOf(message, agentsHeard.current) }); // agent.rs lets only the token's holders get here
       const known = await version; // before the state is looked at, not after
       return createAgent(agentHost.current, known)(message);
     };
@@ -1461,7 +1464,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             onHotkey={(action, keys) => setHotkeyKeys({ ...hotkeyKeys, [action]: keys })}
             widget={widget.on}
             onWidget={(on) => setWidget({ ...widget, on })}
-            agent={{ on: agentOn, url: agentUrl, token: agentToken, error: agentError }}
+            agent={{ on: agentOn, url: agentUrl, token: agentToken, error: agentError, used: agentUsed }}
             onAgent={(on) => {
               if (on && !agentToken) setAgentToken(crypto.randomUUID().replace(/-/g, ""));
               setAgentOn(on);

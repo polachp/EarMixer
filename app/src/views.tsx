@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, Snapshot, StartupApi, Status } from "./api";
+import { lastUsed } from "./agent";
+import type { AgentUse } from "./agent";
 import { CABLE_FAILED, unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, peakDb, totalGainDb } from "./eqmath";
@@ -2004,6 +2006,16 @@ function SettingsFile(p: Pick<Parameters<typeof Settings>[0], "settings" | "impo
   );
 }
 
+/** When an agent last asked something. On its own clock, so the minutes go on while the page is open. */
+function LastUsed(p: { used: AgentUse }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const clock = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(clock);
+  }, []);
+  return <small>{lastUsed(p.used, now)}</small>;
+}
+
 export function Settings(p: {
   startup: StartupApi;
   about: About | undefined;
@@ -2023,7 +2035,7 @@ export function Settings(p: {
   onHotkey(action: HotkeyAction, keys: string): void;
   widget: boolean;
   onWidget(on: boolean): void;
-  agent: { on: boolean; url: string | null; token: string; error: string | undefined };
+  agent: { on: boolean; url: string | null; token: string; error: string | undefined; used: AgentUse };
   onAgent(enabled: boolean): void;
   settings: Saved;
   /** The file the settings were just imported from. */
@@ -2172,13 +2184,28 @@ export function Settings(p: {
         </li>
         {connect && (
           <li className="row">
-            <span className="row-title">Connect Claude Code</span>
+            <span className="row-title">
+              Connect Claude Code
+              <LastUsed used={p.agent.used} />
+            </span>
             <button className="button" onClick={() => navigator.clipboard.writeText(connect).then(() => (setCopied(true), setTimeout(() => setCopied(false), 2000)))}>
               {copied ? "Copied" : "Copy command"}
             </button>
           </li>
         )}
       </ul>
+      {p.agent.url && (
+        <div className="hint hint-below">
+          Try:{" "}
+          <InfoTip text={'"Make footsteps easier to hear in Tarkov."'}>
+            <ul className="tip-list">
+              <li>Make everyone in Chat equally loud.</li>
+              <li>My voice sounds dull in Discord. Listen to it and fix it.</li>
+              <li>Let me compare two presets blind and tell me which one I picked.</li>
+            </ul>
+          </InfoTip>
+        </div>
+      )}
       {p.agent.url && (
         <p className="hint hint-below">
           Any other MCP client: <span className="row-selectable">{p.agent.url}</span> with the header <span className="row-selectable">Authorization: Bearer {p.agent.token}</span>
@@ -3361,9 +3388,9 @@ export function DemoRow(p: { sounds: DemoSound[]; picked: string; playing: boole
 /**
  * A round "i" after a heading, with a popover that explains it. It opens on hover, on a click (which keeps it open)
  * and from the keyboard; moving off it (unless clicked), Escape or a click elsewhere closes it. Its Escape is its own,
- * so it never also cancels the voice setup. It sits in the top layer, so a scrolled page or the window's edge can't cut it.
+ * so it never also cancels the voice setup. With `text`, that text is the button, in place of the "i". It sits in the top layer, so a scrolled page or the window's edge can't cut it.
  */
-export function InfoTip(p: { label: string; children: React.ReactNode }) {
+export function InfoTip(p: ({ label: string; text?: undefined } | { label?: undefined; text: string }) & { children: React.ReactNode }) {
   const [open, setOpen] = useState<false | "hover" | "pinned">(false);
   const button = useRef<HTMLButtonElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -3404,15 +3431,16 @@ export function InfoTip(p: { label: string; children: React.ReactNode }) {
       <button
         ref={button}
         type="button"
-        className="info-button"
+        className={p.text ? "tip-text" : "info-button"}
         aria-label={p.label}
+        aria-describedby={p.text && id}
         aria-expanded={!!open}
         aria-controls={id}
         onClick={() => setOpen((o) => (o === "pinned" ? false : "pinned"))}
         onPointerEnter={() => setOpen((o) => o || "hover")}
         onPointerLeave={() => setOpen((o) => (o === "hover" ? false : o))}
       >
-        i
+        {p.text ?? "i"}
       </button>
       <div ref={tip} id={id} popover="manual" role="tooltip" className="info-tip">
         {p.children}

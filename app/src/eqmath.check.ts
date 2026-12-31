@@ -320,7 +320,7 @@ const loud = { ...DEFAULT_COMPRESSOR, on: true, makeupDb: 8 };
 }
 
 // The agent's door: MCP handshake, tool listing, a checked and clamped set_eq with its automatic preamp.
-import { createAgent, toPreset } from "./agent.ts";
+import { callerOf, createAgent, lastUsed, toPreset } from "./agent.ts";
 import type { AgentHost } from "./agent.ts";
 const applied: { channel: string; name: string; preset: ReturnType<typeof toPreset> }[] = [];
 const saved: { name: string; preset: ReturnType<typeof toPreset>; compressor?: typeof DEFAULT_COMPRESSOR }[] = [];
@@ -369,6 +369,31 @@ if ((await rpc("notifications/initialized", undefined, true)) !== null) throw ne
 if ((await rpc("tools/list")).result.tools.length !== 19) throw new Error("nineteen tools");
 if ((await rpc("nope")).error.code !== -32601) throw new Error("unknown method");
 if ((await rpc("tools/call", { name: "nope" })).error.code !== -32602) throw new Error("unknown tool");
+
+// Issue #160: who asked last. A name counts for later requests only while nobody else has been heard.
+{
+  const hi = (clientInfo?: unknown) => JSON.stringify({ id: 1, method: "initialize", params: { clientInfo } });
+  const probe = JSON.stringify({ id: 0, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/clientInfo": { name: "claude-code", title: "Claude Code" } } } });
+  const later = JSON.stringify({ id: 2, method: "tools/list" });
+  const claude = hi({ name: "claude-code", title: "Claude Code" });
+  const names = (...messages: string[]) => { const heard = new Set<string>(); return messages.map((m) => callerOf(m, heard)).join("|"); };
+  const said = (name: unknown) => names(hi({ name }));
+  const cases: [string, string][] = [
+    [names(probe, claude, later, claude, later), "Claude Code|Claude Code|Claude Code|Claude Code|Claude Code"],
+    [names(claude, later, hi({ name: "other" }), later, claude, later), "Claude Code|Claude Code|other||Claude Code|"],
+    [names(later, claude, later), "|Claude Code|"], // the first one was there before the app restarted
+    [names(claude, hi(), later), "Claude Code||"],
+    [names("{", "null", "[]", '"x"'), "|||"],
+    [said("x".repeat(500)), "x".repeat(40)],
+    [said(" a\n\u202Eb\u0000\u200B c "), "a b c"],
+    [said({ a: 1 }) + said(7) + said(null), ""],
+  ];
+  for (const [got, want] of cases) if (got !== want) throw new Error(`who asked: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+  const min = 60_000;
+  const line = (ago: number, client = "") => lastUsed({ at: 1e12, client }, 1e12 + ago);
+  const lines = [lastUsed({ at: 0, client: "" }, 1e12), line(2 * min, "Claude Code"), line(2 * min), line(-5), line(min - 1), line(59 * min), line(60 * min), line(1440 * min), line(2880 * min)].join("|");
+  if (lines !== "Nobody has used it yet|Last used by Claude Code, 2 min ago|Last used 2 min ago|Last used just now|Last used just now|Last used 59 min ago|Last used 1 h ago|Last used 1 day ago|Last used 2 days ago") throw new Error(`state line: ${lines}`);
+}
 
 const set = await rpc("tools/call", { name: "set_eq", arguments: { channel: "game", name: "Test", bands: [{ type: "peak", fc: 3000, gain_db: 4 }, { type: "peak", fc: 5, gain_db: -40, q: 99 }, { type: "high_shelf", fc: 9000, gain_db: -2 }] } });
 if (set.result.isError) throw new Error(`set_eq: ${set.result.content[0].text}`);
@@ -1133,13 +1158,13 @@ import type { Saved } from "./store.ts";
   else delete (globalThis as { localStorage?: unknown }).localStorage;
   const curve = { preampDb: -2, bands: [{ kind: "peak" as const, fc: 1000, gainDb: 3, q: 1 }] };
   const mine: Saved = {
-    ...fresh, source: "cable", running: true, agent: true, agentToken: "secret", updates: { auto: true, checked: 5, latest: "9.0.0" }, library: [{ name: "Night", preset: curve, compressor: loud }], mic: { ...fresh.mic, presetName: "Podcast", eq: { ...curve, preampDb: 0 }, library: [{ name: "Podcast", preset: { ...curve, preampDb: 0 } }] },
+    ...fresh, source: "cable", running: true, agent: true, agentToken: "secret", agentUsed: { at: 5, client: "Claude Code" }, updates: { auto: true, checked: 5, latest: "9.0.0" }, library: [{ name: "Night", preset: curve, compressor: loud }], mic: { ...fresh.mic, presetName: "Podcast", eq: { ...curve, preampDb: 0 }, library: [{ name: "Podcast", preset: { ...curve, preampDb: 0 } }] },
     outputs: [{ id: "a", name: "A", correction: { name: "HD 560S", preset: curve }, presets: { main: "Night" } }, { id: "b", name: "B" }],
     channels: { main: { volume: 0.5, muted: false, presetName: "Night", preset: curve } }, assignments: { Discord: "chat" }, appPresets: { Discord: "Night", cs2: "Night" },
     held: { main: [{ app: "cs2", preset: "Night", before: { presetName: "Flat", preset: fresh.mic.eq } }] },
   };
   const text = exportSettings(mine);
-  if (/secret|agentToken|"running"|"source"|"updates"/.test(text)) throw new Error("the token and this PC's own state stay out of the file");
+  if (/secret|agentToken|agentUsed|"running"|"source"|"updates"/.test(text)) throw new Error("the token and this PC's own state stay out of the file");
   const next = importSettings(text);
   if (JSON.stringify(onThisPc(next, mine)) !== JSON.stringify(mine)) throw new Error("a round trip changes nothing");
   const there = onThisPc(next, { ...fresh, agentToken: "other" });

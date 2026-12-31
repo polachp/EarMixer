@@ -264,7 +264,7 @@ Tonal, with one shadow. Depth is four steps of tone (Rail, Ground, Surface, Rais
 ### Shadow Vocabulary
 - **Popover** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.55)`): the preset popover and the explainer.
 
-The explainer (`InfoTip`): an 18px round "i" (Line 3 ring, Dim, an italic serif "i"; Ink on hover or while open) right after a heading, with 7px more to hit around it. It opens a 270px popover in the top layer (Popover fill, Line 2 border, 10px radius, 12px 14px padding, 12px text), under the button or over it when there is no room, kept 8px inside the window. Hover opens it, a click keeps it open, Escape or a click elsewhere closes it. For the compressor it holds one sentence and two rows: a name, a grey "before" bar over a white "after" bar (-60 to 0 dBFS), and the change in whole dB.
+The explainer (`InfoTip`): an 18px round "i" (Line 3 ring, Dim, an italic serif "i"; Ink on hover or while open) right after a heading, with 7px more to hit around it. It opens a 270px popover in the top layer (Popover fill, Line 2 border, 10px radius, 12px 14px padding, 12px text), under the button or over it when there is no room, kept 8px inside the window. Hover opens it, a click keeps it open, Escape or a click elsewhere closes it. A piece of text can be the button instead of the "i", with a dotted Faint underline (the example prompt in Settings). For the compressor it holds one sentence and two rows: a name, a grey "before" bar over a white "after" bar (-60 to 0 dBFS), and the change in whole dB.
 - **Thumb** (`box-shadow: 0 1px 3px rgb(0 0 0 / 0.5)`): slider thumbs and fader caps, so they read as grabbable.
 - **Drop rule** (`box-shadow: inset 0 2px 0 var(--ink)`, top or bottom): a row drop target while reordering. A marker, not elevation.
 

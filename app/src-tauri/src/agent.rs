@@ -199,9 +199,12 @@ fn respond(request: &Request, port: u16, token: &str, handler: &dyn Handler) -> 
 mod tests {
     use super::*;
 
-    struct Echo;
+    /// Counts what gets through: the UI shows each of those as a use (issue #160).
+    #[derive(Default)]
+    struct Echo(std::sync::atomic::AtomicUsize);
     impl Handler for Echo {
         fn handle(&self, message: String) -> Reply {
+            self.0.fetch_add(1, Ordering::Relaxed);
             if message.contains("\"id\"") { Reply::Json(message) } else { Reply::Accepted }
         }
     }
@@ -220,7 +223,8 @@ mod tests {
 
     #[test]
     fn answers_the_token_holder_and_nobody_else() {
-        let server = Server::start(0, "secret".into(), Arc::new(Echo)).unwrap();
+        let echo = Arc::new(Echo::default());
+        let server = Server::start(0, "secret".into(), echo.clone()).unwrap();
         let port = server.port;
         let auth = "Authorization: Bearer secret\r\n";
         let request = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
@@ -239,8 +243,10 @@ mod tests {
         assert!(ask(port, format!("GET /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}\r\n")).starts_with("HTTP/1.1 405"));
         assert!(ask(port, format!("POST /other HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}\r\n")).starts_with("HTTP/1.1 404"));
 
+        assert_eq!(echo.0.load(Ordering::Relaxed), 3, "a refused request never counts as a use");
+
         drop(server);
-        let again = Server::start(port, "secret".into(), Arc::new(Echo));
+        let again = Server::start(port, "secret".into(), echo);
         assert!(again.is_ok(), "a dropped server frees its port at once");
     }
 }
