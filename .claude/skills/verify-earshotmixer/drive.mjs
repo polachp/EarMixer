@@ -160,7 +160,10 @@ const openPage = async () => {
       await mouse("mouseMoved", p);
       await mouse("mouseWheel", p, { deltaX: 0, deltaY: Number(dy) });
     },
-    type: (text) => send("Input.insertText", { text }),
+    async type(text) {
+      await js("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))"); // a field selects its text a frame after the click
+      await send("Input.insertText", { text });
+    },
     async key(combo) {
       const parts = combo.split("+"), key = parts.pop();
       const modifiers = (parts.includes("Alt") && 1) + (parts.includes("Ctrl") && 2) + (parts.includes("Shift") && 8);

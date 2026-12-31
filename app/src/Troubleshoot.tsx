@@ -30,6 +30,8 @@ const SYMPTOMS: { title: string; short: string; steps: string[] }[] = [
 
 export function Troubleshoot(p: {
   facts: Facts;
+  /** The built-in presets that were deleted: a game's own advice is for its preset. */
+  deleted: string[];
   /** Reads Windows. `level` and `voice` are for this page to measure. */
   onAsk(): Promise<Omit<Asked, "level" | "voice">>;
   levels(): Promise<LevelsNow>;
@@ -260,7 +262,7 @@ export function Troubleshoot(p: {
         ))}
       </select>
       <ul className="group group-below">
-        {adviceFor(shown || null, spatial).map((a) => (
+        {adviceFor(shown && !p.deleted.includes(shown) ? shown : null, spatial).map((a) => (
           <li key={a.what} className="set">
             <span className="set-what">{a.what}</span>
             <b>{a.set}</b>

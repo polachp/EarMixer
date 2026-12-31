@@ -59,6 +59,8 @@ export interface SavedMic {
   agent?: true;
   /** The mic's own presets, apart from the channels': what suits headphones doesn't suit a voice. Their preamp is 0. */
   library: NamedPreset[];
+  /** The names of the mic's built-in presets that were deleted. */
+  deleted: string[];
   /** As a channel's. */
   drafts?: Sound[];
 }
@@ -177,6 +179,8 @@ export interface Saved {
   loud: boolean;
   graph: GraphView;
   library: NamedPreset[];
+  /** The names of the channels' built-in presets that were deleted. Names, so one that a later version adds shows up. They stay reserved (`reservedName`). */
+  deleted: string[];
   /** Which channel an app belongs on, by app name. Apps on the main channel aren't listed: that is where everything plays anyway. */
   assignments: Record<string, string>;
   /** A preset per app name, loaded into the app's channel while the app is open. */
@@ -226,7 +230,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", agentUsed: { at: 0, client: "" }, mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], deleted: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", agentUsed: { at: 0, client: "" }, mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [], deleted: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -268,7 +272,7 @@ export const editedName = (was: string, next: Preset) => (!next.bands.length && 
 export const nameCustomFlat = (channels: Record<string, SavedChannel>) =>
   Object.fromEntries(Object.entries(channels).map(([key, c]) => [key, c.presetName === "Flat" ? { ...c, presetName: editedName("Flat", c.preset) } : c]));
 
-/** Names a preset of one's own can't have: a lookup by name finds the built-in first, and "(edited)" means unsaved. */
+/** Names a preset of one's own can't have: a lookup by name finds the built-in first (a deleted one can come back), and "(edited)" means unsaved. */
 export const reservedName = (name: string, builtin = BUILTIN) => / \(edited\)$/.test(name) || ["Flat", ...builtin.map((n) => n.name)].some((n) => n.toLowerCase() === name.toLowerCase());
 
 /** `name`, or "name 2", "name 3" when it is taken. */
@@ -285,8 +289,8 @@ export const channelSound = ({ presetName, preset, agent, compressor = DEFAULT_C
 /** The channel with this sound in it. A sound without a compressor leaves the channel's. */
 export const withSound = (channel: SavedChannel, { presetName, preset, agent, compressor, compressorWas }: Sound): SavedChannel => ({ ...channel, presetName, preset, agent, compressorWas, ...(compressor && { compressor }) });
 /** The channel with its compressor changed by hand or by an agent. One of the user's own presets, or a built-in one that carries a compressor, is then edited, as after a change to its curve. */
-export const withCompressor = (channel: SavedChannel, compressor: Compressor, library: NamedPreset[]): SavedChannel => {
-  const presets = [...BUILTIN.filter((n) => n.compressor), ...library];
+export const withCompressor = (channel: SavedChannel, compressor: Compressor, library: NamedPreset[], builtin = BUILTIN): SavedChannel => {
+  const presets = [...builtin.filter((n) => n.compressor), ...library];
   const own = presets.find((n) => n.name === baseName(channel.presetName));
   return settled({ ...channel, compressor, ...(own && { presetName: `${own.name} (edited)` }), ...(own && !own.compressor && { compressorWas: channel.compressorWas ?? channel.compressor ?? DEFAULT_COMPRESSOR }) }, presets);
 };
@@ -674,7 +678,7 @@ export function importSettings(text: string): Saved {
   const all = (values: object, example: unknown) => isLike(Object.values(values).filter((v) => v != null), [example]);
   const devices = [...next.outputs, ...next.removed];
   const fine =
-    isLike(next, { ...EMPTY, outputs: [device], removed: [device], library: [named], screen: {}, mic: { ...EMPTY.mic, list: [device], eq: preset, library: [named] } }) &&
+    isLike(next, { ...EMPTY, outputs: [device], removed: [device], library: [named], deleted: [""], screen: {}, mic: { ...EMPTY.mic, list: [device], eq: preset, library: [named], deleted: [""] } }) &&
     all(devices.map((d) => d.correction), named) &&
     all(devices.map((d) => d.presets), {}) &&
     all(devices.map((d) => d.earTest), { date: "", points: [{}] }) &&
