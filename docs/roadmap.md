@@ -1105,3 +1105,9 @@ The paragraphs under cards and controls left the pages. Each is now the explanat
 - **Not decided:** the grey second lines inside rows.
 
 Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain-switch`, `explain-pages`, the latter opens every title at 860x600). **Not checked:** the installed app and its WebView2, a screen reader, the clipboard after Ctrl+C.
+
+## The last three explanations (issue #166, 2026-12-31)
+
+The owner decided on the texts #163 had left open. On the Mic page, "Add a second one to fall back on..." is now the explanation of "You talk into" while there is one microphone, and in Troubleshoot "EarShotMixer can't see these..." is the one of "In your game". The ear test's description stays on the page for the first run; once there is a result it opens from "About the test". The texts are the same, and the grey second lines inside rows stay as they are.
+
+Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain-last`). **Not checked:** the installed app and its WebView2, a screen reader, an ear test with real sound.
