@@ -1122,3 +1122,15 @@ In a Mixer strip 170 px wide (the default window) a value such as "−24.8 dB" n
 - **The other sliders** (Balance, the compressor, the noise removal and the Mic page's) were stepped through their whole range at 860x600, 1040x700 and 860x600 at 150 %: none moves with its value.
 
 Checked on the mock backend, silent: `check.ps1` and all journeys (new: `fader-still`, a real mouse drag in headless Chrome). **Not checked:** the installed app and its WebView2, a real display at 150 %.
+
+## Keyboard shortcuts are set as in HeadShift (issue #167, 2026-12-31)
+
+Settings, Keyboard shortcuts: the keys of each action are a field, with HeadShift's look and behaviour (`Settings.qml`, `backend.cpp`). Its controller column was left out.
+
+- **Setting:** a click, Enter or Space on the field, "Press the keys", and they are set when the key is let go. Registered on the press, they would act at once while still held. Esc, Tab, a click elsewhere and losing the focus cancel.
+- **Clearing** is new: the bin in the field, Delete on it, or Delete while keys are awaited. It is saved as an empty text in `hotkeyKeys` and registered nowhere; a missing one is still the default, so saved settings load unchanged. An older version reads the empty one as the default.
+- **Keys another of the four has** move over, and that one becomes "Not set". Until now they were refused.
+- **Stricter than HeadShift**, which takes any key: Windows gives a registered shortcut to us alone, also in games, so Ctrl or Alt with a letter, a digit or an F-key stays the rule. Other keys, and anything with the Windows key, get a notice.
+- **Not in HeadShift, kept:** "Taken by another app". HeadShift only listens, so nothing can be taken from it. It has no way back to a default, so neither is there one here.
+
+Checked on the mock backend, silent: `check.ps1` and all journeys (new: `hotkeys-clear`). **Not checked:** real shortcuts in Windows, the installed app and its WebView2 (losing the focus when the window closes, Alt combinations being let go), a screen reader. Keys that another program has registered may never reach the field, which then keeps waiting. Alt+F4 is still accepted, as before.

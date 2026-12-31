@@ -887,6 +887,56 @@ kbd {
   opacity: 0.25;
 }
 
+/* The keys of a shortcut, as in HeadShift. The bin's room is kept all the time, so the words don't move when it comes. */
+.key-field {
+  position: relative;
+  flex: none;
+}
+
+.key-field > .button {
+  width: 150px;
+  padding: 0 26px 0 8px;
+}
+
+.key-field > .button:only-child {
+  padding-right: 8px;
+}
+
+.key-field > .button.is-waiting {
+  border-color: var(--ink);
+}
+
+.key-field > .button.is-empty {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.key-field > .button.is-long:not(.is-waiting) {
+  font-size: 11px;
+}
+
+.key-field > .icon-button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  opacity: 0;
+}
+
+.key-field:is(:hover, :focus-within) > .icon-button {
+  opacity: 1;
+}
+
+.key-field > .icon-button:hover {
+  background: var(--line-3);
+}
+
+.key-field svg {
+  width: 16px;
+  height: 16px;
+  stroke-linejoin: round;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -2492,7 +2542,7 @@ li.row > .row-title:has(> small) {
 }
 
 /* Not the whole .device-text: the list of presets hangs in it and must stay solid. */
-.row.is-unused > :not(.grip, .icon-button, .link, .device-text),
+.row.is-unused > :not(.grip, .icon-button, .link, .device-text, .key-field),
 .row.is-unused .device-text > .row-title,
 .row.is-unused .preset-labels > button {
   opacity: 0.4;
