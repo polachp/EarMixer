@@ -8,9 +8,9 @@
 //   WIDTH=390 HEIGHT=844  viewport (default: app.size, else 1440x900)     OUT=<dir>  where PNGs go
 //
 // Steps (a selector may end in ::text to pick the element containing that text):
-//   go <path> | click <sel> | dblclick <sel> | rclick <sel> | hover <sel> | drag <sel> >> <sel>
+//   go <path> | click <sel> | dblclick <sel> | rclick <sel> | hover <sel> | drag <sel> >> <sel> [>> <sel>...]  (one press through them all)
 //   type <text> | key <Name or Ctrl+Name> | shot <name> | wheel <sel> >> <deltaY>  (a real wheel notch, which can scroll the page)
-//   size <width>x<height>  (of the viewport, from here on) | wait <ms> | value <sel> >> <text>  (what a field holds)
+//   size <width>x<height>[@<scale>]  (of the viewport, from here on; @1.5 is Windows at 150 %) | wait <ms> | value <sel> >> <text>  (what a field holds)
 //   pick <sel> >> <option>  (in a select) | call <js>  (a hook the mock puts on window)
 //   see <sel> | gone <sel> | inview <sel>   (each waits up to 4 s, then fails)
 import { spawn, spawnSync } from "node:child_process";
@@ -141,14 +141,19 @@ const openPage = async () => {
     },
     hover: async (sel) => { const p = await find(sel); await mouse("mouseMoved", { x: p.x - 3, y: p.y }); await mouse("mouseMoved", p); },
     async drag(arg) {
-      const [from, to] = arg.split(">>").map((s) => s.trim());
-      const a = await find(from), b = await box(to);
-      if (!b) throw new Error(`not on screen: ${to}`);
+      const [from, ...to] = arg.split(">>").map((s) => s.trim());
+      const stops = [];
+      let a = await find(from);
+      for (const sel of to) stops.push((await box(sel)) ?? (() => { throw new Error(`not on screen: ${sel}`); })());
+      const b = stops.at(-1);
       await mouse("mouseMoved", a);
       await mouse("mousePressed", a, { button: "left", buttons: 1, clickCount: 1 });
-      for (let i = 1; i <= 12; i++) {
-        await mouse("mouseMoved", { x: a.x + ((b.x - a.x) * i) / 12, y: a.y + ((b.y - a.y) * i) / 12 }, { button: "left", buttons: 1 });
-        await sleep(16);
+      for (const stop of stops) {
+        for (let i = 1; i <= 12; i++) {
+          await mouse("mouseMoved", { x: a.x + ((stop.x - a.x) * i) / 12, y: a.y + ((stop.y - a.y) * i) / 12 }, { button: "left", buttons: 1 });
+          await sleep(16);
+        }
+        a = stop;
       }
       await sleep(100); // Chrome reports dragover late, and drops only on what it has reported
       await mouse("mouseMoved", b, { button: "left", buttons: 1 });
@@ -174,8 +179,8 @@ const openPage = async () => {
       writeFileSync(join(out, `${name}.png`), Buffer.from(result.data, "base64"));
     },
     async size(wxh) {
-      const [w, h] = wxh.split("x").map(Number);
-      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: scale, mobile: false });
+      const [w, h, dpr = scale] = wxh.split(/[x@]/).map(Number);
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
     },
     wait: (ms) => sleep(Number(ms)),
     async value(arg) {

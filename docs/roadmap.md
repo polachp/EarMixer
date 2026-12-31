@@ -1111,3 +1111,14 @@ Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain
 The owner decided on the texts #163 had left open. On the Mic page, "Add a second one to fall back on..." is now the explanation of "You talk into" while there is one microphone, and in Troubleshoot "EarShotMixer can't see these..." is the one of "In your game". The ear test's description stays on the page for the first run; once there is a result it opens from "About the test". The texts are the same, and the grey second lines inside rows stay as they are.
 
 Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain-last`). **Not checked:** the installed app and its WebView2, a screen reader, an ear test with real sound.
+
+## The fader stays under the pointer (issue #171, 2026-12-31)
+
+In a Mixer strip 170 px wide (the default window) a value such as "−24.8 dB" needed 87 px beside Mute and had 77, so it wrapped, the strip's foot grew by 32 px and the fader moved up while it was dragged. The range input reads the volume from the pointer's place on it, so the volume jumped back: 0.5, 0.4, 0.62 on the way up. The Output had the same fault below 981 px.
+
+- **The value's width no longer counts:** it stays on one line, and its column takes what Mute leaves. Mute is 8 px narrower everywhere, which gives "−80.0 dB", the longest value, its room in the narrowest strip.
+- **The app list's error** stands above the strips like the other notices. Below them it lifted every fader by 57 px when it appeared. Known limit: at 860x600 with the line about an app that plays past the channels up as well, the app lists run out of room and the channels' faders still move 16 px.
+- **The drag itself is unchanged.** With the fader still, the browser's own range input follows the pointer.
+- **The other sliders** (Balance, the compressor, the noise removal and the Mic page's) were stepped through their whole range at 860x600, 1040x700 and 860x600 at 150 %: none moves with its value.
+
+Checked on the mock backend, silent: `check.ps1` and all journeys (new: `fader-still`, a real mouse drag in headless Chrome). **Not checked:** the installed app and its WebView2, a real display at 150 %.
