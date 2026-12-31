@@ -22,6 +22,11 @@ Load a preset into a channel, and switch the EQ off for every channel.
 - `graph-live`, `graph-live-mic` (issue #143): the Live bar (time, Reset max, Freeze, off) and the legend that hides lines, both kept over a reload. Silence (`window.silent = true`) and Freeze leave the picture as it was.
 - `analyser` (issue #123): it paints about 30 times a second while something plays, not at all while nothing does (the last picture stays), and the engine doesn't analyse for a page in the tray.
 - `demo-channel` (issue #135): the "Demo sound" row on Game, Media and Chat: every sound is decoded and handed over for its channel, and the live sound is back on another page, on closing to the tray, and when Stop comes before the file is loaded; a file that isn't a sound says so. `demo-stopped`: Play waits for the audio. `window.demo` is what plays (null: nothing).
+- `advanced-channel` (on a channel's page): the same for the strip.
+- `reset-channel` (on a channel's page): the compressor's Reset is there only while a number is changed, and nothing moves when it appears; from the keyboard it puts the numbers back, leaves the compressor on and Chat's alone, and hands the focus to the switch.
+- `loudness-channel` (on a channel's page): "Loudness equalization (compressor)". Soften loud sounds moves Sensitivity and Ratio together, a hand-set Ratio reads "Custom" with "Advanced (changed)", Reset puts it back; the title's explanation opens on hover, on a click (the switch stays) and from the keyboard, and its numbers follow Boost.
+- `chat-noise` (on Chat's page): "Remove background noise" sits between the EQ and the compressor, Off by default, has a switch that keeps the strength (over a reload too), survives a reload, a preset, Flat and EQ off, reaches the plan as `noiseRemoval` on Chat only, is not on Game or Media, reads Off with slider and switch disabled at `?chat44` (the Chat device at 44.1 kHz), and a double-click puts it back to 100 %.
+- `chat-noise-migrate` loads Chat settings from before the switch: a strength is on, 0 is off and switches on at 100 %.
 - `psense-retired`: settings that used the retired PSense presets keep the curve as an unsaved one and lose the rule (issue #18).
 
 ## How to get to it (user POV)

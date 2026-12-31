@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+
 export const app = {
   // The UI alone: main.tsx picks the mock backends outside Tauri, so no audio is touched.
   // Vite's configured port 1420 is strict and `tauri dev` uses it, so take a free one.
@@ -1101,3 +1103,36 @@ export const journeys = {
     "click .past-apps button", "click .finding[aria-label*=\"Spotify\"] button::Send it through", "see h2::Checking", "see h2::to fix", "click button.nav::Mixer", "see section[aria-label=\"Game channel\"] li.app::Spotify", "gone .past-apps"],
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],
 };
+
+// `journeys <page>` runs these. A page is a file in features/, and every journey is on at least one. A name that is both (mic) means the page.
+export const pages = Object.fromEntries(Object.entries({
+  start: `start start-plays-on settings-unreadable output-stuck device-active device-plugged device-rows device-icon rail-live rail-output rail-more
+    correction-late correction-output correction-home setup setup-cable explain-pages explain-last readme`,
+  eq: `preset preset-safety preset-menu preset-menu-unsaved preset-import preset-own preset-compressor preset-compressor-old builtin-delete builtin-restore builtin-none
+    builtin-custom game-presets app-preset import-late psense-retired selects unsaved unsaved-stay unsaved-loose unsaved-old-copies undo typing eq-off eq-graph-only eq-footer
+    eq-loud-notice eq-over-other eq-ten graph-menu graph-menu-keys graph-live analyser output-back compressor advanced-channel reset-channel loudness-channel
+    chat-noise chat-noise-migrate demo-channel demo-stopped wide-window`,
+  mixer: `mixer mixer-room mixer-preset mixer-heading mixer-past chat chat-first balance-with balance-nochat balance-keys output-master output-volume muted
+    fader-still fader-scale fader-headset save-drag apps-fail unfocused wide-window`,
+  mic: `mic mic-effects mic-rows mic-migrate mic-pinned mic-alone mic-nocable mic-column mic-test mic-test-nooutput mic-setup mic-setup-cancel mic-setup-undo
+    mic-presets mic-presets-agent unsaved-mic builtin-mic mic-eq-graph-only mic-eq-footer mic-eq-ten graph-menu-mic graph-wheel-mic graph-live-mic
+    advanced-mic reset-mic loudness-mic demo-mic rail-mic explain-rows explain-last`,
+  battery: "battery battery-bar battery-flyout battery-plugin battery-alerts battery-told fader-headset headset-off headset-off-mic headset-off-lost headset-off-selected",
+  quick: "flyout flyout-1 flyout-2 flyout-3 flyout-8 flyout-faults battery-flyout widget hotkeys hotkeys-all hotkeys-clear quit",
+  "headset-check": `headset-check headset-check-power headset-check-charging headset-check-nothing headset-check-windows
+    detect-features detect-plugin detect-no-plugin`,
+  troubleshoot: "troubleshoot troubleshoot-mixer troubleshoot-clear troubleshoot-unread troubleshoot-links mixer-past",
+  settings: "agent-state agent-section agent-copy agent-choice explain-switch explain-rows log quit hotkeys-all hotkeys-clear settings-file updates",
+  "settings-file": "settings-file",
+  updates: "updates",
+}).map(([page, names]) => [page, names.split(/\s+/)]));
+
+const placed = new Set(Object.values(pages).flat());
+const files = readdirSync(new URL("features/", import.meta.url)).map((f) => f.replace(/\.md$/, "")).filter((f) => f !== "README");
+const wrong = [
+  ...Object.keys(journeys).filter((n) => !placed.has(n)).map((n) => `journey "${n}" is on no page`),
+  ...[...placed].filter((n) => !journeys[n]).map((n) => `no journey "${n}"`),
+  ...files.filter((f) => !pages[f]).map((f) => `features/${f}.md has no page`),
+  ...Object.keys(pages).filter((p) => !files.includes(p)).map((p) => `page "${p}" has no features/${p}.md`),
+];
+if (wrong.length) throw new Error(`pages in journeys.mjs: ${wrong.join("; ")}`);

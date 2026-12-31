@@ -1,7 +1,7 @@
 // Drives a web UI the way a person does: headless Chrome, real mouse and key events.
 // No dependencies. Copied from the setup-repo skill; fill in journeys.mjs, not this file.
 //
-//   node drive.mjs journeys [name...]          run the checks in journeys.mjs, exit 1 on a failure
+//   node drive.mjs journeys [page|name...]     run the checks in journeys.mjs, exit 1 on a failure
 //   node drive.mjs run <step> [<step>...]      run your own steps, e.g.  run "go /" "click button::Save" "shot saved"
 //   JOBS=1  journeys at a time (default: half the CPU threads, 8 at most)
 //   SCALE=2  pixels per CSS pixel in the PNGs (default 1)
@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, journeys } from "./journeys.mjs";
+import { app, journeys, pages as groups } from "./journeys.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const width = Number(process.env.WIDTH ?? app.size?.[0] ?? 1440);
@@ -27,10 +27,12 @@ const scale = Number(process.env.SCALE ?? 1);
 const out = process.env.OUT ?? mkdtempSync(join(tmpdir(), "verify-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const [mode, ...args] = process.argv.slice(2);
+const started = Date.now();
+const [mode, ...given] = process.argv.slice(2);
+const args = mode === "journeys" ? [...new Set(given.flatMap((n) => groups[n] ?? n))] : given;
 const unknown = mode === "journeys" ? args.filter((n) => !journeys[n]) : [];
 if (!["journeys", "run"].includes(mode) || (mode === "run" && !args.length) || unknown.length) {
-  console.error(unknown.length ? `no journey: ${unknown.join(", ")}. Have: ${Object.keys(journeys).join(", ")}` : "usage: node drive.mjs journeys [name...] | run <step>...");
+  console.error(unknown.length ? `no page or journey: ${unknown.join(", ")}. Pages: ${Object.keys(groups).join(", ")}. The journeys are in journeys.mjs.` : "usage: node drive.mjs journeys [page|name...] | run <step>...");
   process.exit(2);
 }
 mkdirSync(out, { recursive: true });
@@ -227,7 +229,6 @@ const runJourney = async ([name, plan]) => {
     }
     at = "page errors";
     if (errors.length) throw new Error(errors.join("\n"));
-    console.log(`PASS ${name}`);
   } catch (e) {
     failed++;
     await steps.shot(`FAIL-${name}`).catch(() => {});
@@ -244,7 +245,7 @@ const first = await openPage();
 await first.steps.go("/").catch(() => {}); // a real failure shows up in every journey
 await first.close();
 await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await runJourney(queue.shift()); }));
-console.log(`${Object.keys(list).length - failed} passed, ${failed} failed. Screenshots: ${out}`);
+console.log(`${Object.keys(list).length - failed} passed, ${failed} failed in ${Math.round((Date.now() - started) / 1000)} s. Screenshots: ${out}`);
 
 await command("Browser.close");
 ws.close();

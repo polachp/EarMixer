@@ -10,7 +10,7 @@ npm run tauri build -- --bundles nsis   # installer in app/src-tauri/target/rele
 
 `npm run upgrade` builds and installs a new version over the old one and keeps your settings.
 
-To work on the code, turn on the commit check once, then run the checks:
+To work on the code, turn on the commit check once. It runs what fits the files of each commit; `check.ps1` alone runs everything:
 
 ```
 git config core.hooksPath .githooks

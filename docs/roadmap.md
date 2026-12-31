@@ -1230,3 +1230,11 @@ The Mixer's Output strip said "G535 is off" with a crossed battery while the spe
 - **Nothing else to play on:** the strip still names the headset, since it is the output in use, under "Headset off" instead of "Output".
 
 Checked on the mock backend, silent: `check.ps1` and the journeys (new: `fader-headset`). `flyout-8` is unstable under load, on main too; the cause is not found. **Not checked:** the installed app and its WebView2, a real headset switched off and on, two headsets at once.
+
+## Test what a change touches, the rest on GitHub (issue #189, 2027-01-01)
+
+- **Journeys by page:** `drive.mjs journeys mixer` runs the journeys of that page and prints only failures. The pages are the files in the skill's `features/` (new: `settings.md`); a journey on no page is an error.
+- **The commit hook** runs `check.ps1 -Staged`: only the steps that fit the staged files, none for docs. A change in the engine runs the shell's tests too, which are built on it.
+- **All journeys** run on GitHub after a merge to main (`journeys.yml`), apart from the installer's build.
+
+Measured once on a PC under load from another program: the hook for a changed line in `views.tsx` 30 s, the 19 journeys of the Mixer page 76 s. On GitHub, in a trial run from a branch: 151 passed in 639 s. **Not checked:** the hook with real Rust builds (the choice of steps was tested with a stand-in for cargo), the upload of screenshots after a failed run.
