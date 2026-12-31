@@ -218,6 +218,8 @@ export function EarTest(p: {
   const name = `Ear test, ${p.device}`;
   const fix = earPreset(points ?? []);
   const found = test ? "What it found" : `Last run, ${p.last?.date}`;
+  const about =
+    "The headset plays two bursts of noise: a reference, then a higher or lower band. You say whether the second was quieter, the same or louder, until they match. Eight bands, two or three minutes. It measures your headset on your ears, pads and all, against how a typical ear hears. Rough by nature: two runs differ by a few dB.";
   const start = () => {
     setSaved(null);
     setTest(startEar());
@@ -294,14 +296,12 @@ export function EarTest(p: {
                   </li>
                 ))}
               </ul>
-              <h2>About the test</h2>
+              <h2>
+                <InfoTip text="About the test">{about}</InfoTip>
+              </h2>
             </>
           )}
-          <p className="hint">
-            The headset plays two bursts of noise: a reference, then a higher or lower band. You say whether the second was quieter, the same or
-            louder, until they match. Eight bands, two or three minutes. It measures your headset on your ears, pads and all, against how a typical
-            ear hears. Rough by nature: two runs differ by a few dB.
-          </p>
+          {!points && <p className="hint">{about}</p>}
           {!p.playing ? (
             <p className="notice">Audio isn't playing on {p.device}. Start it in Devices, then come back.</p>
           ) : p.silent ? (
@@ -3979,27 +3979,25 @@ export function Mic(p: {
     );
   }
   const pinned = p.mic.list.find((m) => m.id === p.mic.chosen);
-  /** What the list does now, under it. Following the order is the explanation of its heading instead. */
+  /** What the list does now, under it. What describes the list is the explanation of its heading instead. */
   const order =
     p.mic.list.length === 0
       ? "Add the microphone you talk into."
       : pinned && p.autoSwitch
         ? `You picked ${shortName(nameOf(pinned), mics)} by hand.`
-        : p.mic.list.length === 1
-          ? available.length > 0 && "Add a second one to fall back on when this one is off or unplugged."
-          : !p.autoSwitch && `Only ${shortName(nameOf(pinned ?? p.mic.list[0]), mics)} is used. It never switches by itself.`;
+        : p.mic.list.length > 1 && !p.autoSwitch && `Only ${shortName(nameOf(pinned ?? p.mic.list[0]), mics)} is used. It never switches by itself.`;
+  const about =
+    pinned && p.autoSwitch
+      ? null
+      : p.mic.list.length === 1
+        ? available.length > 0 && "Add a second one to fall back on when this one is off or unplugged."
+        : p.mic.list.length > 1 && p.autoSwitch && "In your order of preference. When one is switched off or unplugged, the next one goes live by itself.";
   const broadcast = isBroadcast(mics.find((d) => d.id === p.inUse)?.name);
   const canTest = running && !!p.listenOn;
   const testLine = !p.mic.on ? "Switch the mic on first" : p.status.error ? "Mic failed" : !p.status.running ? "Starting" : !p.listenOn ? "Add your headphones in Devices first" : p.testing ? `On ${p.listenOn}` : "With all effects and EQ";
   return (
     <div className="page page-mic">
-      <h2>
-        {p.mic.list.length > 1 && p.autoSwitch && !pinned ? (
-          <InfoTip text="You talk into">In your order of preference. When one is switched off or unplugged, the next one goes live by itself.</InfoTip>
-        ) : (
-          "You talk into"
-        )}
-      </h2>
+      <h2>{about ? <InfoTip text="You talk into">{about}</InfoTip> : "You talk into"}</h2>
       {p.mic.list.length > 0 && (
         <DeviceOrder
           items={p.mic.list}
