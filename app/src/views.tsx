@@ -1851,7 +1851,7 @@ export function Devices(p: {
           <h2>
             <InfoTip text="Headphone correction">
               Every headphone model has its own bumps. A correction, measured by the AutoEq project, cancels them so games sound the way they
-              were mixed. Your sound presets sit on top. The ear test makes a preset instead: loading it replaces the one a channel has.
+              were mixed. Only the output it is set on plays it. Your sound presets sit on top. The ear test makes a preset instead: loading it replaces the one a channel has.
             </InfoTip>
           </h2>
           <ul className="group">

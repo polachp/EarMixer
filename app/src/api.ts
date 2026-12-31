@@ -36,7 +36,6 @@ export interface EngineApi {
   /** `null` stops audio. The engine plays on the first output that is switched on and moves by itself. */
   setPlan(plan: Plan | null): Promise<void>;
   /** Live EQ edit for the output that is playing. */
-  setPreset(preset: Preset): Promise<void>;
   setBypass(bypass: boolean): Promise<void>;
   /** Presets play without their headroom cut; a limiter keeps the peaks in. */
   setLoud(loud: boolean): Promise<void>;
@@ -402,7 +401,6 @@ export async function tauriEngine(): Promise<EngineApi> {
     listOutputs: () => invoke("list_outputs"),
     snapshot: () => invoke("snapshot"),
     setPlan: (plan) => invoke("set_plan", { plan }),
-    setPreset: (preset) => invoke("set_preset", { preset }),
     setBypass: (bypass) => invoke("set_bypass", { bypass }),
     setLoud: (loud) => invoke("set_loud", { loud }),
     setVolume: (volume) => invoke("set_output_volume", { volume }),
@@ -634,7 +632,6 @@ export function mockEngine(): EngineApi {
       outputs = plan?.outputs.map((o) => o.id) ?? [];
       follow();
     },
-    setPreset: async () => {},
     setBypass: async (bypass) => void (state = { ...state, bypass }),
     setLoud: async () => {},
     setVolume: async (volume) => void ((window as any).outputVolume = volume), // for the journeys

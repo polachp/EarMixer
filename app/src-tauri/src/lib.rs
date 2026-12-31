@@ -123,15 +123,6 @@ fn set_plan(app: State<App>, keeper: State<resume::Keeper>, plan: Option<Plan>) 
     keeper.note(|last| last.plan = plan);
 }
 
-/// Live EQ edit for whichever output is playing.
-#[tauri::command]
-fn set_preset(app: State<App>, keeper: State<resume::Keeper>, preset: Preset) {
-    app.engine.set_preset(preset.clone());
-    if let Status::Running { output } = app.engine.status() {
-        keeper.note(move |last| last.correct(&output, preset));
-    }
-}
-
 #[tauri::command]
 fn set_bypass(app: State<App>, keeper: State<resume::Keeper>, bypass: bool) {
     app.engine.dsp.set_bypass(bypass);
@@ -1146,7 +1137,6 @@ pub fn run() {
             list_outputs,
             snapshot,
             set_plan,
-            set_preset,
             set_bypass,
             set_analysing,
             spectrum,
