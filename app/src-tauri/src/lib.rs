@@ -86,7 +86,7 @@ fn set_agent(app: State<App>, bridge: State<std::sync::Arc<UiBridge>>, enabled: 
     if token.len() < 16 {
         return Err("agent access needs a token".into());
     }
-    let started = agent::Server::start(AGENT_PORT, token, bridge.inner().clone()).map_err(|e| format!("Couldn't open port {AGENT_PORT} for agents: {e}"))?;
+    let started = agent::Server::start(AGENT_PORT, token, bridge.inner().clone()).map_err(|e| format!("Couldn't open the connection for agents: port {AGENT_PORT}, {e}"))?;
     log::info!("agent access on at {}", started.url());
     let url = started.url();
     *server = Some(started);

@@ -3901,7 +3901,7 @@ li.row > .row-title:has(> small) {
 .tip-list {
   display: grid;
   gap: 8px;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
