@@ -9,10 +9,10 @@
 
 use std::ffi::c_void;
 use windows::core::{Interface, GUID, HRESULT, HSTRING, PWSTR};
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER};
 use windows::Win32::Media::Audio::{
-    eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive, AudioSessionStateExpired, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator,
-    DEVICE_STATE_ACTIVE,
+    eCapture, eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive, AudioSessionStateExpired, EDataFlow, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume,
+    MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
@@ -28,6 +28,8 @@ pub struct AudioApp {
     pub device: Option<String>,
     /// The devices it has a running stream on. A pin is only a wish: an app that picks a device in its own settings ignores it.
     pub playing: Vec<String>,
+    /// The devices it is muted on in the Windows Volume mixer.
+    pub muted: Vec<String>,
 }
 
 /// An app's icon as raw pixels, ready for a canvas: `width * height * 4` bytes of RGBA.
@@ -41,6 +43,13 @@ pub struct Icon {
 pub trait AppRouting: Send + Sync {
     /// Every app that has an audio session on a playback device right now.
     fn apps(&self) -> Result<Vec<AudioApp>, String>;
+    /// Every app that records right now; `playing` is then what it records from.
+    fn recording(&self) -> Result<Vec<AudioApp>, String>;
+    /// How many programs `apps` or `recording` has to leave out, or whose output or mute it can't tell, because Windows doesn't let us read them.
+    /// Only those with a running stream.
+    fn unreadable(&self) -> Result<usize, String>;
+    /// Unmutes that process in the Windows Volume mixer, on every device it is muted on, and nothing else.
+    fn unmute(&self, pid: u32) -> Result<(), String>;
     /// Pins an app to a device (`DeviceInfo::id`), or with `None` lets it follow the default again.
     fn assign(&self, pid: u32, device: Option<&str>) -> Result<(), String>;
     /// The icon Windows shows for that executable. `None` if it has none we can read.
@@ -127,6 +136,88 @@ unsafe fn roget(class: *mut c_void, iid: &GUID, out: *mut *mut c_void) -> window
     unsafe { raw(class, iid, out).ok() }
 }
 
+/// One app's stream or its remains on one device.
+struct Session {
+    pid: u32,
+    device: String,
+    active: bool,
+    /// `None`: Windows doesn't say.
+    muted: Option<bool>,
+    volume: Option<ISimpleAudioVolume>,
+}
+
+/// Every app's session that isn't over, on the playback (`eRender`) or recording (`eCapture`) devices.
+fn sessions(flow: EDataFlow) -> Result<Vec<Session>, String> {
+    let scan = || -> windows::core::Result<Vec<Session>> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let endpoints = devices.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
+            on_each(endpoints.GetCount()?, |i, found| {
+                let endpoint = endpoints.Item(i)?;
+                let id = {
+                    let raw = endpoint.GetId()?;
+                    let id = raw.to_string();
+                    CoTaskMemFree(Some(raw.0 as *const c_void));
+                    format!("{DEVICE_ID_PREFIX}{}", id?)
+                };
+                let manager: IAudioSessionManager2 = endpoint.Activate(CLSCTX_ALL, None)?;
+                let sessions = manager.GetSessionEnumerator()?;
+                for j in 0..sessions.GetCount()? {
+                    let session: IAudioSessionControl2 = sessions.GetSession(j)?.cast()?;
+                    let state = session.GetState()?;
+                    let pid = session.GetProcessId()?;
+                    // pid 0 is "System sounds"; our own engine plays the mix and must never be re-routed.
+                    if state != AudioSessionStateExpired && pid != 0 && pid != std::process::id() {
+                        let volume: Option<ISimpleAudioVolume> = session.cast().ok();
+                        let muted = volume.as_ref().and_then(|v| v.GetMute().ok()).map(|m| m.as_bool());
+                        found.push(Session { pid, device: id.clone(), active: state == AudioSessionStateActive, muted, volume });
+                    }
+                }
+                Ok(())
+            })
+        }
+    };
+    scan().map_err(|e| e.to_string())
+}
+
+/// Whether Windows refuses to say what this process is. One that has already gone is no secret.
+fn is_secret(pid: u32) -> bool {
+    match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+        Ok(process) => {
+            let _ = unsafe { CloseHandle(process) };
+            executable_of(pid).is_none()
+        }
+        Err(e) => e.code() != ERROR_INVALID_PARAMETER.to_hresult(),
+    }
+}
+
+/// The apps behind `sessions`, by process.
+fn apps_of(sessions: &[Session], pinned: impl Fn(u32) -> Option<String>) -> Vec<AudioApp> {
+    let mut apps: Vec<AudioApp> = Vec::new();
+    let mut pids: Vec<u32> = sessions.iter().map(|s| s.pid).collect();
+    pids.sort_unstable();
+    pids.dedup();
+    for pid in pids {
+        let Some(path) = executable_of(pid) else { continue };
+        let name = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        // Any EarShotMixer (installed, dev build, the freeseries CLI) plays the finished mix: moving it would break the chain.
+        if ["earshotmixer", "freeseries"].iter().any(|n| name.to_lowercase().starts_with(n)) {
+            continue;
+        }
+        let name = description_of(&path).unwrap_or(name);
+        let on = |wanted: fn(&Session) -> bool| {
+            let mut on: Vec<String> = sessions.iter().filter(|s| s.pid == pid && wanted(s)).map(|s| s.device.clone()).collect();
+            on.sort_unstable();
+            on.dedup();
+            on
+        };
+        apps.push(AudioApp { pid, name, device: pinned(pid), playing: on(|s| s.active), muted: on(|s| s.muted == Some(true)), path });
+    }
+    apps.sort_by_key(|a| a.name.to_lowercase());
+    apps
+}
+
 fn executable_of(pid: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
@@ -142,55 +233,30 @@ fn executable_of(pid: u32) -> Option<String> {
 impl AppRouting for WindowsRouting {
     fn apps(&self) -> Result<Vec<AudioApp>, String> {
         let policy = Policy::open()?;
-        let mut apps: Vec<AudioApp> = Vec::new();
-        let scan = || -> windows::core::Result<Vec<(u32, Option<String>)>> {
-            unsafe {
-                let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-                let endpoints = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
-                on_each(endpoints.GetCount()?, |i, pids| {
-                    let endpoint = endpoints.Item(i)?;
-                    let id = {
-                        let raw = endpoint.GetId()?;
-                        let id = raw.to_string();
-                        CoTaskMemFree(Some(raw.0 as *const c_void));
-                        format!("{DEVICE_ID_PREFIX}{}", id?)
-                    };
-                    let manager: IAudioSessionManager2 = endpoint.Activate(CLSCTX_ALL, None)?;
-                    let sessions = manager.GetSessionEnumerator()?;
-                    for j in 0..sessions.GetCount()? {
-                        let session: IAudioSessionControl2 = sessions.GetSession(j)?.cast()?;
-                        let state = session.GetState()?;
-                        if state != AudioSessionStateExpired {
-                            pids.push((session.GetProcessId()?, (state == AudioSessionStateActive).then(|| id.clone())));
-                        }
-                    }
-                    Ok(())
-                })
-            }
-        };
-        let sessions = scan().map_err(|e| e.to_string())?;
-        let mut pids: Vec<u32> = sessions.iter().map(|(pid, _)| *pid).collect();
-        pids.sort_unstable();
-        pids.dedup();
-        for pid in pids {
-            // pid 0 is "System sounds"; our own engine plays the mix and must never be re-routed.
-            if pid == 0 || pid == std::process::id() {
-                continue;
-            }
-            let Some(path) = executable_of(pid) else { continue };
-            let name = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            // Any EarShotMixer (installed, dev build, the freeseries CLI) plays the finished mix: moving it would break the chain.
-            if ["earshotmixer", "freeseries"].iter().any(|n| name.to_lowercase().starts_with(n)) {
-                continue;
-            }
-            let name = description_of(&path).unwrap_or(name);
-            let mut playing: Vec<String> = sessions.iter().filter(|(p, _)| *p == pid).filter_map(|(_, on)| on.clone()).collect();
-            playing.sort_unstable();
-            playing.dedup();
-            apps.push(AudioApp { pid, name, device: pinned_device(&policy, pid), playing, path });
+        Ok(apps_of(&sessions(eRender)?, |pid| pinned_device(&policy, pid).ok().flatten()))
+    }
+
+    fn recording(&self) -> Result<Vec<AudioApp>, String> {
+        let mut running = sessions(eCapture)?;
+        running.retain(|s| s.active);
+        Ok(apps_of(&running, |_| None))
+    }
+
+    fn unreadable(&self) -> Result<usize, String> {
+        let policy = Policy::open()?;
+        let is_running = |s: &Session| s.active;
+        let playing: Vec<Session> = sessions(eRender)?.into_iter().filter(is_running).collect();
+        let recording: Vec<Session> = sessions(eCapture)?.into_iter().filter(is_running).collect();
+        let hidden = |s: &&Session| is_secret(s.pid) || executable_of(s.pid).is_some() && (s.muted.is_none() || pinned_device(&policy, s.pid).is_err());
+        let pids: std::collections::HashSet<u32> = playing.iter().filter(hidden).chain(recording.iter().filter(|s| is_secret(s.pid))).map(|s| s.pid).collect();
+        Ok(pids.len())
+    }
+
+    fn unmute(&self, pid: u32) -> Result<(), String> {
+        for volume in sessions(eRender)?.into_iter().filter(|s| s.pid == pid && s.muted == Some(true)).filter_map(|s| s.volume) {
+            unsafe { volume.SetMute(false, std::ptr::null()) }.map_err(|e| format!("Windows refused to unmute that app: {e}"))?;
         }
-        apps.sort_by_key(|a| a.name.to_lowercase());
-        Ok(apps)
+        Ok(())
     }
 
     fn assign(&self, pid: u32, device: Option<&str>) -> Result<(), String> {
@@ -240,16 +306,17 @@ fn description_of(path: &str) -> Option<String> {
     }
 }
 
-fn pinned_device(policy: &Policy, pid: u32) -> Option<String> {
+/// `None`: it follows the Windows default. An error: Windows doesn't say.
+fn pinned_device(policy: &Policy, pid: u32) -> windows::core::Result<Option<String>> {
     unsafe {
         let get: GetFn = policy.method(GET_PERSISTED);
         let mut handle: *mut c_void = std::ptr::null_mut();
-        get(policy.0.as_raw(), pid, eRender.0, eMultimedia.0, &mut handle).ok().ok()?;
+        get(policy.0.as_raw(), pid, eRender.0, eMultimedia.0, &mut handle).ok()?;
         let id: HSTRING = std::mem::transmute(handle); // takes ownership, frees on drop
         let id = id.to_string();
         let id = id.strip_prefix(MMDEVAPI).unwrap_or(&id);
         let id = id.strip_suffix(RENDER_INTERFACE).unwrap_or(id);
-        (!id.is_empty()).then(|| format!("{DEVICE_ID_PREFIX}{id}"))
+        Ok((!id.is_empty()).then(|| format!("{DEVICE_ID_PREFIX}{id}")))
     }
 }
 
@@ -320,6 +387,15 @@ mod tests {
         fn apps(&self) -> Result<Vec<AudioApp>, String> {
             Ok(self.0.lock().unwrap().clone())
         }
+        fn recording(&self) -> Result<Vec<AudioApp>, String> {
+            Ok(vec![])
+        }
+        fn unreadable(&self) -> Result<usize, String> {
+            Ok(0)
+        }
+        fn unmute(&self, _: u32) -> Result<(), String> {
+            Ok(())
+        }
         fn assign(&self, pid: u32, device: Option<&str>) -> Result<(), String> {
             self.0.lock().unwrap().iter_mut().filter(|a| a.pid == pid).for_each(|a| a.device = device.map(str::to_string));
             Ok(())
@@ -331,7 +407,7 @@ mod tests {
 
     #[test]
     fn release_frees_only_the_apps_on_our_devices() {
-        let app = |pid, name: &str, device: Option<&str>| AudioApp { pid, name: name.into(), path: String::new(), device: device.map(str::to_string), playing: vec![] };
+        let app = |pid, name: &str, device: Option<&str>| AudioApp { pid, name: name.into(), path: String::new(), device: device.map(str::to_string), playing: vec![], muted: vec![] };
         let fake = Fake(Mutex::new(vec![app(1, "Discord", Some("media")), app(2, "Discord", Some("media")), app(3, "Game", None), app(4, "Spotify", Some("speakers"))]));
         assert_eq!(super::release(&fake, &["media".into(), "main".into()]).unwrap(), ["Discord"]);
         let pins: Vec<_> = fake.apps().unwrap().into_iter().map(|a| a.device).collect();
@@ -351,6 +427,12 @@ mod tests {
         let threads: Vec<_> = exes.into_iter().map(|exe| std::thread::spawn(move || (exe, super::icon_of(&format!(r"C:\Windows\{exe}")).is_some()))).collect();
         let missing: Vec<_> = threads.into_iter().map(|t| t.join().unwrap()).filter(|(_, found)| !found).map(|(exe, _)| exe).collect();
         assert!(missing.is_empty(), "no icon for {missing:?}");
+    }
+
+    #[test]
+    fn a_process_that_is_gone_is_no_secret() {
+        assert!(!super::is_secret(std::process::id()));
+        assert!(!super::is_secret(0x7fff_fff0), "no process has this id");
     }
 
     #[test]

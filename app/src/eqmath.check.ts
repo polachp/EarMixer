@@ -4,11 +4,17 @@ import { bandGainDb, combine, formatPreset, followLevels, levelMatch, loudnessDb
 import { FLAT, channelSound, countChanges, savedSound, settled, withCompressor, withSound, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, relabel, freeName, isOldCopy, isUnsaved, keepPlace, loadOver, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
-import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
+import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, playsPast, sameDevice, seemsPast, shortName, straysInto, virtualChannels } from "./devices.ts";
 import { MIC_BUILTIN } from "./builtin.ts";
+import { findings, hasVoice, levelOf, restOf } from "./findings.ts";
+import type { Asked, Facts } from "./findings.ts";
+import type { AudioApp } from "./api.ts";
+import { GAMES, adviceFor, openGame } from "./gameadvice.ts";
 import type { SavedMic } from "./store.ts";
 import { DEMOS } from "./demos.ts";
 import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, micSound, withMicSound, migrateMic, plannedNoiseRemoval, chatNoise, withChatNoise } from "./store.ts";
+
+const { existsSync, readFileSync } = await import("node:fs" as string); // no Node types in this project
 
 const near = (actual: number, expected: number, what: string) => {
   if (Math.abs(actual - expected) >= 0.1) throw new Error(`${what}: got ${actual.toFixed(2)}, expected ${expected}`);
@@ -567,6 +573,84 @@ const [game, media] = [{ deviceId: "game" }, { deviceId: "media" }];
 const stray = (...playing: string[][]) => straysInto("Discord", [...playing.map((on) => ({ name: "Discord", playing: on })), { name: "Steam", playing: ["game"] }], [game, media], media);
 if (stray([], ["game"]) !== game) throw new Error("an app playing into another channel is noticed");
 if (stray([]) || stray(["media"]) || stray(["game"], ["media"]) || stray(["headphones"])) throw new Error("silent, at home, on both, or on a real device: nothing to say");
+// Issue #151: an app that Windows sends to an output of its own plays in no channel.
+{
+  const app = (name: string, device: string | null, ...playing: string[]) => ({ name, device, playing });
+  const past = (...apps: ReturnType<typeof app>[]) => playsPast("Game", apps, ["main", "media"], ["main", "media", "speakers"]);
+  if (past(app("Game", null), app("Game", "speakers")) !== "speakers") throw new Error("sent to the speakers, one of its processes is enough");
+  if (past(app("Game", "media")) || past(app("Game", null, "speakers")) || past(app("Other", "speakers"))) throw new Error("in a channel, with no setting, or another app");
+  if (past(app("Game", "unplugged"))) throw new Error("Windows plays an app sent to a device that is gone on the default");
+  if (past(app("Game", "speakers", "main"))) throw new Error("it is seen playing into us, whatever the setting says");
+  const seems = (...apps: ReturnType<typeof app>[]) => seemsPast("Game", apps, ["main", "media"]);
+  if (seems(app("Game", null, "speakers")) !== "speakers" || seems(app("Game", null)) || seems(app("Game", null, "speakers"), app("Game", null, "media"))) throw new Error("only one with no sound in us");
+}
+// Troubleshoot (issue #153): what counts as wrong.
+{
+  const device = (id: string, name: string, spatial = false) => ({ id, name, channels: 2, sampleRate: 48000, spatial });
+  const asked: Asked = { listed: true, calls: "fx", volumes: { fx: { muted: false, level: 1 }, phones: { muted: false, level: 0.8 } }, apps: [], recording: [], unreadable: 0, level: "fine", voice: "heard" };
+  const well: Facts = {
+    devices: [device("fx", "EarShotMixer (FxSound Audio Enhancer)", true), device("phones", "Headphones"), device("tv", "TV")],
+    mics: [device("ours", "EarShotMixer Mic (VB-Audio Virtual Cable)"), device("desk", "Desk mic")],
+    virtual: "fx", channels: [{ key: "main", label: "Game", deviceId: "fx", muted: false, volume: 1, pull: 0 }], outputs: ["phones", "tv"], output: "phones", nameOf: (id) => id,
+    status: { state: "running", output: "phones" }, refused: {}, outputOff: false, defaultId: "fx", disabled: [], outputFader: { muted: false, volume: 1 }, bypass: false,
+    mic: { on: true, cable: true, name: "Desk mic", off: false, error: null, muted: false }, asked,
+  };
+  const app = (over: Partial<AudioApp> = {}): AudioApp => ({ pid: 1, name: "App", path: "", device: null, playing: [], muted: [], ...over });
+  const is = (what: string, change: Partial<Facts>, want: string) => {
+    const got = findings({ ...well, ...change }).map((k) => `${k.kind} ${k.id}${k.alert ? "!" : ""}`).join();
+    if (got !== want) throw new Error(`${what}: "${got}", expected "${want}"`);
+  };
+  const ask = (change: Partial<Asked>) => ({ asked: { ...asked, ...change } });
+  is("all well", {}, "");
+  is("nothing read yet", { asked: undefined, defaultId: undefined, disabled: undefined }, "");
+  is("not installed", { virtual: null, channels: [], defaultId: "tv" }, "fix device!");
+  is("switched off in Windows", { virtual: null, channels: [], disabled: [{ id: "fx", name: "EarShotMixer (FxSound Audio Enhancer)" }] }, "fix disabled:fx!");
+  is("Windows didn't say which", { virtual: null, channels: [], disabled: null }, "unknown device!");
+  is("stopped: where Windows plays is its own business", { status: { state: "stopped" }, defaultId: "tv", asked: undefined }, "fix stopped!");
+  is("no output", { outputs: [], output: null, status: { state: "stopped" } }, "fix no-output");
+  is("headset off is no fault", { outputOff: true, status: { state: "reconnecting", error: "off" } }, "fix headset-off");
+  is("nothing opens", { status: { state: "reconnecting", error: "why" }, refused: { phones: { name: "Headphones", error: "why" } } }, "fix refused:phones!");
+  is("another default", { defaultId: "tv" }, "fix default!");
+  is("the default not read", { defaultId: null }, "unknown default");
+  is("outputs not listed", ask({ listed: false }), "unknown devices");
+  is("a channel's device switched off", { disabled: [{ id: "m", name: "EarShotMixer Media (FxSound Audio Enhancer)" }, { id: "x", name: "Speakers (FxSound Audio Enhancer)" }] }, "ask disabled:m");
+  is("calls elsewhere", ask({ calls: "tv" }), "ask calls");
+  is("calls not read", ask({ calls: null }), "unknown calls");
+  is("muted output before what plays past", { ...ask({ volumes: { ...asked.volumes, phones: { muted: true, level: 1 } }, apps: [app({ device: "tv" })] }) }, "fix volume:phones,fix past:App");
+  is("at 0", ask({ volumes: { ...asked.volumes, phones: { muted: false, level: 0 } } }), "fix volume:phones");
+  is("volume not read", ask({ volumes: { fx: asked.volumes.fx, phones: null } }), "unknown volume:phones");
+  is("picked its own output", ask({ apps: [app({ playing: ["tv"] })] }), "ask past:App");
+  is("calls play there anyway", ask({ calls: "tv", apps: [app({ playing: ["tv"] })] }), "ask calls");
+  is("muted where it plays", ask({ apps: [app({ playing: ["fx"], muted: ["fx"] })] }), "fix app-muted:App");
+  is("muted where it doesn't play", ask({ apps: [app({ playing: ["fx"], muted: ["tv"] })] }), "");
+  is("no list of apps", ask({ apps: null, unreadable: 2 }), "unknown apps,unknown unreadable");
+  is("mixer", { outputFader: { muted: true, volume: 1 }, channels: [{ ...well.channels[0], pull: 1 }], bypass: true }, "fix output-muted,fix balance,fix eq-off");
+  is("a muted channel", { channels: [{ ...well.channels[0], muted: true, pull: 1 }] }, "fix muted:main");
+  is("spatial twice", { devices: well.devices.map((d) => ({ ...d, spatial: d.id !== "tv" })) }, "fix spatial-twice!");
+  is("spatial only on the output", { devices: well.devices.map((d) => ({ ...d, spatial: d.id === "phones" })) }, "fix spatial-output");
+  is("too loud", ask({ level: { db: 3, channel: "main" } }), "fix level");
+  is("meters not read", ask({ level: null }), "unknown level");
+  is("mic off, the rest of it unasked", { ...ask({ voice: "skipped", recording: [app({ playing: ["desk"] })] }), mic: { ...well.mic, on: false } }, "ask mic-off");
+  is("no cable", { mic: { ...well.mic, on: false, cable: false } }, "ask mic-cable");
+  is("mic fails", { mic: { ...well.mic, error: "gone" } }, "fix mic-error!");
+  is("silent mic, another one recorded", ask({ voice: "silent", recording: [app({ playing: ["desk"] })] }), "fix mic-silent,ask records:App");
+  is("records from ours", ask({ recording: [app({ playing: ["ours"] })] }), "");
+  is("mic not read", ask({ voice: null, recording: null }), "unknown mic-silent,unknown recording");
+  const checked = (change: Partial<Facts>) => (["reach", "hear", "direction", "mic"] as const).filter((area) => restOf(area, { ...well, ...change }).checked).join();
+  if (checked({}) !== "reach,hear,direction,mic" || checked(ask({ level: "quiet", voice: "skipped" })) !== "reach,hear" || checked({ virtual: null, status: { state: "stopped" } }) !== "hear,mic") throw new Error("what wasn't looked at isn't called fine");
+  // The numbers behind "too loud" and "silent".
+  const mix = (main: number, before: number) => ({ main, "main:before-eq": before, mixed: main, unlimited: main });
+  if (levelOf([]) !== "quiet" || levelOf([mix(0, 0)]) !== "quiet" || levelOf([mix(0, 0), mix(0.5, 0.5)]) !== "fine") throw new Error("nothing played, or nothing too loud");
+  const loud = levelOf([mix(0.5, 0.3), mix(2, 0.9), mix(1.5, 0.9)]);
+  if (typeof loud !== "object" || loud?.channel !== "main") throw new Error("the EQ is why");
+  near(loud.db, 6, "the highest peak counts");
+  if (hasVoice(Array(100).fill(0.001)) || hasVoice([0.5, 0.5]) || !hasVoice([0, ...Array(6).fill(0.02)])) throw new Error("a room or a knock is no voice");
+  // Every source the page can ask for has its address in the shell.
+  const shell = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  for (const game of [null, ...GAMES.map((g) => g.name)]) for (const spatial of [true, false]) for (const a of adviceFor(game, spatial)) if (a.source && !shell.includes(`"${a.source.id}" =>`)) throw new Error(`no address for ${a.source.id}`);
+  if (openGame([{ name: "TslGame", path: "" }]) !== "PUBG" || openGame([{ name: "Steam", path: "C:\\Games\\Apex Legends\\steam.exe" }])) throw new Error("a game goes by its own name, not its folder's");
+}
+console.log("troubleshoot ok");
 // Channels: Chat can be added without Media, and Windows lists devices in any order.
 {
   const fx = (id: string, name: string) => ({ id, name: `${name} (FxSound Audio Enhancer)`, channels: 2, sampleRate: 48000 });
@@ -1193,7 +1277,6 @@ import { alertSteps, batteryBeside, batteryLabel, batteryOf, batteryWords, isOff
 }
 console.log("battery ok");
 
-const { existsSync } = await import("node:fs" as string); // no Node types in this project
 // Every demo sound in a dropdown has its file, and each channel and the mic has some.
 for (const key of ["main", "media", "chat", "mic"]) {
   if (!DEMOS[key]?.length) throw new Error(`no demo sounds for ${key}`);

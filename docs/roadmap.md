@@ -1052,3 +1052,19 @@ The rows of HeadShift's profile menu (`ProfilePopup.qml`), in the one preset men
 - **Selects** (blind test, app rule, band type, demo sound, headset settings, display) stay native and get the menu's look from CSS, `appearance: base-select`.
 
 Checked on the mock backend, silent: `npm run check`, all journeys (new: `preset-menu`, `preset-menu-unsaved`, `selects`). **Not checked:** the installed app and its WebView2 version, a real game or output change around a rename or delete, a screen reader, and the Linux fork, whose WebKit is expected to show plain selects.
+
+## Troubleshoot (issues #153 and #151, 2026-12-31)
+
+One button, one list, a fix on each finding. The owner agreed on the shape from mockups the same day.
+
+- **One place decides:** `findings` in `app/src/findings.ts`. The page, the dot in the sidebar and the warnings in Devices use it; the wording of the EQ-off, the full-scale and the not-installed notices is shared too. Without the part a check reads, it says only what the app sees by itself.
+- **New reads** (`src/endpoints.rs`, `src/routing.rs`): playback devices that are disabled, a device's mute and volume, an app's mute in the Volume mixer, who records from which microphone, the default for calls, and how many programs with sound open now can't be read. `cargo run --example troubleshoot` prints all of it and changes nothing.
+- **New changes, each on a click:** unmute one app, unmute one device or set it from 0 to 20 %, send an app back to the default, the default for calls. The last one is handed back on quit with the rest.
+- **Not read is not fine:** a failed read is a "Couldn't be checked" of its own and takes its part out of what is fine. A part that wasn't looked at (nothing played, the mic skipped, audio stopped) has a "?" and says so.
+- **"Seems to":** an app with sound open on a real output may only be recording it, so that is a question without a button, and it stays in its channel in the Mixer.
+- **The dot** waits 3 s, because at a start the Windows default is ours only after a moment.
+- **#151:** an app that Windows sends to an output of its own is in no channel in the Mixer, but in a line above them. `get_state` marks it with `plays_past_earshotmixer`.
+- **Our device switched off in Windows** opens Troubleshoot at the start, not Setup: it is installed.
+- **Left for later** (in #153): crackling, delay, Bluetooth calls, the microphone permission, exclusive mode, a correction on the wrong output, the panel by the clock.
+
+Checked: `npm run check`, all journeys on the mock backend, and the reads against the owner's PC, read-only and silent: six active and two disabled outputs, five apps, no recording app. **Not checked on hardware:** every changing call, a device or app that is really muted, a disabled EarShotMixer device, a recording app, a program Windows refuses to read, the Settings page of one device (`ms-settings:sound-properties`), the silence limit for a quiet voice (-45 dBFS is a guess), and the installed app. An app's volume at 0 in the Volume mixer, without the mute, is not noticed. Spatial sound that Windows fails to report still reads as off, as before.

@@ -17,6 +17,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 - `save-drag` (issue #123): how often a fader drag is saved and sent to the engine, and that its last step always is.
 - `apps-fail` (issue #123): the notice about the app list goes away once the list works again.
 - `unfocused` (issue #114): without the focus the meters and the EQ page's analyser ask for about 10 frames a second, and for the 20 to 50 they paint again once it is back. The driver gives every page the focus, so the journey overrides `document.hasFocus`.
+- `mixer-past` (issue #151): an app Windows sends to an output of its own is named above the channels and in none of them; Troubleshoot's button brings it back.
 - `mixer-move` moves an app to another channel.
 - `mixer-keep` remembers where the app was.
 

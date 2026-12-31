@@ -5,7 +5,7 @@ import type { Device } from "./api";
 const VIRTUAL = /fxsound/i;
 
 /** Something apps play into, not something you can listen on. */
-export const isVirtualDevice = (device: Device): boolean => VIRTUAL.test(device.name);
+export const isVirtualDevice = (device: { name: string }): boolean => VIRTUAL.test(device.name);
 
 /** An end of VB-CABLE, the virtual microphone, under VB-Audio's name ("CABLE Input") or ours ("EarShotMixer Mic"). */
 export const isCable = (device: Device): boolean => /vb-audio virtual cable/i.test(device.name);
@@ -175,4 +175,24 @@ export function adoptRenamed<T extends { id: string; name: string }>(outputs: T[
 export function straysInto<C extends { deviceId: string }>(name: string, apps: { name: string; playing: string[] }[], channels: C[], own: C): C | undefined {
   const on = new Set(apps.filter((a) => a.name === name).flatMap((a) => a.playing));
   return on.has(own.deviceId) ? undefined : channels.find((c) => on.has(c.deviceId));
+}
+
+type Placed = { name: string; device: string | null; playing: string[] };
+const runsOn = (name: string, apps: Placed[]) => new Set(apps.filter((a) => a.name === name).flatMap((a) => a.playing));
+
+/**
+ * The device Windows sends an app to although it isn't one of ours (`ours`: the channels' devices): an output of its own
+ * in the Volume mixer. It doesn't play in any channel then (issue #151). Null: it does, also when that device isn't
+ * plugged in (Windows then falls back to the default) or the app is seen playing into us all the same.
+ */
+export function playsPast(name: string, apps: Placed[], ours: string[], listed: string[]): string | null {
+  const on = runsOn(name, apps);
+  if (ours.some((id) => on.has(id))) return null;
+  return apps.find((a) => a.name === name && a.device && !ours.includes(a.device) && listed.includes(a.device))?.device ?? null;
+}
+
+/** The device an app without such a setting has sound open on, when none of it is ours. It may only be recording that device. */
+export function seemsPast(name: string, apps: Placed[], ours: string[]): string | null {
+  const on = [...runsOn(name, apps)];
+  return on.some((id) => ours.includes(id)) ? null : (on[0] ?? null);
 }

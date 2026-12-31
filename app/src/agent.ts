@@ -40,7 +40,7 @@ export interface AgentHost {
     headsets: { name: string; status: string }[];
     presets: string[];
     /** Apps that are open, and closed ones with a rule. `preset`: what the app loads into its channel while it is open. */
-    apps: { name: string; open: boolean; channel: string; preset: string | null }[];
+    apps: { name: string; open: boolean; channel: string; preset: string | null; /** Windows sends it to an output of its own, so nothing done to the channel is heard on it. */ plays_past_earshotmixer?: true }[];
     /** A blind comparison the person is running. Which preset is 1 stays hidden until it ends. */
     comparison: { channel: string; playing: 1 | 2; revealed: boolean } | null;
     /** A demo sound the person is playing on a channel's page, or on the Mic page ("mic"). */

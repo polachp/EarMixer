@@ -29,8 +29,12 @@ The videos are all from the channel stereobites. Their ages are estimated from w
 
 ## In the game
 
+Troubleshoot in the app shows the rows that are official or from a video (`app/src/gameadvice.ts`), and leaves the unverified ones and those whose sources disagree out.
+
 | Game | Set | Status |
 |---|---|---|
+| VALORANT, spatial sound on in Windows | Speaker Configuration: Auto-Detect. The game then switches its own HRTF off | Official: [Riot, 8.0](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-0/), January 2024 |
+| VALORANT, spatial sound off in Windows | Speaker Configuration: Stereo ([Riot, 8.07](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-07/)), and HRTF, which works only with Stereo ([Riot, 8.01](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-01/)) | Official, 2024 |
 | Escape from Tarkov | Defaults, music off | From the video |
 | Apex Legends | Sound effects 100 %, dialogue about 50 %, music down | From the video |
 | Delta Force | Effects 100, music 0, output Headphones. The game's HRTF: the video says off, [a guide](https://dovesonic.com/guides/delta-force-audio-settings-eq-guide) says on. Try both | Sources disagree |
