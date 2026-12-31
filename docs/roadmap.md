@@ -1229,4 +1229,4 @@ The Mixer's Output strip said "G535 is off" with a crossed battery while the spe
 - **"mic muted"** is now said for the headset whose mic it is. Before, it was enough that the output in use had a battery, so a second headset read by the guided check could have got it.
 - **Nothing else to play on:** the strip still names the headset, since it is the output in use, under "Headset off" instead of "Output".
 
-Checked on the mock backend, silent: `check.ps1` and all journeys (new: `fader-headset`). **Not checked:** the installed app and its WebView2, a real headset switched off and on, two headsets at once.
+Checked on the mock backend, silent: `check.ps1` and the journeys (new: `fader-headset`). `flyout-8` is unstable under load, on main too; the cause is not found. **Not checked:** the installed app and its WebView2, a real headset switched off and on, two headsets at once.
