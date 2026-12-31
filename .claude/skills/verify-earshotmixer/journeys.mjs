@@ -115,6 +115,11 @@ const setRange = "const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLI
 const unfocus = "call document.hasFocus = () => false";
 const refocus = "call delete document.hasFocus, window.dispatchEvent(new Event('focus'))";
 
+// The shortcuts in Settings: the field of an action, what is registered with Windows ("*": it contains), and Ctrl+Alt+K held or let go.
+const field = (action) => `.key-field button[aria-label^="${action}: "]`;
+const registered = (keys) => ["wait 200", "call document.body.dataset.keys = window.hotkeys.join('|')", keys[0] === "*" ? `see body[data-keys*="${keys.slice(1)}"]` : `see body[data-keys="${keys}"]`];
+const press = (type) => `call document.activeElement.dispatchEvent(new KeyboardEvent('${type}', { key: 'k', keyCode: 75, ctrlKey: true, altKey: true, bubbles: true }))`;
+
 export const journeys = {
   // Issue #41: a headset without a table. The check learns on and off, offers it, and the output then moves with it, also after a restart.
   "headset-check": [...checking(), "shot check-offer", "click .hint button.link::Detect its features", "see h2.toolbar-title::Check Wireless Headset X200", "shot check-start",
@@ -633,7 +638,7 @@ export const journeys = {
     // Tab goes from the title to its switch; Enter opens, and a second title closes the first.
     "call document.querySelector('.row-title .tip-text').focus()", "key Enter", "see .info-tip:popover-open::Starts in the tray", "see input[aria-label=\"Start with Windows\"]:checked", "key Tab", "see input[aria-label=\"Start with Windows\"]:focus", "key Tab", "see .tip-text:focus::Closing the window", "key Enter", "see .info-tip:popover-open::Quit ends EarShotMixer", "gone .info-tip:popover-open::Starts in the tray", "key Escape", "gone .info-tip:popover-open", "see .tip-text:focus::Closing the window",
     // The rule for new keys is on the page only while they are awaited.
-    "gone .hint::New keys need", "click button[aria-label^=\"Change the keys for Next\"]", "see .hint::New keys need Ctrl or Alt", "key Escape", "gone .hint::New keys need",
+    "gone .hint::Click a field", "click .key-field button", "see .hint::Click a field, then press Ctrl or Alt", "key Escape", "gone .hint::Click a field",
     "click input[aria-label=\"Let an agent tune your sound\"]", "gone .hint::Any other MCP client", "hover .tip-text::Let an agent tune your sound", "see .info-tip:popover-open::It can't install anything", "hover .info-tip:popover-open .row-selectable", "wait 500", "see .info-tip:popover-open::Any other MCP client", "inview .info-tip:popover-open", "shot explain-agent",
     "drag .info-tip:popover-open .row-selectable >> .row-switch:has([aria-label=\"Let an agent tune your sound\"])", "wait 400", "call document.body.dataset.selected = getSelection().toString().length > 5", "see body[data-selected=true]", "see .info-tip:popover-open::Any other MCP client", "see input[aria-label=\"Let an agent tune your sound\"]:checked",
     "dblclick .info-tip:popover-open .row-selectable::Bearer", "call document.body.dataset.word = /^\\w+\\s?$/.test(getSelection().toString())", "see body[data-word=true]", "click h2::Audio device", "gone .info-tip:popover-open"],
@@ -842,20 +847,36 @@ export const journeys = {
     "call document.body.dataset.same = document.querySelector('.quick').innerHTML", "call sessionStorage.quick = document.body.dataset.same", "go /?flyout", "see [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Output] [aria-pressed=true]", "call document.body.dataset.same = String(sessionStorage.quick === document.querySelector('.quick').innerHTML)", "see body[data-same=true]", "go /?widget",
     "click [aria-label=Output] button[title*=\"Realtek\"]", "see [aria-pressed=true][title=\"Speakers (Realtek(R) Audio). Active\"]", "click button[aria-label=\"Open EarShotMixer\"]", "see body[data-quick=app]",
     "go /?widget&micfail", "see .quick-tile.is-fault[title*=\"Mic failed. the microphone\"]", "shot widget-mic-failed", "go /?widget&away", "see .quick-tile[title^=\"Microphone (7- Arctis Nova Pro Wireless) (offline)\"]:disabled", "see [aria-label=Mic] [aria-pressed=true]", "shot widget-offline"],
-  // The mic's shortcut. Off while the new keys are pressed; keys of another of ours and keys without Ctrl or Alt aren't taken.
-  hotkeys: [...micOn, "click button.nav::Settings", "see kbd::Ctrl+Shift+F8", "gone .row::Quick controls", "call window.hotkey('mic')", "see button.nav::off", "call window.hotkey('mic')", "see button.nav::Arctis",
-    "click button[aria-label=\"Change the keys for Mic on / off\"]", "see kbd::Press the new keys", "wait 200", "call document.body.dataset.keys = String(window.hotkeys.length)", "see body[data-keys=\"0\"]", "shot hotkeys-recording",
-    "key m", "see kbd::Press the new keys", "key Escape", "see kbd::Ctrl+Shift+F8",
-    "click button[aria-label=\"Change the keys for Mic on / off\"]", "key Ctrl+Alt+M", "see kbd::Ctrl+Alt+M", "wait 200", "call document.body.dataset.keys = window.hotkeys.join('|')", "see body[data-keys*=\"mic,Ctrl+Alt+M\"]",
-    "click button[aria-label=\"Change the keys for Mic on / off\"]", "call document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', keyCode: 120, ctrlKey: true, shiftKey: true, bubbles: true }))", "see .notice::Ctrl+Shift+F9 is already “Previous Game preset”", "shot hotkeys-clash", "key Escape", "gone .notice", "see kbd::Ctrl+Alt+M",
-    "go /", "click button.nav::Settings", "see kbd::Ctrl+Alt+M"],
-  // Every shortcut can be changed (issue #55): the way out when another app owns the keys. Freed keys can go to another action.
-  "hotkeys-all": ["go /?taken", "click button.nav::Settings", "see .row::Taken by another app", "shot hotkeys-taken",
-    "click button[aria-label=\"Change the keys for EQ on / off\"]", "key Ctrl+Alt+E", "see kbd::Ctrl+Alt+E", "gone .row::Taken by another app",
-    "click button[aria-label=\"Change the keys for Next Game preset\"]", "see kbd::Press the new keys", "click button[aria-label=\"Change the keys for Previous Game preset\"]", "key Ctrl+Alt+P", "see kbd::Ctrl+Alt+P", "see kbd::Ctrl+Shift+F10",
-    "click button[aria-label=\"Change the keys for Next Game preset\"]", "call document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', keyCode: 120, ctrlKey: true, shiftKey: true, bubbles: true }))", "see kbd::Ctrl+Shift+F9", "gone .notice::already",
-    "go /?taken", "click button.nav::Settings", "see kbd::Ctrl+Alt+E", "gone .row::Taken by another app", "wait 200", "call document.body.dataset.keys = window.hotkeys.join('|')",
-    "see body[data-keys=\"next-sound,Ctrl+Shift+F9|previous-sound,Ctrl+Alt+P|bypass,Ctrl+Alt+E|mic,Ctrl+Shift+F8\"]", "shot hotkeys-all"],
+  // The mic's shortcut, set as in HeadShift: click the field, press, and it is set on release. All shortcuts are off meanwhile and
+  // back on every way out: set, Escape, Tab, a click elsewhere, focus lost, the page left. Keys without Ctrl or Alt aren't taken.
+  hotkeys: [...micOn, "click button.nav::Settings", "see .key-field::Ctrl+Shift+F8", "gone .row::Quick controls", "call window.hotkey('mic')", "see button.nav::off", "call window.hotkey('mic')", "see button.nav::Arctis",
+    "inview .key-field::Ctrl+Shift+F8", "shot hotkeys-list", ...registered("next-sound,Ctrl+Shift+F10|previous-sound,Ctrl+Shift+F9|bypass,Ctrl+Shift+F11|mic,Ctrl+Shift+F8"),
+    `click ${field("Mic on / off")}`, "see .is-waiting::Press the keys", "see .hint::Esc cancels, Delete clears", ...registered(""), "shot hotkeys-recording",
+    "key m", "see .is-waiting", "see .notice::These keys can't be a shortcut", "shot hotkeys-unusable", "key Escape", "gone .is-waiting", "gone .notice", "see .key-field::Ctrl+Shift+F8", ...registered("*F8"),
+    `click ${field("Mic on / off")}`, "see .is-waiting", ...registered(""), "key Tab", "gone .is-waiting", ...registered("*F8"), "see .icon-button[aria-label=\"Clear Mic on / off\"]:focus",
+    `click ${field("Mic on / off")}`, "see .is-waiting", ...registered(""), "click h2::Startup", "gone .is-waiting", ...registered("*F8"),
+    `click ${field("Mic on / off")}`, "see .is-waiting", ...registered(""), "call document.activeElement.blur()", "gone .is-waiting", ...registered("*F8"),
+    `click ${field("Mic on / off")}`, "see .is-waiting", ...registered(""), "click button.nav::Mixer", ...registered("*F8"), "click button.nav::Settings", "gone .is-waiting",
+    // Held: nothing is set, and nothing registered, before the key is let go.
+    `click ${field("Mic on / off")}`, press("keydown"), "wait 200", "see .is-waiting::Press the keys", ...registered(""), press("keyup"), "see .key-field::Ctrl+Alt+K", ...registered("*mic,Ctrl+Alt+K"),
+    `click ${field("Mic on / off")}`, "key Ctrl+Alt+M", "see .key-field::Ctrl+Alt+M", "gone .is-waiting", ...registered("*mic,Ctrl+Alt+M"), "shot hotkeys-set",
+    "go /", "click button.nav::Settings", "see .key-field::Ctrl+Alt+M"],
+  // Every shortcut can be changed (issue #55): the way out when another app owns the keys. Keys another action has move over, as in HeadShift.
+  "hotkeys-all": ["go /?taken", "click button.nav::Settings", "see .row::Taken by another app", "inview .key-field::Ctrl+Shift+F8", "shot hotkeys-taken",
+    `click ${field("EQ on / off")}`, "key Ctrl+Alt+E", "see .key-field::Ctrl+Alt+E", "gone .row::Taken by another app",
+    `click ${field("Next Game preset")}`, "see .is-waiting", `click ${field("Previous Game preset")}`, "key Ctrl+Alt+P", "see .key-field::Ctrl+Alt+P", "see .key-field::Ctrl+Shift+F10",
+    `click ${field("Next Game preset")}`, "key Ctrl+Alt+P", "see button[aria-label=\"Next Game preset: Ctrl+Alt+P\"]", "see button[aria-label=\"Previous Game preset: Not set\"]", "shot hotkeys-moved",
+    `click ${field("Previous Game preset")}`, "key Ctrl+Shift+F9", "see .key-field::Ctrl+Shift+F9",
+    "go /?taken", "click button.nav::Settings", "see .key-field::Ctrl+Alt+E", "gone .row::Taken by another app",
+    ...registered("next-sound,Ctrl+Alt+P|previous-sound,Ctrl+Shift+F9|bypass,Ctrl+Alt+E|mic,Ctrl+Shift+F8"), "shot hotkeys-all"],
+  // Cleared by the bin (seen only on its field), by Delete on the field and by Delete while keys are awaited. Empty over a restart, registered nowhere.
+  "hotkeys-clear": ["go /", "click button.nav::Settings", "call document.body.dataset.bin = getComputedStyle(document.querySelector('.key-field .icon-button')).opacity", "see body[data-bin=\"0\"]",
+    `hover ${field("Mic on / off")}`, "wait 100", "call document.body.dataset.bin = getComputedStyle(document.querySelector('[aria-label=\"Clear Mic on / off\"]')).opacity", "see body[data-bin=\"1\"]", "shot hotkeys-bin",
+    "click button[aria-label=\"Clear Mic on / off\"]", "see button[aria-label=\"Mic on / off: Not set\"]:focus", "gone button[aria-label=\"Clear Mic on / off\"]", "gone .is-waiting", ...registered("next-sound,Ctrl+Shift+F10|previous-sound,Ctrl+Shift+F9|bypass,Ctrl+Shift+F11"),
+    `click ${field("EQ on / off")}`, "see .is-waiting", "key Delete", "see button[aria-label=\"EQ on / off: Not set\"]", "gone .is-waiting",
+    `click ${field("Previous Game preset")}`, "key Escape", "gone .is-waiting", "key Delete", "see button[aria-label=\"Previous Game preset: Not set\"]", ...registered("next-sound,Ctrl+Shift+F10"), "shot hotkeys-cleared",
+    "go /", ...registered("next-sound,Ctrl+Shift+F10"), "click button.nav::Settings", "see button[aria-label=\"Mic on / off: Not set\"]", "see button[aria-label=\"EQ on / off: Not set\"]",
+    `click ${field("Mic on / off")}`, "key Ctrl+Alt+M", "see .key-field::Ctrl+Alt+M", ...registered("next-sound,Ctrl+Shift+F10|mic,Ctrl+Alt+M")],
   // Issue #57: installing the device makes it the Windows default too. Sound settings is only offered when Windows refuses.
   setup: ["go /?fresh&nodefault", "see .step button::Install", "gone .step .notice", "gone .step button::Open Sound settings", "shot setup-fresh",
     "click .step button::Install", "see .step-state::Installed as", "see .step .notice::Windows didn't change the default output", "shot setup-refused",

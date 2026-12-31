@@ -122,7 +122,7 @@ const openPage = async () => {
     await mouse("mousePressed", p, { button, buttons: button === "right" ? 2 : 1, clickCount: 1 });
     await mouse("mouseReleased", p, { button, clickCount: 1 });
   };
-  const CODES = { Enter: 13, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Backspace: 8 };
+  const CODES = { Enter: 13, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Backspace: 8, Delete: 46, F8: 119, F9: 120 };
 
   const steps = {
     async go(path) {
