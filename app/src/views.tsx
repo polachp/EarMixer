@@ -781,6 +781,8 @@ export function PresetPicker(p: {
   onNaming(name: string | null): void;
   /** With Flat, first. */
   builtin: NamedPreset[];
+  /** Brings the deleted built-in presets back. Null: none is missing. */
+  onRestore: (() => void) | null;
   library: NamedPreset[];
   /** The names with unsaved changes, loaded now or waiting. */
   unsaved: string[];
@@ -820,8 +822,8 @@ export function PresetPicker(p: {
   const { channel } = p;
   const all: NamedPreset[] = [...p.builtin, ...p.library];
   const firstPick = all.find((n) => n.name === p.current.replace(/ \(edited\)$/, ""))?.name ?? "Flat";
-  const [pair, setPair] = useState<[string, string]>([firstPick, all.find((n) => n.name !== firstPick)!.name]);
-  useEffect(() => setPair([firstPick, all.find((n) => n.name !== firstPick)!.name]), [p.open, p.library]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [pair, setPair] = useState<[string, string]>([firstPick, all.find((n) => n.name !== firstPick)?.name ?? firstPick]);
+  useEffect(() => setPair([firstPick, all.find((n) => n.name !== firstPick)?.name ?? firstPick]), [p.open, p.library, p.builtin.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [nameError, setNameError] = useState<string | null>(null);
   useEffect(() => setNameError(null), [p.naming]);
   useEffect(() => void box.current?.querySelector(".name-error")?.scrollIntoView({ block: "nearest" }), [nameError]);
@@ -942,7 +944,7 @@ export function PresetPicker(p: {
           <span className="preset-actions">
             {kind !== "loose" && icon("Duplicate", "M7 5.5h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 12V7A1.5 1.5 0 0 1 7 5.5zM10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2", () => p.onDuplicate(named))}
             {kind === "own" && icon("Rename", "M10.8 2.8l2.4 2.4L5.5 13l-3 .5.6-3z", () => p.onNaming(name))}
-            {kind !== "builtin" && icon("Delete", "M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4", () => p.onDelete(name))}
+            {name !== "Flat" && icon("Delete", "M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4", () => p.onDelete(name))}
           </span>
         )}
       </li>
@@ -960,7 +962,14 @@ export function PresetPicker(p: {
       {p.open && (
         // Tabbing out closes it: left open it would cover the page the keyboard is now on.
         <div ref={box} className="popover" role="dialog" aria-label={`Presets for ${p.label}`} onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== trigger.current && close(false)}>
-          <h3 className="cap">Built in</h3>
+          <h3 className="cap">
+            Built in
+            {p.onRestore && (
+              <button className="link link-quiet" onClick={() => (p.onRestore!(), toRow("Flat"))}>
+                Restore built-in presets
+              </button>
+            )}
+          </h3>
           <ul className="preset-list">{p.builtin.map((named) => row(named, "builtin"))}</ul>
           <h3 className="cap">
             Yours

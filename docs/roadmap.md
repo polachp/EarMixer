@@ -1111,3 +1111,16 @@ Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain
 The owner decided on the texts #163 had left open. On the Mic page, "Add a second one to fall back on..." is now the explanation of "You talk into" while there is one microphone, and in Troubleshoot "EarShotMixer can't see these..." is the one of "In your game". The ear test's description stays on the page for the first run; once there is a result it opens from "About the test". The texts are the same, and the grey second lines inside rows stay as they are.
 
 Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain-last`). **Not checked:** the installed app and its WebView2, a screen reader, an ear test with real sound.
+
+## Built-in presets can be deleted and restored (issue #169, 2026-12-31)
+
+The channels' and the mic's built-in presets have the delete icon and the Undo of one's own; Flat has neither. The settings keep the names that were deleted (`deleted`, and `mic.deleted`), not the ones that are left, so a preset that a later version adds shows up. Older settings have none deleted.
+
+- **What a deletion does** is the same as for one's own: its unsaved changes and the rules of apps and outputs go, and a channel on it moves to the next one in the built-in list. Undo brings all of it back until the menu closes.
+- **Restore built-in presets** brings back all of that menu's list, without the rules that were deleted. The channels share one list, the mic has its own.
+- **Names stay taken** while a preset is deleted, for the agent's `save_preset` too, so restoring never meets one's own preset of the same name.
+- **"Footsteps custom"** is the name suggested when a changed built-in preset is saved, by Save or by "New preset from this sound". From Flat and an agent's curve it is still "New preset".
+- **Troubleshoot:** the advice for a game says its preset is made for those settings, so it goes while that preset is deleted.
+- **Fixed on the way:** deleting any preset that wasn't playing added an empty step to the toolbar's Undo.
+
+Checked on the mock backend, silent: `check.ps1` (loading older settings, a restart, a settings file, a damaged one) and all journeys (new: `builtin-delete`, `builtin-restore`, `builtin-mic`, `builtin-none`, `builtin-custom`). **Not checked:** the installed app and its WebView2, real hotkeys, a real game or output change around a deletion, a screen reader.

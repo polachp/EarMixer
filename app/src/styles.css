@@ -1834,7 +1834,7 @@ select.cell {
 }
 
 .preset-item .preset-row {
-  padding-right: 38px; /* the copy icon of a built-in one; the details above each other line up */
+  padding-right: 38px; /* the copy icon of Flat; the details above each other line up */
 }
 
 .preset-item:hover .preset-row,
@@ -1886,14 +1886,19 @@ select.cell {
   stroke-linejoin: round;
 }
 
-/* Three icons need the room of the detail, which is still read out. */
+/* Two or three icons need the room of the detail, which is still read out. Flat, the first built-in one, has one icon. */
 .preset-item.is-own:is(:hover, :focus-within) .preset-row,
 .is-own .preset-row.is-current {
   padding-right: 95px;
 }
 
-.preset-item.is-own:is(:hover, :focus-within) .row-detail,
-.is-own .is-current .row-detail {
+.preset-item.is-builtin:not(:first-child):is(:hover, :focus-within) .preset-row,
+.is-builtin:not(:first-child) .preset-row.is-current {
+  padding-right: 66px;
+}
+
+.preset-item:is(.is-own, .is-builtin:not(:first-child)):is(:hover, :focus-within) .row-detail,
+:is(.is-own, .is-builtin:not(:first-child)) .is-current .row-detail {
   position: absolute;
   clip-path: inset(50%);
 }

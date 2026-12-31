@@ -1186,6 +1186,36 @@ import type { Saved } from "./store.ts";
 }
 console.log("settings file ok");
 
+// Issue #169: which built-in presets were deleted. It survives a restart and a settings file, older settings have none, and the names stay taken.
+{
+  let stored: string | null = null;
+  const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => stored, setItem: (_: string, text: string) => void (stored = text) } });
+  const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+  const curve = { preampDb: 0, bands: [{ kind: "peak" as const, fc: 1000, gainDb: 3, q: 1 }] };
+  stored = JSON.stringify({ library: [{ name: "Mine", preset: curve }], appPresets: { cs2: "Footsteps" }, mic: { library: [{ name: "Voice", preset: curve }] } });
+  const old = localSettings().load();
+  is([old.deleted, old.mic.deleted, old.library[0].name, old.appPresets, old.mic.library[0].name, old.unreadable], [[], [], "Mine", { cs2: "Footsteps" }, "Voice", null], "settings from before");
+  localSettings().save({ ...old, deleted: ["Footsteps", "PUBG"], mic: { ...old.mic, deleted: ["Broadcast"] } });
+  const next = localSettings().load();
+  is([next.deleted, next.mic.deleted], [["Footsteps", "PUBG"], ["Broadcast"]], "a restart");
+  const file = exportSettings(next);
+  is([importSettings(file).deleted, importSettings(file).mic.deleted], [["Footsteps", "PUBG"], ["Broadcast"]], "a settings file");
+  for (const bad of [{ deleted: [1] }, { deleted: "Footsteps" }, { mic: { ...next.mic, deleted: [null] } }]) {
+    let took = true;
+    try { importSettings(JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(file).settings, ...bad } })); } catch { took = false; }
+    if (took) throw new Error(`took a bad file: ${JSON.stringify(bad)}`);
+  }
+  is([freeName([], "Footsteps custom"), freeName([{ name: "Footsteps custom", preset: curve }], "Footsteps custom")], ["Footsteps custom", "Footsteps custom 2"], "the name a changed one gets");
+  // Its unsaved changes, back by the toolbar's Undo, stay unsaved when only the compressor is put back to what the deleted one held.
+  const footsteps = BUILTIN.find((n) => n.name === "Footsteps")!;
+  const loose = { volume: 1, muted: false, presetName: "Footsteps (edited)", preset: footsteps.preset };
+  is([withCompressor(loose, footsteps.compressor!, [], []).presetName, withCompressor(loose, footsteps.compressor!, []).presetName], ["Footsteps (edited)", "Footsteps"], "a deleted preset's compressor");
+  if (real) Object.defineProperty(globalThis, "localStorage", real);
+  else delete (globalThis as { localStorage?: unknown }).localStorage;
+}
+console.log("deleted built-in presets ok");
+
 // Issue #59: a release counts as new only when it is, and an answer is good for a day.
 import { checkedToday, isNewer, versionOf } from "./updates.ts";
 {
