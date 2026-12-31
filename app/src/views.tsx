@@ -691,7 +691,8 @@ export function Equalizer(p: {
       {p.noiseRemoval && (
         <SliderStrip
           title={NOISE_REMOVAL}
-          caption={p.noiseRemoval.at48k ? "Fans, keys and hum from the others. Can also dull music and stream sound" : "Needs EarShotMixer Chat at 48 kHz in Windows"}
+          info="Fans, keys and hum from the others. Can also dull music and stream sound."
+          caption={p.noiseRemoval.at48k ? undefined : "Needs EarShotMixer Chat at 48 kHz in Windows"}
           disabled={!p.noiseRemoval.at48k}
           on={p.noiseRemoval.at48k && p.noiseRemoval.on}
           onSwitch={(on) => p.noiseRemoval!.onChange({ on, strength: p.noiseRemoval!.strength })}
@@ -1950,8 +1951,9 @@ function SettingsFile(p: Pick<Parameters<typeof Settings>[0], "settings" | "impo
       <ul className="group">
         <li className="row">
           <span className="row-title">
-            <InfoTip text="All settings in one file">For a new PC, or to keep a copy. The key AI agents connect with stays out of the file.</InfoTip>
-            <small>Presets, corrections, app rules, devices and mic</small>
+            <InfoTip text="All settings in one file">
+              Presets, corrections, app rules, devices and mic. For a new PC, or to keep a copy. The key AI agents connect with stays out of the file.
+            </InfoTip>
           </span>
           <span className="picker-anchor">
             <button ref={trigger} className="button" aria-haspopup="dialog" aria-expanded={picked !== null} onClick={() => field.current?.click()}>
@@ -2073,7 +2075,13 @@ export function Settings(p: {
   const { about, updates } = p;
   const updateState = updates.check === "failed" ? "Could not check with GitHub" : updates.check === null && updates.upToDate ? "Up to date" : "";
   const [error, setError] = useState<string>();
-  const [copied, setCopied] = useState(false);
+  /** How often the command was copied, 0 again two seconds after the last time. */
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(0), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   /** The shortcut whose new keys are awaited, the keys held down for it, and whether the last press can't be one. */
   const [recording, setRecording] = useState<HotkeyAction | null>(null);
   const held = useRef<{ keys: string; keyCode: number } | null>(null);
@@ -2230,9 +2238,13 @@ export function Settings(p: {
           <li className="row">
             <span className="row-title">
               Connect Claude Code
-              <LastUsed used={p.agent.used} />
+              {/* The hint lies over the state line, which keeps its place, so the row's height stays. */}
+              <span className={`copy-lines${copied ? " is-copied" : ""}`}>
+                <LastUsed used={p.agent.used} />
+                <small role="status">{copied ? "Paste it into a terminal" : ""}</small>
+              </span>
             </span>
-            <button className="button" onClick={() => navigator.clipboard.writeText(connect).then(() => (setCopied(true), setTimeout(() => setCopied(false), 2000)))}>
+            <button className="button copy-button" onClick={() => navigator.clipboard.writeText(connect).then(() => setCopied((n) => n + 1))}>
               {copied ? "Copied" : "Copy command"}
             </button>
           </li>
@@ -3227,12 +3239,13 @@ export function Plugins(p: {
           <h2>Display</h2>
           <ul className="group" role="radiogroup" aria-label="What the display shows">
             {SCREEN_MODES.map((m) => (
-              <li key={m.mode}>
-                <label className="row row-choice">
-                  <input type="radio" name="screen" checked={p.screen.mode === m.mode} onChange={() => p.onScreen({ ...p.screen, mode: m.mode })} />
-                  <span className="row-title">{m.label}</span>
-                  <span className="row-detail">{m.detail}</span>
-                </label>
+              <li key={m.mode} className="row">
+                <input id={`screen-${m.mode}`} type="radio" name="screen" aria-label={m.label} checked={p.screen.mode === m.mode} onChange={() => p.onScreen({ ...p.screen, mode: m.mode })} />
+                <span className="row-title">
+                  <InfoTip text={m.label}>{m.detail}</InfoTip>
+                </span>
+                {/* The rest of the row picks it, as in SwitchRow. */}
+                <label htmlFor={`screen-${m.mode}`} className="row-switch" />
               </li>
             ))}
           </ul>
@@ -3322,13 +3335,15 @@ const nowDb = (reduction: number) => `Now ${formatWholeDb(-Math.round(reduction)
 const shown = (s: Slider) => s.text ?? s.format(s.negate ? 0 - s.value : s.value);
 
 /** `log`: equal steps multiply the value, which is rounded to two digits. `negate`: shown and moved without the value's minus. */
-function EffectSlider(p: Slider & { id?: string; disabled?: boolean }) {
+function EffectSlider(p: Slider & { id?: string; /** For one without a label around it. */ name?: string; describedBy?: string; disabled?: boolean }) {
   const sign = (v: number) => (p.negate ? 0 - v : v);
   const to = (v: number) => (p.log ? Math.log(v / p.min) / Math.log(p.max / p.min) : v);
   const from = (v: number) => (p.log ? Number((p.min * (p.max / p.min) ** v).toPrecision(2)) : v);
   return (
     <input
       id={p.id}
+      aria-label={p.name}
+      aria-describedby={p.describedBy}
       type="range"
       className={p.min === -p.max ? "has-middle" : undefined}
       disabled={p.disabled}
@@ -3361,7 +3376,8 @@ function SliderCell(p: Slider) {
 function EffectStrip(p: {
   title: string;
   info: React.ReactNode;
-  state: string;
+  /** What it is doing, while it is on. */
+  state: string | undefined;
   on: boolean;
   /** Null hides the switch and Reset: something else (the voice setup) has the settings. */
   onSwitch: ((on: boolean) => void) | null;
@@ -3389,18 +3405,18 @@ function EffectStrip(p: {
   );
 }
 
-/** An effect that is one slider: one row. With `onSwitch` it ends in a switch; off keeps the slider where it was. */
-function SliderStrip({ on = true, onSwitch, ...p }: Slider & { caption: string; disabled?: boolean; on?: boolean; onSwitch?(on: boolean): void }) {
+/** An effect that is one slider: one row, whose title opens `info`. With `onSwitch` it ends in a switch; off keeps the slider where it was. */
+function SliderStrip({ on = true, onSwitch, ...p }: Slider & { info: string; /** Why it can't be used now. */ caption?: string; disabled?: boolean; on?: boolean; onSwitch?(on: boolean): void }) {
   const id = useId();
   return (
     <section className="effect-row" aria-label={p.title}>
-      <label htmlFor={id}>
-        <b>{p.title}</b>
-      </label>
+      <b>
+        <InfoTip text={p.title}>{p.info}</InfoTip>
+      </b>
       <label htmlFor={id} className="effect-row-caption" title={p.caption}>
-        <small>{p.caption}</small>
+        <small id={`${id}why`}>{p.caption}</small>
       </label>
-      <EffectSlider {...p} id={id} disabled={p.disabled || !on} />
+      <EffectSlider {...p} id={id} name={p.title} describedBy={p.caption && `${id}why`} disabled={p.disabled || !on} />
       <output htmlFor={id}>{on ? shown(p) : "Off"}</output>
       {onSwitch && <input type="checkbox" role="switch" className="switch" aria-label={`${p.title} on`} checked={on} disabled={p.disabled} onChange={(e) => onSwitch(e.target.checked)} />}
     </section>
@@ -3408,11 +3424,13 @@ function SliderStrip({ on = true, onSwitch, ...p }: Slider & { caption: string; 
 }
 
 /** A sound to set the effects by, while nothing suitable plays: pick one, Play, Stop. */
-export function DemoRow(p: { sounds: DemoSound[]; picked: string; playing: boolean; /** Why it can't play now. */ blocked: string | null; caption: string; onPick(file: string): void; onPlay(on: boolean): void }) {
+export function DemoRow(p: { sounds: DemoSound[]; picked: string; playing: boolean; /** Why it can't play now. */ blocked: string | null; /** The explanation. */ info: string; /** What is going on, if anything. */ caption?: string; onPick(file: string): void; onPlay(on: boolean): void }) {
   const caption = p.blocked ?? p.caption;
   return (
     <section className="demo-row" aria-label="Demo sound">
-      <b>Demo sound</b>
+      <b>
+        <InfoTip text="Demo sound">{p.info}</InfoTip>
+      </b>
       <small className="effect-row-caption" role="status" title={caption}>{caption}</small>
       <select aria-label="Demo sound" value={p.picked} onChange={(e) => p.onPick(e.target.value)}>
         {p.sounds.map((s) => <option key={s.file} value={s.file}>{s.name}</option>)}
@@ -3525,7 +3543,7 @@ function LoudnessExplainer(p: { settings: Compressor; mic?: boolean }) {
   const width = (db: number) => `${clamp((db + 60) / 60, 0, 1) * 100}%`; // -60 to 0 dBFS
   return (
     <>
-      <p>{p.mic ? "Turns down your loud voice." : "Turns down loud sounds."} Boost then makes everything louder.</p>
+      <p>{p.mic ? "Quiet voice easier to hear, loud voice softer." : "Quiet sounds easier to hear, loud ones softer."} Boost then makes everything louder.</p>
       <ul className="info-rows">
         {rows.map(([name, x]) => {
           const change = c.on ? Math.round(curve(x, c.thresholdDb, c.ratio) + c.makeupDb - x) : 0;
@@ -3608,12 +3626,11 @@ function CompressorStrip(p: {
   const { settings, mic } = p;
   const reduction = useReduction(p.reduction, p.playing && settings.on);
   const sliders = compressorSliders(settings, p.onChange, mic?.voice);
-  const idle = mic ? "Quiet voice easier to hear, loud voice softer" : "Quiet sounds easier to hear, loud ones softer";
   return (
     <EffectStrip
       title={LOUDNESS}
       info={<LoudnessExplainer settings={settings} mic={!!mic} />}
-      state={!settings.on ? idle : p.playing ? nowDb(reduction) : mic ? "Works while the mic is on" : "Works while something plays"}
+      state={!settings.on ? undefined : p.playing ? nowDb(reduction) : mic ? "Works while the mic is on" : "Works while something plays"}
       on={settings.on}
       onSwitch={mic?.setup ? null : (on) => p.onChange({ ...settings, on })}
       resetLabel={`Reset ${LOUDNESS}`}
@@ -3633,10 +3650,10 @@ function CompressorStrip(p: {
       {mic && !mic.setup && (
         <div className="effect-setup">
           <span>
-            Set it by your voice <small>From four short takes of your voice</small>
+            <InfoTip text="Set it by your voice">Soften loud sounds, boost and mic volume, from four short takes of your voice.</InfoTip>
           </span>
           {/* Works with the compressor off too: the setup switches it on. */}
-          <button className="button" disabled={!mic.live} onClick={mic.onSetUp} title={mic.live ? "Soften loud sounds, boost and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
+          <button className="button" disabled={!mic.live} onClick={mic.onSetUp} title={mic.live ? undefined : "Switch the mic on first"}>
             Tune to my voice
           </button>
         </div>
@@ -4003,7 +4020,7 @@ export function Mic(p: {
         : p.mic.list.length > 1 && p.autoSwitch && "In your order of preference. When one is switched off or unplugged, the next one goes live by itself.";
   const broadcast = isBroadcast(mics.find((d) => d.id === p.inUse)?.name);
   const canTest = running && !!p.listenOn;
-  const testLine = !p.mic.on ? "Switch the mic on first" : p.status.error ? "Mic failed" : !p.status.running ? "Starting" : !p.listenOn ? "Add your headphones in Devices first" : p.testing ? `On ${p.listenOn}` : "With all effects and EQ";
+  const testLine = !p.mic.on ? "Switch the mic on first" : p.status.error ? "Mic failed" : !p.status.running ? "Starting" : !p.listenOn ? "Add your headphones in Devices first" : `On ${p.listenOn}`;
   return (
     <div className="page page-mic">
       <h2>{about ? <InfoTip text="You talk into">{about}</InfoTip> : "You talk into"}</h2>
@@ -4058,7 +4075,9 @@ export function Mic(p: {
             {p.testing ? "Stop testing" : "Test mic"}
           </button>
           <span className="mic-test-text">
-            <b>{p.testing ? "You hear yourself" : "Hear how you sound"}</b>
+            <b>
+              <InfoTip text={p.testing ? "You hear yourself" : "Hear how you sound"}>With all effects and EQ.</InfoTip>
+            </b>
             <small title={testLine}>{testLine}</small>
           </span>
           <MicLevel level={p.level} running={running} onLevel={heard} tapped={outputTap} />
@@ -4087,10 +4106,11 @@ export function Mic(p: {
 
       <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} demo={{ ...p.demo, blocked: settingUp ? "Finish Tune to my voice first" : p.demo.blocked }} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} spectrum={p.spectrum} source="Voice" graph={p.graph} onGraph={p.onGraph} onAnalysing={p.onAnalysing} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
 
-      <SliderStrip title="Mic volume" caption="Use this, not Windows' slider" value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatMicVolume} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
+      <SliderStrip title="Mic volume" info="Use this, not Windows' slider." value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatMicVolume} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
       <SliderStrip
         title={NOISE_REMOVAL}
-        caption={broadcast ? "NVIDIA Broadcast already does this" : "Fans, keys and room hum"}
+        info="Fans, keys and room hum."
+        caption={broadcast ? "NVIDIA Broadcast already does this" : undefined}
         disabled={broadcast}
         on={!broadcast && p.mic.denoise}
         onSwitch={(denoise) => p.onMic({ ...p.mic, denoise })}
@@ -4102,7 +4122,7 @@ export function Mic(p: {
         format={formatStrength}
         onChange={(strength) => p.onMic({ ...p.mic, strength })}
       />
-      <SliderStrip title="Pitch" caption="Lower also sounds bigger. Adds about 10 ms" detail="In cents, hundredths of a semitone" on={pitch.on} onSwitch={(on) => setPitch({ on })} value={pitch.cents} min={PITCH_LIMITS[0]} max={PITCH_LIMITS[1]} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(cents) => setPitch({ cents })} />
+      <SliderStrip title="Pitch" info="Lower also sounds bigger. Adds about 10 ms." detail="In cents, hundredths of a semitone" on={pitch.on} onSwitch={(on) => setPitch({ on })} value={pitch.cents} min={PITCH_LIMITS[0]} max={PITCH_LIMITS[1]} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(cents) => setPitch({ cents })} />
       <CompressorStrip
         settings={compressor}
         playing={running || p.demo.playing}

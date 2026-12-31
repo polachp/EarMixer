@@ -1136,3 +1136,15 @@ The channels' and the mic's built-in presets have the delete icon and the Undo o
 - **Fixed on the way:** deleting any preset that wasn't playing added an empty step to the toolbar's Undo.
 
 Checked on the mock backend, silent: `check.ps1` (loading older settings, a restart, a settings file, a damaged one) and all journeys (new: `builtin-delete`, `builtin-restore`, `builtin-mic`, `builtin-none`, `builtin-custom`). **Not checked:** the installed app and its WebView2, real shortcuts in Windows, a real game or output change around a deletion, a screen reader.
+
+## Grey lines in rows only say a state or a value (issues #175 and #172, 2026-12-31)
+
+The rule for paragraphs (#163) now holds for the grey line in a row too: what describes a control opens from its title, what stays is a state or a value. Guides, findings, advice and the descriptions in the preset menu are untouched.
+
+- **Moved:** Mic volume, Remove background noise (mic and Chat), Pitch, Demo sound, the compressor, "Set it by your voice", "Hear how you sound", the three choices of a headset's display, "All settings in one file".
+- **Joined:** the compressor's line replaced "Turns down loud sounds." in its explanation, which said the same. The tooltip of "Tune to my voice" became the explanation of "Set it by your voice".
+- **"Hear how you sound"** shows the output in its second line before the test as well as during it, so the title doesn't move when the test starts.
+- **Rows** of one slider are 42 px high, also with a state of two lines. Under 980 px their sliders are 130 px wide instead of 160, which makes the room for it.
+- **"Paste it into a terminal"** takes the place of the state line under "Connect Claude Code" for two seconds after the last copy (#172).
+
+Checked on the mock backend, silent: `check.ps1` and all journeys (new: `explain-rows`, `agent-copy`). **Not checked:** the installed app and its WebView2, a screen reader, a real NVIDIA Broadcast microphone or a Chat device at another rate (their lines were put in by the test).
