@@ -30,7 +30,7 @@ Made for gaming and long sessions: the mix is easy to balance and loud sounds ca
 ## Capabilities and Constraints
 
 - Windows only. Dark title bar region is the app's own (minimize, maximize, close to tray).
-- Every current feature and setting stays; behaviour is defined in `app/src/App.tsx` and `views.tsx`.
+- Every current feature and setting stays; behaviour is defined in `app/src/App.tsx`, `pages/` and `parts/`.
 - Terms in use: channel (Game, Media, Chat), sound (a preset on a channel), correction (per-output AutoEq curve), output (what you listen on), virtual mic (EarShotMixer Mic), Loud / Headroom, bypass.
 
 ## Brand Commitments

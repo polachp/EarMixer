@@ -8,7 +8,8 @@ Free game audio for Windows: a parametric EQ that sits after the user's own spat
 |---|---|
 | `src/` | The audio engine crate. WASAPI, EQ, mixing, routing, mic, headset protocol. `src/headsets/` has one table per headset. `cargo run` is a CLI for it. |
 | `app/src-tauri/` | The Tauri 2 shell: commands, setup, autostart, the quick controls' windows, the MCP server, handing the Windows default back. |
-| `app/src/` | The React UI. `App.tsx` holds the state, `views.tsx` the pages, `api.ts` the Tauri and mock backends. |
+| `app/src/` | The React UI. `App.tsx` holds the state, `pages/` has one file per page (Troubleshoot and the headset check are beside `App.tsx`), `parts/` what several pages use (a channel's page is `parts/Equalizer.tsx`, the Mic page has it too), `api.ts` the Tauri and mock backends. |
+| `app/src/styles/` | The styles by page and shared part. `main.tsx` imports them, and that order decides which rule wins. |
 | `app/public/demo/` | The demo sounds, one file each. Replacing one: [docs/development.md](docs/development.md). |
 | `examples/` | Hardware probes and measurement tools (`latency.rs`, `soak.rs`, `wakes.rs`, `miclatency.rs`). |
 | `tools/` | PowerShell for load, stall and mic tests. |
@@ -68,7 +69,7 @@ Ask before any of these.
 
 A behaviour is usually reachable from more than one place. When you change one, say in the report which of these applied:
 
-- The page in `app/src/views.tsx` and whatever state it needs in `App.tsx`.
+- The page in `app/src/pages/` (a channel's: `app/src/parts/Equalizer.tsx`) and whatever state it needs in `App.tsx`.
 - The hotkeys (`app/src/hotkeys.ts`), which act on the Game channel and the mic.
 - The quick controls (`app/src/Quick.tsx`, windows in `app/src-tauri/src/quick.rs`): the tray flyout and the desktop widget. They show what `App.tsx` sends and answer with ids (`app/src/tray.ts`); they never mount `App`.
 - The MCP agent (`app/src/agent.ts`, `app/src-tauri/src/agent.rs`) and its `get_state`.

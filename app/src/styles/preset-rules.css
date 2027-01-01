@@ -1,0 +1,54 @@
+.device-rule {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+}
+
+.device-rule .row-title {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.device-rule.is-disabled .row-title {
+  color: var(--faint);
+}
+
+.app-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.app-rules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.app-rules .row-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-rule-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 8px;
+}
+
+.app-rule-form .button {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popover .device-rule + .hint {
+  margin: -6px 0 0;
+}

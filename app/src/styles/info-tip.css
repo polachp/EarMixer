@@ -1,0 +1,139 @@
+/* The round "i" that opens an explainer (InfoTip). 18 px, with a larger area to hit. */
+.info-button {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line-3);
+  border-radius: 50%;
+  background: none;
+  color: var(--dim);
+  font: italic 600 11px/1 Georgia, "Times New Roman", serif;
+  cursor: pointer;
+}
+
+.info-button::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
+.info-button:hover,
+.info-button[aria-expanded="true"] {
+  border-color: var(--dim);
+  color: var(--ink);
+}
+
+/* InfoTip on a piece of text instead of the "i". */
+.tip-text {
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline dotted var(--faint);
+  text-underline-offset: 3px;
+}
+
+/* Nothing is cut around an explained title: its focus ring would be too. */
+:is(.row-title, .toolbar-title):has(> .tip-text) {
+  overflow: visible;
+}
+
+.row > .row-title:has(> .tip-text) {
+  flex: 0 1 auto;
+  white-space: normal;
+}
+
+/* The rest of the row flips the switch; the title beside it opens its explanation. */
+.row-switch {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.row > .row-title:has(> .tip-text) + :not(.row-switch) {
+  margin-left: auto;
+}
+
+.tip-text:hover,
+.tip-text[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.tip-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* In the top layer, placed by InfoTip under or over its button. */
+.info-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: 360px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-panel);
+  background: #1a1b1e;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.55);
+}
+
+.info-tip:has(> .info-rows) {
+  width: 270px;
+}
+
+.info-tip p + p {
+  margin-top: 8px;
+}
+
+.info-rows {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 0;
+}
+
+.info-rows li {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.info-rows output {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Before (grey) and after (white). */
+.info-bars {
+  display: grid;
+  gap: 3px;
+}
+
+.info-bars i,
+.info-bars b {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-3);
+}
+
+.info-bars b {
+  background: var(--ink);
+}

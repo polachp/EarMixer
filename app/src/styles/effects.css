@@ -1,0 +1,158 @@
+.effect {
+  flex: none;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+/* An effect that is one slider ("Mic volume", "Remove background noise", "Pitch"): the same card, one row, a switch at its end if it has one. */
+.effect-row,
+.demo-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+/* As high as a strip's head with its borders, also with a state of two lines, so a state that comes moves nothing. */
+.effect-row {
+  min-height: 42px;
+  padding-block: 4px;
+}
+
+.effect-row > b,
+.demo-row > b {
+  white-space: nowrap;
+}
+
+/* Wraps rather than cuts off: "Needs ... 48 kHz" is the only place that says why the slider is off. */
+.effect-row .effect-row-caption,
+.demo-row .effect-row-caption {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.effect-row small,
+.demo-row small {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* Beside the select the button stays put: Play and Stop are the same width. */
+.demo-button {
+  flex: none;
+  width: 88px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.demo-button svg {
+  width: 9px;
+  fill: currentColor;
+}
+
+.demo-button.is-on,
+.demo-button.is-on:hover:not(:disabled) {
+  border-color: var(--accent-channel);
+  background: var(--accent-channel);
+  color: var(--ground);
+}
+
+.demo-button.is-on:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.effect-row input[type="range"] {
+  flex: none;
+  width: 160px;
+}
+
+/* The smallest windows: room for the longest state in two lines. */
+@media (max-width: 979px) {
+  .effect-row input[type="range"] {
+    width: 130px;
+  }
+}
+
+.effect-row input[type="range"]:disabled {
+  opacity: 0.4;
+}
+
+.effect-row output {
+  min-width: 5.5em;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The mic's: room for "10.5 dB quieter", and Mic volume leaves the switch's place empty, so the sliders line up. */
+.page-mic .effect-row output {
+  min-width: 7em;
+}
+
+.page-mic .effect-row:not(:has(.switch)) {
+  padding-right: 64px; /* 14 + the 12px gap + the 38px switch */
+}
+
+/* A tick where a slider with two directions does nothing. */
+.effect-row input[type="range"].has-middle:not(.fader) {
+  background: linear-gradient(var(--line-3), var(--line-3)) center / 2px 14px no-repeat;
+}
+
+.effect-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px; /* with or without Reset, so nothing below moves */
+  padding: 8px 14px;
+}
+
+.effect-head > :is(label, b) {
+  white-space: nowrap;
+}
+
+/* The state takes what is left and gives way first; its tooltip says it all. */
+.effect-head .effect-state {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.effect-head small {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.effect-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.effect-sliders label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+}
+
+.effect-sliders output {
+  white-space: nowrap;
+}
+
+.effect-sliders input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}

@@ -1,0 +1,67 @@
+/* The cap's middle travels 6px in from each end: the meter and the scale start and end there too. */
+.meter-scale {
+  position: relative;
+  display: block;
+  height: 14px;
+  margin: 3px 6px 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--faint);
+}
+
+.meter-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.meter {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--well);
+  overflow: hidden;
+}
+
+.strip-fader .meter {
+  margin: 2px 6px 0;
+}
+
+/* The colours are fixed to the scale and the bar is revealed from the left, so red only ever
+   shows when the level is actually up there. */
+.meter-bar {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, var(--channel) 0 72%, var(--amber) 88%, var(--red) 100%);
+  clip-path: inset(0 100% 0 0);
+}
+
+.fader {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: none;
+}
+
+.fader:focus-visible {
+  outline-offset: 0; /* clear of the meter */
+}
+
+.fader::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--well);
+}
+
+/* A fader cap: a flat bar to line up against the scale. */
+.fader::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 3px;
+  background: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}

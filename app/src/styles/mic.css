@@ -1,0 +1,28 @@
+.mic-target {
+  position: relative;
+  display: block;
+  height: 18px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+/* -18 to -6 on a meter that starts at -60. */
+.mic-target i {
+  position: absolute;
+  left: 70%;
+  width: 20%;
+  padding-top: 2px;
+  border-top: 2px solid var(--dim);
+  font-style: normal;
+  text-align: center;
+}
+
+/* The equalizer inside a page (the mic EQ) has no window height to fill: give its graph one. */
+.page .eq {
+  padding: 0;
+}
+
+.page .eq-stage {
+  flex: none; /* flex: 1's 0% basis would win over the height */
+  height: 342px; /* 260 for the graph itself */
+}

@@ -1,0 +1,6 @@
+/* Mixer: apps Windows sends past every channel (issue #151). */
+.past-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}

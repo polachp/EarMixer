@@ -1,6 +1,6 @@
 // What the quick controls (Quick.tsx) show: the same state as the pages, for when the window is away. A click there
 // comes back as an id that `trayPick` reads.
-import type { RailDevice } from "./views";
+import type { RailDevice } from "./parts/StatusBlock";
 
 /** One row of the quick controls: the devices as icons, and the one in use (or that would be). */
 export interface QuickRow {

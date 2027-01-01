@@ -4,7 +4,7 @@ import type { QuickApi } from "./api";
 import { iconPath, railItems } from "./deviceicons";
 import type { QuickRow, QuickState } from "./tray";
 import { batteryBeside, batteryInFull, isOff } from "./headset";
-import { BatteryChip, DeviceIconSvg } from "./views";
+import { BatteryChip, DeviceIconSvg } from "./parts/DeviceIcon";
 
 /**
  * The quick controls: the flyout over the tray icon, and with `widget` the same thing on the desktop, where it can be

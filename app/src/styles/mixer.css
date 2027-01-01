@@ -1,0 +1,313 @@
+/* Mixer: one panel per channel. */
+
+.console {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 20px 28px 20px;
+  /* A taller window goes to the app lists; the curves take a quarter of it, up to a cap. */
+  --taller: calc((100vh - 700px) / 4);
+  --curve: clamp(44px, 44px + var(--taller), 96px);
+}
+
+/* The channels with their balance on one side, the Output they all go into on the other. */
+.mix {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 36px;
+}
+
+.mix-channels {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.strips {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+}
+
+.strip-col {
+  --channel: var(--ink);
+  flex: 1 1 0;
+  min-width: 170px;
+  max-width: 250px;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(34px, 1fr) auto auto;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.strip-col.is-over {
+  border-color: var(--channel);
+  background: color-mix(in srgb, var(--channel) 6%, var(--surface));
+}
+
+.strip-plate,
+.strip-plate button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.strip-plate button {
+  flex: 0 0 100%;
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--r-control);
+  text-align: left;
+}
+
+.strip-plate button:hover > span:first-of-type {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.strip-plate small {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dim);
+}
+
+.strip-plate .battery {
+  margin-left: auto;
+}
+
+/* A long name is cut, "mic muted" at its right is not. */
+.strip-plate .strip-device {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.strip-device span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip-device span + span {
+  flex: none;
+}
+
+.strip-eq {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.eq-thumb-button {
+  padding: 0;
+  display: block;
+  border-radius: var(--r-control);
+}
+
+.eq-thumb {
+  display: block;
+  width: 100%;
+  height: var(--curve, 44px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--well);
+}
+
+.eq-thumb-button:hover .eq-thumb {
+  border-color: var(--channel);
+}
+
+.eq-thumb path {
+  vector-effect: non-scaling-stroke;
+}
+
+.eq-thumb-zero {
+  stroke: var(--line-2);
+}
+
+.eq-thumb-fill {
+  fill: color-mix(in srgb, var(--channel) 16%, transparent);
+}
+
+.eq-thumb-line {
+  fill: none;
+  stroke: var(--channel);
+  stroke-width: 1.5;
+}
+
+/* A built-in preset's name starts with its channel, so a strip shows it whole, on up to three lines. */
+.strip-eq .preset-trigger {
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  min-height: 32px;
+  padding: 5px 8px;
+}
+
+.strip-eq .preset-trigger-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 18px;
+  text-align: left;
+}
+
+.strip-correction {
+  height: 32px; /* the height of a channel's preset button, so the meters below line up */
+  line-height: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.strip-apps {
+  list-style: none;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2px;
+  overflow: hidden auto;
+}
+
+.strip-apps-empty {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  padding: 0 8px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-control);
+  color: var(--faint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.is-over .strip-apps-empty {
+  border-color: var(--channel);
+  color: var(--ink);
+}
+
+.app {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  background: var(--raise);
+  cursor: grab;
+}
+
+/* A preset of its own: said under the name, so the name keeps its room. */
+.app.has-preset {
+  flex-wrap: wrap;
+  height: auto;
+  padding-block: 4px;
+  row-gap: 0;
+}
+
+.app-preset {
+  flex-basis: 100%;
+  padding-left: 28px; /* the icon and its gap: under the name */
+  line-height: 1.3;
+  order: 1; /* under the name and the grip */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.app-preset + .app-stray {
+  order: 2;
+}
+
+/* It plays into another channel than the one it sits in: the app's own output setting won. */
+.app.is-stray {
+  flex-wrap: wrap;
+  height: auto;
+  padding-block: 7px;
+}
+
+.app-stray {
+  flex-basis: 100%;
+  color: #ffe0a8;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* Inside the row: the list it sits in scrolls, and would cut a ring around it. */
+.app:focus-visible {
+  outline-offset: -2px;
+}
+
+.app:hover {
+  background: #272a2f;
+}
+
+.app:active {
+  cursor: grabbing;
+}
+
+.app.is-dragging {
+  opacity: 0.35;
+}
+
+.app-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.app-icon-letter {
+  display: grid;
+  place-items: center;
+  background: var(--line-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.app-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip-fader {
+  container-type: inline-size;
+  margin-top: -8px; /* the line for the balance, mostly blank, is distance enough */
+}
+
+/* -36 and -12: a narrow strip has no room for every label. */
+@container (max-width: 134px) {
+  .meter-scale span:nth-child(even) {
+    display: none;
+  }
+}
