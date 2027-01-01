@@ -166,6 +166,8 @@ export function Equalizer(p: {
   /** The channel is muted in the Mixer, which this page would otherwise not show. */
   muted?: { label: string; unmute(): void };
   onBrowsePresets(): void;
+  /** The bar of favourite presets, above the graph. */
+  presets: React.ReactNode;
   /** Loud plays presets without their negative preamp. Left out for the mic, which has no such switch. */
   loud?: boolean;
   onLoud?(): void;
@@ -233,6 +235,7 @@ export function Equalizer(p: {
 
   return (
     <div className="eq" style={{ "--accent-channel": p.accent } as React.CSSProperties}>
+      {p.presets}
       <div className="eq-card">
       <div className="eq-stage">
         <EqGraph

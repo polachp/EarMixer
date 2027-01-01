@@ -135,10 +135,12 @@ export function Mixer(p: {
   onChannel(key: string, next: SavedChannel): void;
   /** Open that channel's page. */
   onEdit(key: string): void;
-  /** That channel's preset menu, opening in place. */
+  /** That channel's preset button, its menu opening in place. */
   presetPicker(channel: { key: string; label: string }): React.ReactNode;
   /** The preset an app loads while it is open, by app name. */
   appPresets: Record<string, string>;
+  /** A preset's name as its channel shows it. */
+  shownIn(key: string, name: string): string;
   /** Open the output's headphone correction in Devices. */
   onOutput(): void;
   onDevices(): void;
@@ -376,7 +378,7 @@ export function Mixer(p: {
                             <path d="M3 3h.01M7 3h.01M3 8h.01M7 8h.01M3 13h.01M7 13h.01" />
                           </svg>
                         )}
-                        {p.appPresets[name] && <small className="app-preset" title={`${label} loads ${p.appPresets[name]} while ${name} is open`}>Loads {p.appPresets[name]}</small>}
+                        {p.appPresets[name] && <small className="app-preset" title={`${label} loads ${p.shownIn(key, p.appPresets[name])} while ${name} is open`}>Loads {p.shownIn(key, p.appPresets[name])}</small>}
                         {stray && (
                           <small className="app-stray">
                             Playing into {stray.label}. Set the output to Default in the app's own settings, then it follows the Mixer.

@@ -24,11 +24,6 @@
     padding: 0;
   }
 
-  /* The tooltip and the notice under the graph still say "every channel". */
-  .toolbar .preset-trigger-label {
-    display: none;
-  }
-
   .window-controls button {
     width: 38px;
   }
