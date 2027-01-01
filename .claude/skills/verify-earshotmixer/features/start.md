@@ -28,7 +28,7 @@ Pick what you listen on and start audio.
 
 Preconditions: fresh profile.
 
-- `journeys start`: clicks `Add` twice, then `Start`. Expect `button.status::Playing on`, the Mixer's Output strip, and the same status after `go /`.
+- `start`, one of the page's journeys: clicks `Add` twice, then `Start`. Expect `button.status::Playing on`, the Mixer's Output strip, and the same status after `go /`.
 
 ## Gotchas
 

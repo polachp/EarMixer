@@ -32,7 +32,7 @@ Turn the cleaned-up mic on, or be told VB-CABLE is missing.
 
 Preconditions: none for `mic-nocable`; `mic` starts audio first.
 
-- `journeys mic`
+- `journeys mic`: the whole page
 - `journeys mic-effects`
 - `journeys mic-nocable`
 - `journeys loudness-mic`
