@@ -21,7 +21,7 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
         working-directory: app
-      - run: node .claude/skills/verify-earshotmixer/drive.mjs journeys
+      - run: node .claude/skills/verify-earmixer/drive.mjs journeys
         env:
           OUT: ${{ github.workspace }}/shots
       - uses: actions/upload-artifact@v4

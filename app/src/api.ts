@@ -39,13 +39,13 @@ export interface EngineApi {
   setBypass(bypass: boolean): Promise<void>;
   /** Presets play without their headroom cut; a limiter keeps the peaks in. */
   setLoud(loud: boolean): Promise<void>;
-  /** The volume of everything EarShotMixer plays, linear, 0 to 1. Windows' own volume is left alone. */
+  /** The volume of everything EarMixer plays, linear, 0 to 1. Windows' own volume is left alone. */
   setVolume(volume: number): Promise<void>;
   /** Turns the analyser tap on or off. It only costs anything while it's on. */
   setAnalysing(on: boolean): Promise<void>;
   /** dBFS per log-spaced band from 20 Hz to 20 kHz of what is playing, or null while the analyser is off. */
   spectrum(bands: number): Promise<number[] | null>;
-  /** The same for one channel, before its own EQ or after it. Null while the analyser is off or the channel isn't playing through EarShotMixer. */
+  /** The same for one channel, before its own EQ or after it. Null while the analyser is off or the channel isn't playing through EarMixer. */
   channelSpectrum(channel: string, afterEq: boolean, bands: number): Promise<number[] | null>;
   /** Plays the ear test's signal in place of everything else; null puts the audio back. Levels are RMS dBFS. */
   setProbe(tone: { hz: number; db: number; referenceDb: number } | null): Promise<void>;
@@ -87,7 +87,7 @@ export interface SetupApi {
    */
   installDevice(cable: boolean): Promise<string[]>;
   restartWindows(): Promise<void>;
-  /** Names the device's endpoint "EarShotMixer". No prompt. */
+  /** Names the device's endpoint "EarMixer". No prompt. */
   nameDevice(): Promise<string[]>;
   /** Installs the virtual device for that channel. Windows asks for permission. */
   addChannelDevice(channel: ExtraChannel): Promise<string[]>;
@@ -272,7 +272,7 @@ export interface AppsApi {
   unmute(pid: number): Promise<void>;
 }
 
-/** What Windows does with the sound outside EarShotMixer. Troubleshoot reads it, and changes one thing when its button is clicked. */
+/** What Windows does with the sound outside EarMixer. Troubleshoot reads it, and changes one thing when its button is clicked. */
 export interface SoundApi {
   /** Playback devices switched off in Windows; `listOutputs` leaves them out. */
   disabled(): Promise<{ id: string; name: string }[]>;
@@ -430,7 +430,7 @@ export async function tauriSetup(): Promise<SetupApi> {
 }
 
 async function githubLatest(): Promise<string> {
-  const r = await fetch("https://api.github.com/repos/polachp/EarShotMixer/releases/latest", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  const r = await fetch("https://api.github.com/repos/polachp/EarMixer/releases/latest", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`GitHub: HTTP ${r.status}`);
   return versionOf((await r.json()).tag_name);
 }
@@ -542,14 +542,14 @@ export const mockSetup = (): SetupApi => ({
   installDevice: async (cable) => {
     await wait(1400);
     preview.installed = true;
-    return ["driver installed", ...(cable ? [location.search.includes("cablefail") ? `${CABLE_FAILED}its setup ended (code 1) without adding the device.` : "VB-CABLE: installed (setup ended with code 0)"] : []), "endpoint: 'Speakers' -> 'EarShotMixer'"];
+    return ["driver installed", ...(cable ? [location.search.includes("cablefail") ? `${CABLE_FAILED}its setup ended (code 1) without adding the device.` : "VB-CABLE: installed (setup ended with code 0)"] : []), "endpoint: 'Speakers' -> 'EarMixer'"];
   },
   restartWindows: async () => void (document.body.dataset.restart = "yes"), // for the journeys
-  nameDevice: async () => ["endpoint: 'Speakers' -> 'EarShotMixer'"],
+  nameDevice: async () => ["endpoint: 'Speakers' -> 'EarMixer'"],
   addChannelDevice: async (channel) => {
     await wait(1400);
     preview[channel] = true;
-    return ["driver installed", `endpoint: 'Speakers' -> 'EarShotMixer ${channel === "chat" ? "Chat" : "Media"}'`];
+    return ["driver installed", `endpoint: 'Speakers' -> 'EarMixer ${channel === "chat" ? "Chat" : "Media"}'`];
   },
   openSoundSettings: async () => void wait(2500).then(() => (preview.isDefault = true)), // "the user" picks it
   defaultOutput: async () => location.search.includes("unread") ? null : (preview.installed && preview.isDefault ? "wasapi:fx" : "wasapi:rtk"),
@@ -568,7 +568,7 @@ export const mockSound = (): SoundApi => {
   let calls = trouble ? "wasapi:rtk" : "wasapi:fx";
   const answer = <T,>(value: T): Promise<T> => (location.search.includes("unread") ? Promise.reject("Access is denied.") : Promise.resolve(value));
   return {
-    disabled: () => answer(location.search.includes("switchedoff") ? [{ id: "wasapi:fx", name: "EarShotMixer (FxSound Audio Enhancer)" }] : []),
+    disabled: () => answer(location.search.includes("switchedoff") ? [{ id: "wasapi:fx", name: "EarMixer (FxSound Audio Enhancer)" }] : []),
     callsOutput: () => (location.search.includes("unread") ? Promise.resolve(null) : Promise.resolve(calls)),
     callsToUs: async () => (asked("calls"), void (calls = "wasapi:fx")),
     volume: (device) => answer({ muted: muted.has(device), level: 0.8 }),
@@ -597,9 +597,9 @@ export function mockEngine(): EngineApi {
   const kinds: Record<string, Kind> = { PK: "peak", LSC: "lowShelf", LS: "lowShelf", HSC: "highShelf", HS: "highShelf" };
   return {
     listOutputs: async () => [
-      ...(preview.installed ? [{ id: "wasapi:fx", name: "EarShotMixer (FxSound Audio Enhancer)", channels: 2, sampleRate: 48000, spatial: true }] : []),
-      ...(preview.installed && preview.media ? [{ id: "wasapi:fx2", name: "EarShotMixer Media (2- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
-      ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "EarShotMixer Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: preview.chat44 ? 44100 : 48000 }] : []),
+      ...(preview.installed ? [{ id: "wasapi:fx", name: "EarMixer (FxSound Audio Enhancer)", channels: 2, sampleRate: 48000, spatial: true }] : []),
+      ...(preview.installed && preview.media ? [{ id: "wasapi:fx2", name: "EarMixer Media (2- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
+      ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "EarMixer Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: preview.chat44 ? 44100 : 48000 }] : []),
       ...(g535()
         ? [
             { id: "wasapi:g535", name: `Headset Earphone (${g535Name()})`, channels: 2, sampleRate: 48000 },
@@ -623,7 +623,7 @@ export function mockEngine(): EngineApi {
             { id: "wasapi:flip", name: "Speakers (JBL Flip 6)", channels: 2, sampleRate: 48000 },
           ]
         : []),
-      ...(location.search.includes("nocable") ? [] : [{ id: "wasapi:cable", name: "EarShotMixer Mic Feed - do not pick (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 }]),
+      ...(location.search.includes("nocable") ? [] : [{ id: "wasapi:cable", name: "EarMixer Mic Feed - do not pick (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 }]),
     ],
     snapshot: async () => follow(),
     setPlan: async (plan) => {
@@ -910,7 +910,7 @@ export const mockTray = (): TrayApi => ({
 export function mockQuick(): QuickApi {
   const app = document.createElement("iframe");
   app.src = `/${location.search.replace(/flyout|widget/, "")}`;
-  app.title = "EarShotMixer";
+  app.title = "EarMixer";
   app.style.cssText = "position:fixed;left:-2000px;width:1040px;height:700px";
   document.body.append(app);
   return {
@@ -996,7 +996,7 @@ export function mockMic(): MicApi {
   const out = (db: number) => 10 ** (((compressor?.on ? curve(db, compressor.thresholdDb, compressor.ratio) + compressor.makeupDb : db) + volumeDb) / 20);
   return {
     listMics: async () => [
-      { id: "mic:cable", name: "EarShotMixer Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
+      { id: "mic:cable", name: "EarMixer Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
       ...(g535() ? [{ id: "mic:g535", name: `Headset Microphone (${g535Name()})`, channels: 1, sampleRate: 48000 }] : []),
       ...(sample() ? [] : [{ id: "mic:arctis", name: "Microphone (7- Arctis Nova Pro Wireless)", channels: 1, sampleRate: 48000 }]),
       ...(location.search.includes("x200") ? [{ id: "mic:x200", name: "Headset Microphone (Wireless Headset X200)", channels: 1, sampleRate: 48000 }] : []),

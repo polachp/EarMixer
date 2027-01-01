@@ -19,7 +19,7 @@ function beep(audio: AudioContext, hz: number) {
 const seconds = (at: number) => `${Math.round(at)} s`;
 
 /**
- * Walks the user through switching a headset off and on while EarShotMixer listens, says what it
+ * Walks the user through switching a headset off and on while EarMixer listens, says what it
  * could and couldn't tell, and offers to use it. The result leaves the PC only if they send it.
  */
 export function HeadsetCheck(p: {
@@ -142,7 +142,7 @@ export function HeadsetCheck(p: {
       <div className="page" ref={page} tabIndex={-1}>
         <h2>Report for the developers</h2>
         <p className="hint">
-          Read it before you send it. It holds the headset's name as Windows shows it and the messages from its receiver. EarShotMixer adds no serial
+          Read it before you send it. It holds the headset's name as Windows shows it and the messages from its receiver. EarMixer adds no serial
           numbers, other devices or sound, but a message can hold an ID we don't recognise.
         </p>
         <pre className="check-report" tabIndex={0} aria-label="The report">
@@ -181,7 +181,7 @@ export function HeadsetCheck(p: {
     const canUse = !!findings.rule && !p.hasPlugin && !inUse;
     return (
       <div className="page" ref={page} tabIndex={-1}>
-        <h2>{found ? `What ${p.name} tells` : "Nothing EarShotMixer can use"}</h2>
+        <h2>{found ? `What ${p.name} tells` : "Nothing EarMixer can use"}</h2>
         <ul className="group">
           {results.map((r) => (
             <li key={r.title} className="row">
@@ -197,7 +197,7 @@ export function HeadsetCheck(p: {
         </ul>
         <p className="hint hint-below">
           {p.hasPlugin
-            ? "EarShotMixer has a plugin for this headset, so there is nothing to turn on here."
+            ? "EarMixer has a plugin for this headset, so there is nothing to turn on here."
             : !found
               ? "Sound, EQ and the mic work as before. To move the sound, click another device in the sidebar. A report can still help: some headsets answer only when asked in their own way, and a developer can look for that."
               : !findings.rule
@@ -206,7 +206,7 @@ export function HeadsetCheck(p: {
                   ? "In use. You can stop using it in Plugins."
                   : p.used
                     ? "This differs from the earlier check, which is still in use. Using this one replaces it."
-                    : "EarShotMixer turns on only what was detected. Nothing is shown for the rest. You can stop using it in Plugins."}
+                    : "EarMixer turns on only what was detected. Nothing is shown for the rest. You can stop using it in Plugins."}
           {results.some((r) => r.state === "Not compatible") && " A missed step also ends as Not compatible: if you missed one, check again."}
           {p.used && !findings.rule && " What the earlier check detected stays in use."}
         </p>
@@ -234,11 +234,11 @@ export function HeadsetCheck(p: {
       <div className="page" ref={page} tabIndex={-1}>
         {p.hasPlugin && (
           <p className="notice notice-above">
-            EarShotMixer has a plugin for this headset. You can still run the check and send the report, but nothing is turned on from the result.
+            EarMixer has a plugin for this headset. You can still run the check and send the report, but nothing is turned on from the result.
           </p>
         )}
         <p className="hint">
-          You switch the headset off and on twice and, if you can, plug its charger in and out twice. EarShotMixer watches what changes. It takes about 3 minutes,
+          You switch the headset off and on twice and, if you can, plug its charger in and out twice. EarMixer watches what changes. It takes about 3 minutes,
           less with the button in each step. Start with the headset switched on and its charger unplugged.
         </p>
         <h2>What it watches</h2>

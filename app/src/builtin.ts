@@ -13,7 +13,7 @@ const game = (name: string, preampDb: number, bands: Band[]): NamedPreset => ({ 
 export const OLD_FOOTSTEPS = { preampDb: -4.7, bands: [ls(110, -4), pk(250, -2, 1), pk(2500, 4, 1.2), pk(4500, 3, 1.5), hs(9000, 1.5)] };
 
 /**
- * Presets that ship with the app: general-purpose starting points, written for EarShotMixer. They shape
+ * Presets that ship with the app: general-purpose starting points, written for EarMixer. They shape
  * the sound rather than correct a headphone, so they work on top of any headphone correction; a
  * particular model is the correction's job (Devices, "Find yours"). Each preamp cancels that preset's
  * loudest point. The first word is the channel a preset is meant for, and its group in the menu; the order is the menu's. Where the game ones come from: docs/game-audio.md.

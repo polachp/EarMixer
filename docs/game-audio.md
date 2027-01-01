@@ -68,13 +68,13 @@ Troubleshoot in the app shows the rows that are official or from a video (`app/s
 
 Where they differ from the videos:
 
-- Tarkov, Apex Legends, Delta Force and PUBG use a high-pass there. EarShotMixer has none, so a low shelf stands in, fitted to within 0.3 to 0.6 dB RMS between 35 and 1000 Hz (calculated).
+- Tarkov, Apex Legends, Delta Force and PUBG use a high-pass there. EarMixer has none, so a low shelf stands in, fitted to within 0.3 to 0.6 dB RMS between 35 and 1000 Hz (calculated).
 - The width of the shelves is not given; 0.71 is assumed.
 - The preamps are calculated so that the loudest point is at 0 dB.
 
 ## The compressor
 
-All six switch it on with the same values: threshold -24 dB, ratio 2.5:1, attack 5 ms, release 120 ms, makeup 5 dB. These are the owner's, not the videos'. The videos for Footsteps, Tarkov, Arena Breakout and Delta Force put a limiter after the EQ, with thresholds from -6 to -9 dB; the ones for Apex Legends and PUBG use none. In EarShotMixer the compressor comes before the EQ, so the same numbers would not sound the same anyway.
+All six switch it on with the same values: threshold -24 dB, ratio 2.5:1, attack 5 ms, release 120 ms, makeup 5 dB. These are the owner's, not the videos'. The videos for Footsteps, Tarkov, Arena Breakout and Delta Force put a limiter after the EQ, with thresholds from -6 to -9 dB; the ones for Apex Legends and PUBG use none. In EarMixer the compressor comes before the EQ, so the same numbers would not sound the same anyway.
 
 ## Not done yet
 

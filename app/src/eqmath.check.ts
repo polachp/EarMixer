@@ -67,7 +67,7 @@ if (text !== "Preamp: -10.5 dB\nFilter 1: ON PK Fc 4875 Hz Gain 6.6 dB Q 1.76\nF
 // Issue #52: an import says how many filters it left out, and of which type.
 if (skippedText("Mine", []) !== null) throw new Error("nothing skipped, nothing to say");
 const skipped = skippedText("Mine", ["HP", "NO", "HPQ", "XY"]);
-if (skipped !== "Imported “Mine” without 4 filters EarShotMixer can't use: 2 high-pass, 1 notch, 1 XY. It will sound different from the file.") throw new Error(`skipped filters: ${skipped}`);
+if (skipped !== "Imported “Mine” without 4 filters EarMixer can't use: 2 high-pass, 1 notch, 1 XY. It will sound different from the file.") throw new Error(`skipped filters: ${skipped}`);
 // Loudness for a blind A/B: pink noise through the curve, K-weighted. A preamp moves it one for one,
 // a boost where the ear is sensitive counts more than the same boost in the sub-bass, and Loud drops a negative preamp.
 near(loudnessDb({ preampDb: 0, bands: [] }), 0, "flat is 0");
@@ -338,7 +338,7 @@ const chatSet: number[] = [];
 let mic = { strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset>, presets: ["Clear voice"] };
 const micCalls: unknown[] = [];
 const host = {
-  state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] }, ...outputFader }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null, demo: { channel: "main", sound: "Firefight" } }),
+  state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] }, ...outputFader }, device: { name: "EarMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null, demo: { channel: "main", sound: "Firefight" } }),
   preset: (name: string, mic?: boolean) => name === "Steps" && !mic ? { name: "Footsteps", preset: FLAT, compressor: loud } : (name === (mic ? "Clear voice" : "Footsteps") ? { name, preset: { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } } : name === "Night" && !mic ? { name, preset: FLAT, compressor: loud } : null),
   saveCurve: (name: string, preset: ReturnType<typeof toPreset>, mic?: boolean, compressor?: typeof DEFAULT_COMPRESSOR) => void (mic ? micCalls.push(["curve", name, preset.preampDb]) : saved.push({ name, preset, compressor })),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
@@ -406,15 +406,15 @@ import { AGENTS, agentSetup } from "./agentsetup.ts";
     if (/[$`%!^&|<>;'\\\n]/.test(line)) throw new Error(`a character that cmd, PowerShell or bash reads differently: ${line}`);
     return [...line.matchAll(/"([^"]*)"|[^\s"]+/g)].map((m) => m[1] ?? m[0]);
   };
-  same(args(text("claude-code")), ["claude", "mcp", "add", "--scope", "user", "--transport", "http", "earshotmixer", url, "--header", `Authorization: ${auth}`], "claude-code");
-  same(args(text("antigravity")), ["agy", "mcp", "add", "--type", "http", "-H", `Authorization: ${auth}`, "earshotmixer", url], "antigravity");
+  same(args(text("claude-code")), ["claude", "mcp", "add", "--scope", "user", "--transport", "http", "earmixer", url, "--header", `Authorization: ${auth}`], "claude-code");
+  same(args(text("antigravity")), ["agy", "mcp", "add", "--type", "http", "-H", `Authorization: ${auth}`, "earmixer", url], "antigravity");
   const headers = { Authorization: auth };
   for (const [id, server] of Object.entries({ cursor: { url, headers }, vscode: { type: "http", url, headers, tools: ["*"] }, other: { type: "http", url, headers } }))
-    same(JSON.parse(text(id)), { mcpServers: { earshotmixer: server } }, id);
+    same(JSON.parse(text(id)), { mcpServers: { earmixer: server } }, id);
   for (const id of ["chatgpt", "codex"]) {
     // Only the TOML this entry uses: a table, strings, and an inline table with one string.
     const [table, address, header, ...rest] = text(id).split("\n");
-    same([table, JSON.parse(/^url = (".*")$/.exec(address)![1]), /^http_headers = \{ "Authorization" = (".*") \}$/.exec(header)!.slice(1).map((s) => JSON.parse(s)), rest], ["[mcp_servers.earshotmixer]", url, [auth], [""]], id);
+    same([table, JSON.parse(/^url = (".*")$/.exec(address)![1]), /^http_headers = \{ "Authorization" = (".*") \}$/.exec(header)!.slice(1).map((s) => JSON.parse(s)), rest], ["[mcp_servers.earmixer]", url, [auth], [""]], id);
   }
   same(AGENTS.map((a) => a.id), ["claude-code", "chatgpt", "codex", "antigravity", "cursor", "vscode", "other"], "all, in this order");
   for (const a of AGENTS) if (!!a.command !== !text(a.id).includes("\n") || (a.where(url) + a.put).includes(token)) throw new Error(`${a.id}: a command is one line, and no hint has the token`);
@@ -507,7 +507,7 @@ if ((await tool("get_preset", { name: "Night" })).compressor.makeup_db !== 8 || 
 const read = await tool("get_preset", { name: "Footsteps" });
 if (read.error || read.bands[0].fc !== 3000 || !(await tool("get_preset", { name: "Nope" })).error) throw new Error(`get_preset: ${JSON.stringify(read)}`);
 const state = await tool("get_state", {});
-if (!state.earshotmixer_device.spatial_sound.startsWith("on") || state.output.spatial_sound !== "off" || state.headset.set_by_earshotmixer["Noise cancelling"] !== "On" || state.headset.battery !== "72 %") throw new Error(`get_state: ${JSON.stringify(state)}`);
+if (!state.earmixer_device.spatial_sound.startsWith("on") || state.output.spatial_sound !== "off" || state.headset.set_by_earmixer["Noise cancelling"] !== "On" || state.headset.battery !== "72 %") throw new Error(`get_state: ${JSON.stringify(state)}`);
 // The volume over the whole mix (issue #74): in dB, or muted.
 const outputDb = async (fader: Partial<typeof outputFader>) => (Object.assign(outputFader, fader), (await tool("get_state", {})).output.volume_db);
 if ((await outputDb({})) !== 0 || (await outputDb({ volume: 0.5 })) !== -12 || (await outputDb({ muted: true })) !== "muted" || (await outputDb({ volume: 0, muted: false })) !== "muted" || (await outputDb({ volume: 1 })) !== 0) throw new Error("get_state shows the output volume");
@@ -649,8 +649,8 @@ if (stray([]) || stray(["media"]) || stray(["game"], ["media"]) || stray(["headp
   const device = (id: string, name: string, spatial = false) => ({ id, name, channels: 2, sampleRate: 48000, spatial });
   const asked: Asked = { listed: true, calls: "fx", volumes: { fx: { muted: false, level: 1 }, phones: { muted: false, level: 0.8 } }, apps: [], recording: [], unreadable: 0, level: "fine", voice: "heard" };
   const well: Facts = {
-    devices: [device("fx", "EarShotMixer (FxSound Audio Enhancer)", true), device("phones", "Headphones"), device("tv", "TV")],
-    mics: [device("ours", "EarShotMixer Mic (VB-Audio Virtual Cable)"), device("desk", "Desk mic")],
+    devices: [device("fx", "EarMixer (FxSound Audio Enhancer)", true), device("phones", "Headphones"), device("tv", "TV")],
+    mics: [device("ours", "EarMixer Mic (VB-Audio Virtual Cable)"), device("desk", "Desk mic")],
     virtual: "fx", channels: [{ key: "main", label: "Game", deviceId: "fx", muted: false, volume: 1, pull: 0 }], outputs: ["phones", "tv"], output: "phones", nameOf: (id) => id,
     status: { state: "running", output: "phones" }, refused: {}, outputOff: false, defaultId: "fx", disabled: [], outputFader: { muted: false, volume: 1 }, bypass: false,
     mic: { on: true, cable: true, name: "Desk mic", off: false, error: null, muted: false }, asked,
@@ -664,7 +664,7 @@ if (stray([]) || stray(["media"]) || stray(["game"], ["media"]) || stray(["headp
   is("all well", {}, "");
   is("nothing read yet", { asked: undefined, defaultId: undefined, disabled: undefined }, "");
   is("not installed", { virtual: null, channels: [], defaultId: "tv" }, "fix device!");
-  is("switched off in Windows", { virtual: null, channels: [], disabled: [{ id: "fx", name: "EarShotMixer (FxSound Audio Enhancer)" }] }, "fix disabled:fx!");
+  is("switched off in Windows", { virtual: null, channels: [], disabled: [{ id: "fx", name: "EarMixer (FxSound Audio Enhancer)" }] }, "fix disabled:fx!");
   is("Windows didn't say which", { virtual: null, channels: [], disabled: null }, "unknown device!");
   is("stopped: where Windows plays is its own business", { status: { state: "stopped" }, defaultId: "tv", asked: undefined }, "fix stopped!");
   is("no output", { outputs: [], output: null, status: { state: "stopped" } }, "fix no-output");
@@ -673,7 +673,7 @@ if (stray([]) || stray(["media"]) || stray(["game"], ["media"]) || stray(["headp
   is("another default", { defaultId: "tv" }, "fix default!");
   is("the default not read", { defaultId: null }, "unknown default");
   is("outputs not listed", ask({ listed: false }), "unknown devices");
-  is("a channel's device switched off", { disabled: [{ id: "m", name: "EarShotMixer Media (FxSound Audio Enhancer)" }, { id: "x", name: "Speakers (FxSound Audio Enhancer)" }] }, "ask disabled:m");
+  is("a channel's device switched off", { disabled: [{ id: "m", name: "EarMixer Media (FxSound Audio Enhancer)" }, { id: "x", name: "Speakers (FxSound Audio Enhancer)" }] }, "ask disabled:m");
   is("calls elsewhere", ask({ calls: "tv" }), "ask calls");
   is("calls not read", ask({ calls: null }), "unknown calls");
   is("muted output before what plays past", { ...ask({ volumes: { ...asked.volumes, phones: { muted: true, level: 1 } }, apps: [app({ device: "tv" })] }) }, "fix volume:phones,fix past:App");
@@ -714,7 +714,7 @@ console.log("troubleshoot ok");
 // Channels: Chat can be added without Media, and Windows lists devices in any order.
 {
   const fx = (id: string, name: string) => ({ id, name: `${name} (FxSound Audio Enhancer)`, channels: 2, sampleRate: 48000 });
-  const [main, media, chat] = [fx("1", "EarShotMixer"), fx("2", "EarShotMixer Media"), fx("3", "EarShotMixer Chat")];
+  const [main, media, chat] = [fx("1", "EarMixer"), fx("2", "EarMixer Media"), fx("3", "EarMixer Chat")];
   const keys = (...d: ReturnType<typeof fx>[]) => virtualChannels(d).map((c) => c.key).join();
   if (keys(chat, media, main) !== "main,media,chat") throw new Error(`channel order: ${keys(chat, media, main)}`);
   if (keys(chat, main) !== "main,chat") throw new Error("Chat without Media");
@@ -1078,8 +1078,8 @@ console.log("compressor defaults ok");
   if (migrateMic({ list: [], volumeDb: -10, eq: { preampDb: -6, bands: [] } }).volumeDb !== -12) throw new Error("the moved preamp stays in the volume's range");
   if ("monitor" in was || "autoSwitch" in was || !was.on || was.strength !== 0.4 || was.list?.length !== 1) throw new Error(`monitor dropped: ${JSON.stringify(was)}`);
   // Issue #100: settings from the version with voice effects load through an import too, without them and with the rest as it was.
-  const plain = importSettings(JSON.stringify({ app: "EarShotMixer", settings: { mic: { ...was, pitch: { on: true, cents: -80 }, library: [{ name: "Mine", preset: tuned.eq }] } } }));
-  const effects = importSettings(JSON.stringify({ app: "EarShotMixer", settings: { mic: { ...plain.mic, effect: "robot", effectApps: [{ exe: "discord.exe", name: "Discord" }] } } }));
+  const plain = importSettings(JSON.stringify({ app: "EarMixer", settings: { mic: { ...was, pitch: { on: true, cents: -80 }, library: [{ name: "Mine", preset: tuned.eq }] } } }));
+  const effects = importSettings(JSON.stringify({ app: "EarMixer", settings: { mic: { ...plain.mic, effect: "robot", effectApps: [{ exe: "discord.exe", name: "Discord" }] } } }));
   if (JSON.stringify(effects) !== JSON.stringify(plain) || effects.mic.pitch.cents !== -80 || effects.mic.library.length !== 1) throw new Error(`voice effects dropped: ${JSON.stringify(effects.mic)}`);
 }
 console.log("mic test ok");
@@ -1194,7 +1194,7 @@ import { mergeBuiltins } from "./store.ts";
 
   // One's own preset with the new name gets a free one first, through a restart and a settings file; one that has a name which is free now keeps it.
   const own = { library: [{ name: APEX, preset: curve(7) }, { name: "Call of Duty", preset: curve(8) }], channels: { main: on(APEX, curve(7)), media: on("Apex Legends"), chat: on("Call of Duty", curve(8)) }, appPresets: { mine: APEX, theirs: "Apex Legends", cod: "Call of Duty" }, deleted: ["Rainbow Six Siege + ARC Raiders"] };
-  const file = (settings: object) => importSettings(JSON.stringify({ app: "EarShotMixer", settings }));
+  const file = (settings: object) => importSettings(JSON.stringify({ app: "EarMixer", settings }));
   const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => JSON.stringify(own) } });
   const started = localSettings().load();
@@ -1215,7 +1215,7 @@ import { MERGED, RENAMED } from "./builtin.ts";
 {
   const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
   const curve = (gainDb: number) => ({ preampDb: 0, bands: [{ kind: "peak" as const, fc: 900, gainDb, q: 1 }] });
-  const file = (settings: object) => importSettings(JSON.stringify({ app: "EarShotMixer", settings }));
+  const file = (settings: object) => importSettings(JSON.stringify({ app: "EarMixer", settings }));
   const load = (settings: object) => {
     const once = file(settings);
     is(file(JSON.parse(exportSettings(once)).settings), once, "a second load changes nothing");
@@ -1386,15 +1386,16 @@ import type { Saved } from "./store.ts";
   if (JSON.stringify(onThisPc(next, mine)) !== JSON.stringify(mine)) throw new Error("a round trip changes nothing");
   const there = onThisPc(next, { ...fresh, agentToken: "other" });
   if (there.agentToken !== "other" || there.running || there.source !== null || there.updates.auto || there.library[0].name !== "Night") throw new Error("another PC keeps its own token, state and cable");
-  const older = importSettings(JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(text).settings, outputs: [{ id: "a", name: "Headset Earphone (Logitech G535 Gaming Headset)" }, { id: "b", name: "Speakers (Realtek(R) Audio)", correction: { name: "Logitech G535 LIGHTSPEED", preset: curve } }] } }));
+  const older = importSettings(JSON.stringify({ app: "EarMixer", settings: { ...JSON.parse(text).settings, outputs: [{ id: "a", name: "Headset Earphone (Logitech G535 Gaming Headset)" }, { id: "b", name: "Speakers (Realtek(R) Audio)", correction: { name: "Logitech G535 LIGHTSPEED", preset: curve } }] } }));
   if (older.outputs[0].correction?.name !== "Logitech G535 LIGHTSPEED" || older.outputs[1].correction) throw new Error("a file from before issue #181 brings no headset correction back to the speakers");
   if (settingsSummary(next) !== "2 presets, 1 headphone correction, 2 app rules, 2 outputs and 0 mics.") throw new Error(settingsSummary(next));
-  const file = (change: object) => JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(text).settings, ...change } });
+  if (JSON.stringify(importSettings(text.replace("EarMixer", "EarShotMixer"))) !== JSON.stringify(next)) throw new Error("a file from before issue #195");
+  const file = (change: object) => JSON.stringify({ app: "EarMixer", settings: { ...JSON.parse(text).settings, ...change } });
   if (importSettings(file({ library: [{ name: "Night", preset: curve }] })).library[0].compressor) throw new Error("a preset from before issue #138 stays without a compressor");
   importSettings(file({ screen: undefined })); // from a version that didn't have it yet
   if (JSON.stringify(importSettings(file({ outputFader: undefined })).outputFader) !== '{"volume":1,"muted":false}') throw new Error("settings from before issue #74 play at full volume");
   if (JSON.stringify(importSettings(file({ lowTold: ["G535"], batteryAlerts: undefined })).lowTold) !== '{"G535":20}') throw new Error("settings from before issue #82 keep who was warned");
-  const refused = ["", "{", "null", "[]", "{}", '{"app":"EarShotMixer"}', '{"app":"EarShotMixer","settings":[]}', text.replace("EarShotMixer", "Other"),
+  const refused = ["", "{", "null", "[]", "{}", '{"app":"EarMixer"}', '{"app":"EarMixer","settings":[]}', text.replace("EarMixer", "Other"),
     file({ library: [{ name: "x" }] }), file({ library: [{ name: "x", preset: curve, compressor: { on: true } }] }), file({ held: { main: [{ app: "cs2", preset: "Night", before: { presetName: "Flat", preset: curve, compressor: "x" } }] } }), file({ library: [{ name: "x", preset: { preampDb: 0, bands: [{ kind: "peak" }] } }] }), file({ outputs: [{ id: 1 }] }), file({ outputs: [{ id: "a", name: "A", correction: {} }] }),
     file({ channels: { main: { presetName: "Flat", preset: {} } } }), file({ held: { main: [{}] } }), file({ balance: "0" }), file({ outputFader: { volume: "1", muted: false } }), file({ appPresets: { cs2: 1 } }), file({ mic: { list: "x" } }), file({ mic: { library: [{ name: "x" }] } }), file({ batteryAlerts: { G535: 20 } }), file({ lowTold: { G535: "20" } })];
   for (const bad of refused) {
@@ -1422,7 +1423,7 @@ console.log("settings file ok");
   is([importSettings(file).deleted, importSettings(file).mic.deleted], [["Game Footsteps", "Game PUBG"], ["Broadcast"]], "a settings file");
   for (const bad of [{ deleted: [1] }, { deleted: "Footsteps" }, { mic: { ...next.mic, deleted: [null] } }]) {
     let took = true;
-    try { importSettings(JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(file).settings, ...bad } })); } catch { took = false; }
+    try { importSettings(JSON.stringify({ app: "EarMixer", settings: { ...JSON.parse(file).settings, ...bad } })); } catch { took = false; }
     if (took) throw new Error(`took a bad file: ${JSON.stringify(bad)}`);
   }
   is([freeName([], "Footsteps custom"), freeName([{ name: "Footsteps custom", preset: curve }], "Footsteps custom")], ["Footsteps custom", "Footsteps custom 2"], "the name a changed one gets");
@@ -1451,21 +1452,25 @@ import { checkedToday, isNewer, versionOf } from "./updates.ts";
 }
 console.log("updates ok");
 
-// Devices named while the app was FreeSeries (issue #21) are still ours until the app renames them, and they are the ones it renames.
+// Devices named while the app was EarShotMixer or FreeSeries (issues #195, #21) are still ours until the app renames them, and they are the ones it renames.
 import { findVirtualDevice as findOurs, isCableUnnamed, isOldName, lostNames, virtualChannels as ourChannels } from "./devices.ts";
 {
   const dev = (id: string, name: string) => ({ id, name, channels: 2, sampleRate: 48000 });
-  const old = [dev("m", "FreeSeries Media (2- FxSound Audio Enhancer)"), dev("x", "FreeSeries (FxSound Audio Enhancer)"), dev("c", "FreeSeries Chat (3- FxSound Audio Enhancer)")];
-  if (findOurs(old)?.id !== "x") throw new Error("the main device under the old name");
-  if (ourChannels(old).map((c) => c.label).join() !== "Game,Media,Chat") throw new Error(`channels under the old names: ${ourChannels(old).map((c) => c.label)}`);
-  const mixed = [dev("m", "EarShotMixer Media (2- FxSound Audio Enhancer)"), dev("x", "FreeSeries (FxSound Audio Enhancer)")];
-  if (findOurs(mixed)?.id !== "x" || ourChannels(mixed).map((c) => c.label).join() !== "Game,Media") throw new Error("halfway renamed");
-  if (findOurs([dev("m", "EarShotMixer Media (2- FxSound Audio Enhancer)"), dev("x", "EarShotMixer (FxSound Audio Enhancer)")])?.id !== "x") throw new Error("the main device under the new name");
-  if (!isOldName("FreeSeries (FxSound Audio Enhancer)") || isOldName("EarShotMixer (FxSound Audio Enhancer)")) throw new Error("old names");
-  if (!isCableUnnamed(dev("c", "FreeSeries Mic Feed - do not pick (VB-Audio Virtual Cable)")) || !isCableUnnamed(dev("c", "CABLE Input (VB-Audio Virtual Cable)")) || isCableUnnamed(dev("c", "EarShotMixer Mic Feed - do not pick (VB-Audio Virtual Cable)"))) throw new Error("cable names");
-  const reset = [dev("x", "Speakers (FxSound Audio Enhancer)"), dev("m", "EarShotMixer Media (2- FxSound Audio Enhancer)"), dev("c", "Speakers (3- FxSound Audio Enhancer)")];
+  for (const was of ["EarShotMixer", "FreeSeries"]) {
+    const old = [dev("m", `${was} Media (2- FxSound Audio Enhancer)`), dev("x", `${was} (FxSound Audio Enhancer)`), dev("c", `${was} Chat (3- FxSound Audio Enhancer)`)];
+    if (findOurs(old)?.id !== "x") throw new Error("the main device under the old name");
+    if (ourChannels(old).map((c) => c.label).join() !== "Game,Media,Chat") throw new Error(`channels under the old names: ${ourChannels(old).map((c) => c.label)}`);
+    const mixed = [dev("m", "EarMixer Media (2- FxSound Audio Enhancer)"), dev("x", `${was} (FxSound Audio Enhancer)`)];
+    if (findOurs(mixed)?.id !== "x" || ourChannels(mixed).map((c) => c.label).join() !== "Game,Media") throw new Error("halfway renamed");
+    if (!isOldName(`${was} (FxSound Audio Enhancer)`) || !isCableUnnamed(dev("c", `${was} Mic Feed - do not pick (VB-Audio Virtual Cable)`))) throw new Error("old names");
+    if (lostNames(old.slice(0, 1)).length) throw new Error("one already ours needs no name");
+  }
+  if (findOurs([dev("m", "EarMixer Media (2- FxSound Audio Enhancer)"), dev("x", "EarMixer (FxSound Audio Enhancer)")])?.id !== "x") throw new Error("the main device under the new name");
+  if (isOldName("EarMixer (FxSound Audio Enhancer)")) throw new Error("old names");
+  if (!isCableUnnamed(dev("c", "CABLE Input (VB-Audio Virtual Cable)")) || isCableUnnamed(dev("c", "EarMixer Mic Feed - do not pick (VB-Audio Virtual Cable)"))) throw new Error("cable names");
+  const reset = [dev("x", "Speakers (FxSound Audio Enhancer)"), dev("m", "EarMixer Media (2- FxSound Audio Enhancer)"), dev("c", "Speakers (3- FxSound Audio Enhancer)")];
   if (lostNames(reset).map((d) => d.id).join() !== "x,c") throw new Error("channels a reboot put back to Speakers");
-  if (lostNames([dev("x", "Speakers (FxSound Audio Enhancer)")]).length || lostNames(old.slice(0, 1)).length) throw new Error("a lone FxSound device, or one already ours, needs no name");
+  if (lostNames([dev("x", "Speakers (FxSound Audio Enhancer)")]).length) throw new Error("a lone FxSound device needs no name");
 }
 console.log("old names ok");
 

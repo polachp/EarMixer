@@ -4,7 +4,7 @@ version = "0.4.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "Free, open-source game audio for Windows: a Game / Media / Chat mixer, an EQ per channel, loudness equalization and a clean microphone, for any headset"
-repository = "https://github.com/polachp/EarShotMixer"
+repository = "https://github.com/polachp/EarMixer"
 readme = "README.md"
 
 [dependencies]

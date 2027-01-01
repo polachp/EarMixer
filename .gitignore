@@ -11,5 +11,5 @@
 !.env.example
 .claude/settings.local.json
 
-# verify-earshotmixer screenshots
+# verify-earmixer screenshots
 .claude/skills/verify-*/evidence/

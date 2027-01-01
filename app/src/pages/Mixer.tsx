@@ -124,7 +124,7 @@ export function Mixer(p: {
   micMuted: boolean;
   /** Game and Media against Chat, -1 to 1 (devices.ts). */
   balance: number;
-  /** The volume of everything EarShotMixer plays. */
+  /** The volume of everything EarMixer plays. */
   outputFader: Fader;
   onOutputFader(next: Fader): void;
   /** The EQ is off everywhere. */
@@ -144,7 +144,7 @@ export function Mixer(p: {
   onDevices(): void;
   devices: Device[];
   onWhy(): void;
-  /** The user moved an app: remembered, so it can be put back after EarShotMixer was closed. */
+  /** The user moved an app: remembered, so it can be put back after EarMixer was closed. */
   onAssign(app: string, key: string): void;
   onRefresh(): void;
 }) {
@@ -245,7 +245,7 @@ export function Mixer(p: {
   if (p.channels.length === 0) {
     return (
       <div className="page">
-        <p className="hint">The mixer shows up once the EarShotMixer audio device is installed.</p>
+        <p className="hint">The mixer shows up once the EarMixer audio device is installed.</p>
       </div>
     );
   }

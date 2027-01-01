@@ -6,12 +6,13 @@
 #   /NS      leaves the shortcuts alone (passive mode would add one to the desktop)
 #   /R       starts the app afterwards
 #
-# The installer closes every EarShotMixer.exe first, a running dev build included. Audio is
+# The installer closes every EarMixer.exe first, a running dev build included, and an installed EarShotMixer
+# (the name until issue #195), which it then removes: the new app copies its settings at the first start. Audio is
 # gone for the few seconds in between.
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 npm run tauri build
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Sort-Object LastWriteTime | Select-Object -Last 1
+$setup = Get-ChildItem src-tauri/target/release/bundle/nsis/EarMixer_*-setup.exe | Sort-Object LastWriteTime | Select-Object -Last 1
 Write-Host "Installing $($setup.Name)"
 Start-Process $setup.FullName -ArgumentList '/P', '/UPDATE', '/NS', '/R' -Wait

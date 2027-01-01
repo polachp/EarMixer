@@ -11,14 +11,14 @@ export const app = {
 // A fresh profile lands on Devices. Add the first two outputs and start.
 // With one virtual device the channel is called "Everything"; it becomes "Game" once Media exists.
 const playing = ["go /", "click button.link::Add", "click button.link::Add", "click button.button-primary::Start", "see button.status::Playing on", "wait 300"]; // changes that follow each other are saved up to 250 ms later: wait for that before touching localStorage
-const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic", "wait 300"];
+const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarMixer Mic", "wait 300"];
 
 // Two mics, the first one live; and the Arctis first in both lists.
-const twoMics = [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic"];
+const twoMics = [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarMixer Mic"];
 const headsetFirst = [...twoMics, "click button.nav::Devices", "click button.link::Add", "click button[aria-label=\"Move Arctis Nova Pro Wireless up\"]", "click button[aria-label=\"Move Arctis Nova Pro Wireless up\"]", "see button.status::Arctis Nova Pro Wireless"];
 
 // The quick controls with that many outputs and mics set up, the first of each in use (?eight: eight of each are there).
-const quickWith = (n) => ["go /?eight", ...Array(n).fill("click button.link::Add"), "click button.button-primary::Start", "see button.status::Playing on", "click button.nav::Mic", ...Array(n).fill("click button.link::Add"), "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic", "go /?flyout&eight", "see .quick-mic::Mic live"];
+const quickWith = (n) => ["go /?eight", ...Array(n).fill("click button.link::Add"), "click button.button-primary::Start", "see button.status::Playing on", "click button.nav::Mic", ...Array(n).fill("click button.link::Add"), "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarMixer Mic", "go /?flyout&eight", "see .quick-mic::Mic live"];
 // The buttons of each row, the window's size against the panel's, and nothing wider than the panel.
 const quickRows = (rows) => ["call document.body.dataset.rows = [...document.querySelectorAll('.quick-tiles')].map((r) => [...r.children].map((b) => b.textContent.trim() || 'icon').join()).join('|')", `see body[data-rows="${rows}"]`,
   "call document.body.dataset.fits = (() => { const q = document.querySelector('.quick'), r = q.getBoundingClientRect(); return document.body.dataset.fit === `${Math.ceil(r.width)}x${Math.ceil(r.height)}` && r.width < 160 && r.height < 205 && q.scrollWidth <= q.clientWidth; })()", "see body[data-fits=true]"];
@@ -86,7 +86,7 @@ const stateMovesNothing = `call (() => {
   const all = () => [...document.querySelectorAll(".demo-row, .effect-row, .effect, .page > .hint:last-child")].map((e) => Math.round(e.getBoundingClientRect().top * 10) + "+" + Math.round(e.getBoundingClientRect().height * 10)).join();
   const lines = [...document.querySelectorAll(".demo-row small, [aria-label='Remove background noise'] small")], had = lines.map((l) => l.textContent), before = all();
   if (lines.length !== 2) throw new Error(lines.length + " state lines");
-  lines[0].textContent = "Finish Tune to my voice first"; lines[1].textContent = document.querySelector(".page-mic") ? "NVIDIA Broadcast already does this" : "Needs EarShotMixer Chat at 48 kHz in Windows";
+  lines[0].textContent = "Finish Tune to my voice first"; lines[1].textContent = document.querySelector(".page-mic") ? "NVIDIA Broadcast already does this" : "Needs EarMixer Chat at 48 kHz in Windows";
   const after = all(); lines.forEach((l, i) => (l.textContent = had[i]));
   if (after !== before) throw new Error(innerWidth + ": " + before + " became " + after);
 })()`.replace(/\n\s*/g, " ");
@@ -107,7 +107,7 @@ const rowHeights = "call document.body.dataset.rows = [...document.querySelector
 // Three bands on the mic EQ, the last low in the far right corner of the graph.
 const micBands = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.mic.eq = { preampDb: 0, bands: [{ kind: "peak", fc: 120, gainDb: -3, q: 1.41 }, { kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }, { kind: "highShelf", fc: 16000, gainDb: -11, q: 0.71 }] }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 // Going live wraps the hint above the graph onto a second line: wait for it, or a click lands 19 px off.
-const micEq = [...micOn, `call ${micBands}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see .handle[aria-label=\"Band 3\"]"];
+const micEq = [...micOn, `call ${micBands}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarMixer Mic", "see .handle[aria-label=\"Band 3\"]"];
 // Where the page is scrolled, kept on <body> to compare after a wheel notch.
 const keepScroll = "call document.body.dataset.scroll = document.querySelector('.page').scrollTop";
 const scrolled = (how) => `call document.body.dataset.scrolled = String(document.querySelector('.page').scrollTop ${how} Number(document.body.dataset.scroll))`;
@@ -126,7 +126,7 @@ const columnShown = "call (() => { const box = document.querySelector('.bands-sc
 
 // The headset check on the X200 of `?x200`. A step runs 20 s, so the page's clock is moved on instead of waited for.
 const later = (seconds) => `call ((t) => (performance.now = () => t() + ${seconds * 1000}))(performance.now.bind(performance))`;
-const checking = (kind = "") => [`go /?x200${kind}`, "click .group-below li:last-child button.link::Add", "see .hint::EarShotMixer doesn't know whether Wireless Headset X200"];
+const checking = (kind = "") => [`go /?x200${kind}`, "click .group-below li:last-child button.link::Add", "see .hint::EarMixer doesn't know whether Wireless Headset X200"];
 const didIt = (button) => [`click .check-now button::${button}`, "see .check-now button:disabled", later(9)];
 const offAndOn = [later(11), "see .check-now h3::Switch the headset off", ...didIt("It is off"), "see .check-now h3::Switch it on", ...didIt("It is on"), "see .check-now h3::Switch it off again", ...didIt("It is off"), "see .check-now h3::Switch it on again", ...didIt("It is on"), "see .check-now h3::Plug the charger in"];
 const charger = ["see .check-now h3::Plug the charger in", ...didIt("It is plugged in"), "see .check-now h3::Unplug the charger", ...didIt("It is unplugged"), "see .check-now h3::Plug it in again", ...didIt("It is plugged in"), "see .check-now h3::Unplug it again", ...didIt("It is unplugged")];
@@ -177,15 +177,15 @@ export const journeys = {
     "click button::Prepare a report", "see .check-report::vendor 1234, product 5678", "see .check-report::aa 01 01 4f", "see .check-report::ab..., byte 1 is 01", "shot check-report",
     "call navigator.clipboard.writeText = async (text) => void (window.copied = text)", "click button::Copy and open GitHub", "see .hint::Copied. Paste it into the issue.",
     "call document.body.dataset.sent = String(window.issueOpened && window.copied === document.querySelector('.check-report').textContent)", "see body[data-sent=true]", "shot check-copied",
-    "click button::Back", "click button::Use what was detected", "see .hint::In use. You can stop", "gone button::Use what was detected", "shot check-in-use", "click button::Close", "gone .hint::EarShotMixer doesn't know whether",
+    "click button::Back", "click button::Use what was detected", "see .hint::In use. You can stop", "gone button::Use what was detected", "shot check-in-use", "click button::Close", "gone .hint::EarMixer doesn't know whether",
     "gone .battery", "click button.button-primary::Start", "see button.status::Playing on", "gone .battery",
     "call heard({ online: true, battery: 0.64 })", "see button.status .battery::64 %", "click button.nav::Devices", "see .row-draggable .battery::64 %", "shot check-battery",
     "call heard({ charging: true })", "see button.status .battery.is-charging::64 %", "shot check-charging", "call heard({ charging: false, battery: 0.2 })", "see button.status .battery.is-low::20 %", "shot check-low",
     "call heard({ battery: 0.18 })", "see button.status .battery.is-low::18 %", "call document.body.dataset.told = window.notified.join('|')", "see body[data-told=\"Wireless Headset X200 has 20 % left.\"]",
     "call heard({ online: false, charging: null, battery: null })", "see button.status::Headset off", "click button.nav::Plugins", "gone .page .battery", "see .row::Tells: off and on, charging, battery level", "see .row::Switched off", "see .row .alert-levels", "shot check-plugins",
-    "go /?x200", "click button.nav::Plugins", "see .row::Not heard from yet", "click button.link::Stop using", "gone h2::Learned from a check", "click button.nav::Devices", "see .hint::EarShotMixer doesn't know whether"],
+    "go /?x200", "click button.nav::Plugins", "see .row::Not heard from yet", "click button.link::Stop using", "gone h2::Learned from a check", "click button.nav::Devices", "see .hint::EarMixer doesn't know whether"],
   // Issue #84: the check started from Plugins, for an output that was never added; it goes back there, and a second check of it can replace the first.
-  "detect-features": ["go /?x200&many", "click button.nav::Plugins", "see h2::Headset not listed?", "shot detect-page", "click button::Detect headset features", "see .detect .rail-item::Realtek", "see .detect .rail-item::Has a plugin", "gone .detect .rail-item::EarShotMixer", "shot detect-list",
+  "detect-features": ["go /?x200&many", "click button.nav::Plugins", "see h2::Headset not listed?", "shot detect-page", "click button::Detect headset features", "see .detect .rail-item::Realtek", "see .detect .rail-item::Has a plugin", "gone .detect .rail-item::EarMixer", "shot detect-list",
     "key Escape", "gone .detect .rail-item", "click button::Detect headset features", "click .detect .rail-item::X200", "see h2.toolbar-title::Check Wireless Headset X200", "gone .notice", "see .nav[aria-current=page]::Plugins", "click button::Cancel", "see h2::Headset not listed?",
     "click button::Detect headset features", "click .detect .rail-item::X200", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn, "click button::Skip the charger", "click button.button-primary::Use what was detected", "see .hint::In use.", "click button::Close",
     "see .row::Tells: off and on, battery level", "shot detect-learned", "click button::Detect headset features", "see .detect .rail-item::Learned", "click .detect .rail-item::X200", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn, ...charger,
@@ -194,7 +194,7 @@ export const journeys = {
   "detect-plugin": ["go /?g535&x200", "click button.nav::Plugins", "click button::Detect headset features", "click .detect .rail-item::G535", "see .notice::has a plugin for this headset", "shot detect-plugin-start", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn, ...charger,
     "see .hint::has a plugin for this headset", "gone button::Use what was detected", "see button.button-primary::Prepare a report", "shot detect-plugin-result"],
   // Nothing recognised: Plugins is there all the same.
-  "detect-no-plugin": ["go /?noplugin&x200", "click button.nav::Plugins", "see .hint::Nothing EarShotMixer has a plugin for", "shot detect-no-plugin", "click button::Detect headset features", "see .detect .rail-item::X200"],
+  "detect-no-plugin": ["go /?noplugin&x200", "click button.nav::Plugins", "see .hint::Nothing EarMixer has a plugin for", "shot detect-no-plugin", "click button::Detect headset features", "see .detect .rail-item::X200"],
   // A headset that tells one thing gets that one thing: on and off without a battery mark, or the charging mark without on and off.
   "headset-check-power": [...checking("=power"), ...startCheck, ...offAndOn, ...charger, "see .row:nth-child(1)::Sound and mic move", "see .row:nth-child(2)::Not compatible", "see .row:nth-child(3)::Not compatible", "see .hint::if you missed one, check again", "see button::Check again", "shot check-power",
     "click button::Use what was detected", "click button.nav::Plugins", "see .row::Tells: off and on", "gone .alert-levels", "gone .row::charging", "call heard({ online: true })", "see .row::Switched on", "gone .battery", "shot check-power-plugins",
@@ -204,9 +204,9 @@ export const journeys = {
     "call heard({ charging: false })", "gone .battery"],
   // Nothing learned: says so, and why. The charger can be skipped. Hide is remembered, until the headset is taken off the list and added again.
   "headset-check-nothing": [...checking("=quiet"), "click .hint button.link::Detect its features", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn,
-    "click button::Skip the charger", "see h2::Nothing EarShotMixer can use", "see .row::Not compatible", "see .row::Skipped", "gone button::Use what was detected", "shot check-nothing", "click button::Close",
-    "click .hint button.link::Hide", "gone .hint::EarShotMixer doesn't know whether", "go /?x200=quiet", "click button.nav::Devices", "gone .hint::EarShotMixer doesn't know whether",
-    "click button[aria-label^=\"Remove Wireless Headset X200\"]", "click .group-below li:last-child button.link::Add", "see .hint::EarShotMixer doesn't know whether"],
+    "click button::Skip the charger", "see h2::Nothing EarMixer can use", "see .row::Not compatible", "see .row::Skipped", "gone button::Use what was detected", "shot check-nothing", "click button::Close",
+    "click .hint button.link::Hide", "gone .hint::EarMixer doesn't know whether", "go /?x200=quiet", "click button.nav::Devices", "gone .hint::EarMixer doesn't know whether",
+    "click button[aria-label^=\"Remove Wireless Headset X200\"]", "click .group-below li:last-child button.link::Add", "see .hint::EarMixer doesn't know whether"],
   // Windows drops it from the list by itself: found, with nothing to turn on. Without a press a step ends with its timer, and Stop goes back.
   "headset-check-windows": [...checking("=windows"), "click .hint button.link::Detect its features", "click button.button-primary::Start", "see .check-now h3::Leave it on", later(11),
     ...["Switch the headset off", "Switch it on", "Switch it off again", "Switch it on again"].flatMap((title) => [`see .check-now h3::${title}`, later(21)]), "see .check-now h3::Plug the charger in", "click button::Skip the charger",
@@ -240,13 +240,13 @@ export const journeys = {
     // ?media: the mock forgets the added device on reload; the app's own assignment must survive.
     "go /?media", "see li.app[aria-label^=\"Spotify, in Media\"]"],
   mic: [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]",
-    "see .toolbar-switch::Live in EarShotMixer Mic", "shot mic-live"],
+    "see .toolbar-switch::Live in EarMixer Mic", "shot mic-live"],
   // Pitch and compressor switch on, and both survive a restart; Pitch off keeps its value.
   // Live first, then click: the hint above grows by a line when the mic goes live, and moves the rows from under the pointer.
-  "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic", "gone .effect input[type=range]",
+  "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarMixer Mic", "gone .effect input[type=range]",
     "see section[aria-label=Pitch] output::Off", "see section[aria-label=Pitch] input[type=range]:disabled", "click section[aria-label=Pitch] input[role=switch]", "see section[aria-label=Pitch] output::50 lower", "click section[aria-label=\"Loudness equalization (compressor)\"] input[role=switch]", "see .effect output::50 %", "see .effect small::Now ",
     "shot mic-effects", "click section[aria-label=Pitch] input[type=range]", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see section[aria-label=Pitch] output::15 higher", "hover section[aria-label=\"Loudness equalization (compressor)\"] .effect-advanced", "shot mic-effects-end",
-    "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see section[aria-label=Pitch] output::15 higher", "see .effect output::50 %", "click section[aria-label=Pitch] input[role=switch]", "see section[aria-label=Pitch] output::Off", "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see section[aria-label=Pitch] output::Off", "click section[aria-label=Pitch] input[role=switch]", "see section[aria-label=Pitch] output::15 higher"],
+    "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarMixer Mic", "see section[aria-label=Pitch] output::15 higher", "see .effect output::50 %", "click section[aria-label=Pitch] input[role=switch]", "see section[aria-label=Pitch] output::Off", "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarMixer Mic", "see section[aria-label=Pitch] output::Off", "click section[aria-label=Pitch] input[role=switch]", "see section[aria-label=Pitch] output::15 higher"],
   // Mic volume, noise and Pitch are one row each: values in words, the noise switch keeps its strength, and a real double-click puts each slider back.
   "mic-rows": [...micOn, "see .eq + section[aria-label=\"Mic volume\"] + section[aria-label=\"Remove background noise\"] + section[aria-label=Pitch]", "see section[aria-label=\"Mic volume\"] output::Normal", "gone section[aria-label=\"Mic volume\"] [role=switch]", "click section[aria-label=Pitch] input[role=switch]", "hover section[aria-label=Pitch] output", "shot mic-rows",
     "click section[aria-label=\"Mic volume\"] input", "key Home", "see section[aria-label=\"Mic volume\"] output::12 dB quieter", "key ArrowRight", "see section[aria-label=\"Mic volume\"] output::11.5 dB quieter", "click section[aria-label=\"Remove background noise\"] input[type=range]", "key Home", "see section[aria-label=\"Remove background noise\"] output::5 %", "key ArrowRight", "see section[aria-label=\"Remove background noise\"] output::10 %", "click section[aria-label=Pitch] input[type=range]", "see section[aria-label=Pitch] output::Normal", "key End", "see section[aria-label=Pitch] output::100 higher", "key Home", "see section[aria-label=Pitch] output::100 lower", "shot mic-rows-moved",
@@ -272,7 +272,7 @@ export const journeys = {
     "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "gone .badge-active", "shot active-mic-off", "click input[aria-label=\"Mic on\"]",
     "see .row.is-active:nth-child(1) .badge-active::Active", "see .row:nth-child(2):not(.is-active) .status-dot.is-online", "shot active-mic",
     "click .row button.link::Use this", "see .row.is-active:nth-child(2)", "see .hint::You picked Realtek Audio by hand", "see button.follow-order:focus", "gone .row.is-active:nth-child(1)", "shot active-mic-pinned"],
-  "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic",
+  "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarMixer Mic",
     "click .group-below input[role=switch]",
     "see .hint::Only Arctis Nova Pro Wireless is used", "click button.link::Use this", "see .hint::Only Realtek Audio is used", "shot mic-pinned"],
   // The mock never added the Chat device, so this step could not be seen without the real driver.
@@ -375,11 +375,11 @@ export const journeys = {
   // Issue #52: an import left out high-pass and notch filters without a word. One it takes whole closes the menu as before.
   "preset-import": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click .popover summary::Import or copy",
     importFile("Peace ParametricEQ.txt", "Preamp: -3 dB", "Filter 1: ON HP Fc 30 Hz", "Filter 2: ON PK Fc 2500 Hz Gain -2.5 dB Q 1.41", "Filter 3: ON NO Fc 50 Hz Q 30", "Filter 4: ON NO Fc 100 Hz Q 30"),
-    "see .popover .notice::Imported “Peace” without 3 filters EarShotMixer can't use: 1 high-pass, 2 notch.", "inview .popover .notice", "see .preset-trigger-name::Peace", "see button.preset-row.is-current::Peace", "shot import-skipped", "key Escape", "gone .popover",
+    "see .popover .notice::Imported “Peace” without 3 filters EarMixer can't use: 1 high-pass, 2 notch.", "inview .popover .notice", "see .preset-trigger-name::Peace", "see button.preset-row.is-current::Peace", "shot import-skipped", "key Escape", "gone .popover",
     "click button.preset-trigger", "see .popover", "gone .popover .notice", "click .popover summary::Import or copy",
     importFile("Whole.txt", "Filter 1: ON PK Fc 2500 Hz Gain -2.5 dB Q 1.41", "Filter 2: ON None"), "gone .popover", "see .preset-trigger-name::Whole",
     "click button.nav::Mixer", "click .preset-trigger", "click .popover summary::Import or copy", importFile("Strip.txt", "Filter 1: ON HP Fc 30 Hz"),
-    "see .popover .notice::without 1 filter EarShotMixer can't use: 1 high-pass.", "inview .popover .notice", "shot import-skipped-mixer"],
+    "see .popover .notice::without 1 filter EarMixer can't use: 1 high-pass.", "inview .popover .notice", "shot import-skipped-mixer"],
   "preset-own": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Media Bass boost", "click button.preset-trigger",
     "click .preset-new", "type A name nobody should type but somebody will anyway, 60 lo", "key Enter", "see button.preset-row.is-current::60 lo", "inview .popover .is-current + .preset-actions", "shot long-name",
     "key Escape", "click button.nav::Mixer", "inview .strip-out", "shot long-mixer", "click button.nav::Everything",
@@ -551,7 +551,7 @@ export const journeys = {
   // Ten bands: the one picked on the graph before opening is the column in view after it.
   "eq-ten": [...playing, `call ${tenBands("s.channels.main = { volume: 1, muted: false, ...s.channels.main, presetName: 'Ten', preset: P }")}`, "go /", "click button.nav::Everything", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "see .eq-advanced:not([open])", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "shot eq-ten"],
-  "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see .handle[aria-label=\"Band 10\"]",
+  "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarMixer Mic", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "inview .eq-advanced", "shot mic-eq-ten"],
   // What the field shows can be typed into it; Escape means no.
   typing: [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "wait 500",
@@ -742,7 +742,7 @@ export const journeys = {
     `call window.agent(JSON.stringify({ id: 0, method: "initialize", params: { clientInfo: { name: "claude-code", title: "Claude Code" } } }))`, "see .row-title small::Last used by Claude Code, just now",
     "wait 400", "call (() => { const s = JSON.parse(localStorage.getItem('freeseries')); s.agentUsed.at -= 119e3; localStorage.setItem('freeseries', JSON.stringify(s)); })()", "go /", "click button.nav::Settings",
     "call [...document.querySelectorAll('h2')].find((h) => h.textContent === 'AI agents').scrollIntoView()", "see .row-title small::Last used by Claude Code, ", "wait 8000", "see .row-title small::Last used by Claude Code, 2 min ago", "shot agent-used",
-    "hover .hint .tip-text", "see .info-tip:popover-open li::Let me compare two presets blind and tell me which one I picked.", "see .info-tip:popover-open h3#agent-prompts::What to tell an agent", "see .info-tip:popover-open ul[aria-labelledby=agent-prompts] li:last-child::Or just: \"Use EarShotMixer to tune my sound.\"", "shot agent-tip", "hover h2::AI agents", "gone .info-tip:popover-open",
+    "hover .hint .tip-text", "see .info-tip:popover-open li::Let me compare two presets blind and tell me which one I picked.", "see .info-tip:popover-open h3#agent-prompts::What to tell an agent", "see .info-tip:popover-open ul[aria-labelledby=agent-prompts] li:last-child::Or just: \"Use EarMixer to tune my sound.\"", "shot agent-tip", "hover h2::AI agents", "gone .info-tip:popover-open",
     "call document.querySelector('.hint .tip-text').focus()", "key Enter", "see .info-tip:popover-open li::Make everyone in Chat equally loud.", "shot agent-tip-key", "key Escape", "gone .info-tip:popover-open", "see .tip-text:focus",
     `call window.agent(JSON.stringify({ id: 1, method: "initialize", params: { clientInfo: { name: "<b>" + "W".repeat(99) } } }))`, `see .row-title small::Last used by <b>${"W".repeat(37)}, just now`, "gone .row-title small b", "shot agent-long",
     `call window.agent(JSON.stringify({ id: 2, method: "initialize", params: { clientInfo: { name: "Other" } } }))`, "see .row-title small::Last used by Other, just now", `call window.agent(JSON.stringify({ id: 3, method: "tools/list" }))`, "see .row-title small::Last used just now"],
@@ -752,7 +752,7 @@ export const journeys = {
     "click .tip-text::Start with Windows", "hover h2::Startup", "wait 400", "see .info-tip:popover-open::Starts in the tray", "see input[aria-label=\"Start with Windows\"]:not(:checked)", "click h2::Startup", "gone .info-tip:popover-open",
     "click .row:has([aria-label=\"Start with Windows\"]) .row-switch", "see input[aria-label=\"Start with Windows\"]:checked", "gone .info-tip:popover-open",
     // Tab goes from the title to its switch; Enter opens, and a second title closes the first.
-    "call document.querySelector('.row-title .tip-text').focus()", "key Enter", "see .info-tip:popover-open::Starts in the tray", "see input[aria-label=\"Start with Windows\"]:checked", "key Tab", "see input[aria-label=\"Start with Windows\"]:focus", "key Tab", "see .tip-text:focus::Closing the window", "key Enter", "see .info-tip:popover-open::Quit ends EarShotMixer", "gone .info-tip:popover-open::Starts in the tray", "key Escape", "gone .info-tip:popover-open", "see .tip-text:focus::Closing the window",
+    "call document.querySelector('.row-title .tip-text').focus()", "key Enter", "see .info-tip:popover-open::Starts in the tray", "see input[aria-label=\"Start with Windows\"]:checked", "key Tab", "see input[aria-label=\"Start with Windows\"]:focus", "key Tab", "see .tip-text:focus::Closing the window", "key Enter", "see .info-tip:popover-open::Quit ends EarMixer", "gone .info-tip:popover-open::Starts in the tray", "key Escape", "gone .info-tip:popover-open", "see .tip-text:focus::Closing the window",
     // The rule for new keys is on the page only while they are awaited.
     "gone .hint::Click a field", "click .key-field button", "see .hint::Click a field, then press Ctrl or Alt", "key Escape", "gone .hint::Click a field",
     "click input[aria-label=\"Let an agent tune your sound\"]", "hover .tip-text::Let an agent tune your sound", "see .info-tip:popover-open::It can't install anything", "inview .info-tip:popover-open", "shot explain-agent",
@@ -767,7 +767,7 @@ export const journeys = {
   // Issue #166: the last three texts. The ear test's stands on the page until there is a result.
   "explain-last": [...playing, "click button.nav::Mic", "gone h2 .tip-text", "click button.link::Add", "gone .hint::Add a second one", "hover h2 .tip-text::You talk into", "see .info-tip:popover-open::Add a second one to fall back on", "inview .info-tip:popover-open", "shot explain-mic-one", "key Escape", everyTip,
     "click button.link::Add", "hover h2 .tip-text::You talk into", "see .info-tip:popover-open::In your order of preference", "key Escape",
-    "click button.nav::Troubleshoot", "click button::Check everything", "see button::Check again", "gone .hint::EarShotMixer can't see these", "call document.querySelector('.page').scrollTop = 1e6", "wait 200", "hover h2 .tip-text::In your game", "see .info-tip:popover-open::check them in the game's menu", "inview .info-tip:popover-open", "shot explain-game", "key Escape", everyTip,
+    "click button.nav::Troubleshoot", "click button::Check everything", "see button::Check again", "gone .hint::EarMixer can't see these", "call document.querySelector('.page').scrollTop = 1e6", "wait 200", "hover h2 .tip-text::In your game", "see .info-tip:popover-open::check them in the game's menu", "inview .info-tip:popover-open", "shot explain-game", "key Escape", everyTip,
     "click button.nav::Devices", "click .row:has(.row-title) button.link::Start", "see .hint::The headset plays two bursts of noise", "gone h2::About the test", "shot explain-ear-first", "click button::Start the test", "click .ear-answers button::Second was louder", "wait 100", ...Array(8).fill(["click .ear-answers button::About the same", "wait 100"]).flat(),
     "see h2::What it found", "gone .hint::The headset plays two bursts of noise", "see .hint::Everything else goes quiet", "call document.querySelector('.page').scrollTop = 1e6", "wait 200", "shot explain-ear-closed", "hover h2 .tip-text::About the test", "see .info-tip:popover-open::The headset plays two bursts of noise", "inview .info-tip:popover-open", "shot explain-ear", "key Escape", everyTip,
     "click button::Run again", "see .ear-question", "click button::Stop", "see h2::Last run", "see h2 .tip-text::About the test"],
@@ -792,7 +792,7 @@ export const journeys = {
   "agent-choice": ["go /", "click button.nav::Settings", "click input[aria-label=\"Let an agent tune your sound\"]", "value select[aria-label=\"Agent to connect\"] >> claude-code",
     "call navigator.clipboard.writeText = async (text) => { window.copied = text; }", "call document.querySelector('.agent-choice').scrollIntoView({ block: 'center' })",
     ...["1040x700", "860x600"].flatMap((size) => [`size ${size}`, "wait 100", "call window.boxes = () => ['.row:has(.agent-choice)', '.agent-choice', '.copy-button', '.hint-below:has(.tip-text)'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x, b.y + document.querySelector('.agent-choice').closest('main, .page').scrollTop, b.width, b.height].map(Math.round).join(); }).join(' ')", "call document.body.dataset.before = window.boxes()",
-      ...[["Claude Code", "command", "Paste it into a terminal", "claude mcp add "], ["ChatGPT desktop app", "settings", "Into %USERPROFILE%\\.codex\\config.toml", "[mcp_servers.earshotmixer]"], ["OpenAI Codex", "settings", "Into %USERPROFILE%\\.codex\\config.toml", "[mcp_servers.earshotmixer]"],
+      ...[["Claude Code", "command", "Paste it into a terminal", "claude mcp add "], ["ChatGPT desktop app", "settings", "Into %USERPROFILE%\\.codex\\config.toml", "[mcp_servers.earmixer]"], ["OpenAI Codex", "settings", "Into %USERPROFILE%\\.codex\\config.toml", "[mcp_servers.earmixer]"],
         ["Google Antigravity", "command", "Paste it into a terminal", "agy mcp add "], ["Cursor", "settings", "Into %USERPROFILE%\\.cursor\\mcp.json", "{"], ["VS Code (Copilot)", "settings", "Into %USERPROFILE%\\.copilot\\mcp-config.json", "{"], ["Other MCP client", "settings", "Into the MCP settings of your client", "{"]].flatMap(([name, kind, put, start], i) => [
         `pick .agent-choice >> ${name}`, "gone .is-copied", `see .copy-button::Copy ${kind}`, `shot agent-choice-${size}-${i}`, "click .copy-button", "see .copy-button::Copied", `see .copy-lines.is-copied [role=status]::${put}`,
         `call (() => { const now = window.boxes(), token = JSON.parse(localStorage.getItem('freeseries')).agentToken; if (now !== document.body.dataset.before) throw new Error(document.body.dataset.before + ' became ' + now); if (!token || !window.copied.startsWith(${JSON.stringify(start)}) || !window.copied.includes(token)) throw new Error('not the setup of this agent'); if (document.documentElement.outerHTML.includes(token)) throw new Error('the token is on the page'); const c = document.querySelector('.agent-choice'); if (c.scrollWidth > c.clientWidth) throw new Error('the name is cut'); })()`,
@@ -917,7 +917,7 @@ export const journeys = {
     "click button.preset-trigger", "click button.preset-row::Flat", "see .preset-trigger-name::Flat", "see .effect-row output::25 %",
     "click .toolbar-eq input", "see button.status::Playing, EQ off", "see .effect-row output::25 %", "click .toolbar-eq input",
     "click button.nav::Game", "see .effect", "gone .effect-row", "click button.nav::Media", "see .effect", "gone .effect-row",
-    "go /?media&chat44", "click button.nav::Chat", "see .effect-row input[type=range]:disabled", "see .effect-row input[role=switch]:disabled", "see .effect-row output::Off", "see .effect-row small::Needs EarShotMixer Chat at 48 kHz in Windows", "inview .effect-row", "shot chat-noise-44k",
+    "go /?media&chat44", "click button.nav::Chat", "see .effect-row input[type=range]:disabled", "see .effect-row input[role=switch]:disabled", "see .effect-row output::Off", "see .effect-row small::Needs EarMixer Chat at 48 kHz in Windows", "inview .effect-row", "shot chat-noise-44k",
     "go /?media&chat", "click button.nav::Chat", "see .effect-row output::25 %",
     `call document.querySelector(".effect-row input").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`, "see .effect-row output::100 %"],
   // Issue #135: the demo sounds. `window.demo` is what the engine would play; every file is really decoded here. It stops on leaving the page, on closing to the tray and with the audio.
@@ -955,12 +955,12 @@ export const journeys = {
   // Issue #35: the tray flyout (`/?flyout`), with the real App answering from a frame out of sight. Icons only: names, state
   // and faults are in the tooltips, the one in use is pressed. A click switches the device, Escape closes it, and the app opens from it.
   flyout: [...twoMics, "go /?flyout", "see [aria-label=Output] [aria-pressed=true][title=\"Odyssey G65B (NVIDIA High Definition Audio). Active\"]", "see [aria-label=Mic] [aria-pressed=true][title=\"Microphone (7- Arctis Nova Pro Wireless). Active. Battery: 75 %\"]", "gone button.nav", "shot flyout",
-    "call document.body.dataset.text = document.querySelector('.quick').innerText.split(/\\s+/).join()", "see body[data-text=\"EarShotMixer,Output,Mic,Mic,live\"]",
+    "call document.body.dataset.text = document.querySelector('.quick').innerText.split(/\\s+/).join()", "see body[data-text=\"EarMixer,Output,Mic,Mic,live\"]",
     "call document.body.dataset.mark = getComputedStyle(document.querySelector('.quick [aria-pressed=true]'), '::after').content.includes('\u2713')", "see body[data-mark=true]",
     "click [aria-label=Output] button[title*=\"Realtek\"]", "see [aria-label=Output] [aria-pressed=true][title=\"Speakers (Realtek(R) Audio). Active\"]", "shot flyout-picked",
     "click [aria-label=Mic] button[title*=\"Realtek\"]", "see [aria-label=Mic] [aria-pressed=true][title*=\"Realtek\"]",
     ...quickRows("icon,icon|icon,icon"),
-    "key Escape", "see body[data-quick=closed]", "see .quick-head img", "click .quick-head button[aria-label=\"Open EarShotMixer\"][title=\"Open EarShotMixer\"]", "see body[data-quick=app]",
+    "key Escape", "see body[data-quick=closed]", "see .quick-head img", "click .quick-head button[aria-label=\"Open EarMixer\"][title=\"Open EarMixer\"]", "see body[data-quick=app]",
     // The mic switch is the Mic page's: off is a struck-through icon, no mic is marked, and the app shows it.
     "see .quick [role=switch][aria-checked=true][title$=\"turn the mic off\"]::Mic live", "call document.body.dataset.icon = document.querySelector('.quick-mic path').getAttribute('d')", "click .quick-mic", "see .quick-mic[aria-checked=false][title$=\"turn the mic on\"]::Mic off", "gone [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Mic] button[title$=\"Off\"]",
     "call document.body.dataset.struck = String(document.querySelector('.quick-mic path').getAttribute('d') !== document.body.dataset.icon)", "see body[data-struck=true]", "shot flyout-mic-off", "go /", "see button.nav::off", "go /?flyout", "click .quick-mic", "see [aria-label=Mic] [aria-pressed=true]"],
@@ -989,7 +989,7 @@ export const journeys = {
     "go /?widget", "see .quick[data-tauri-drag-region] [aria-label=Mic] [aria-pressed=true]", "call document.body.dataset.drag = [getComputedStyle(document.querySelector('.quick')), getComputedStyle(document.querySelector('.quick-tile'))].map((s) => s.getPropertyValue('app-region')).join()", "see body[data-drag=\"drag,no-drag\"]", "shot widget",
     // It looks exactly like the flyout: the same markup, apart from being draggable.
     "call document.body.dataset.same = document.querySelector('.quick').innerHTML", "call sessionStorage.quick = document.body.dataset.same", "go /?flyout", "see [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Output] [aria-pressed=true]", "call document.body.dataset.same = String(sessionStorage.quick === document.querySelector('.quick').innerHTML)", "see body[data-same=true]", "go /?widget",
-    "click [aria-label=Output] button[title*=\"Realtek\"]", "see [aria-pressed=true][title=\"Speakers (Realtek(R) Audio). Active\"]", "click button[aria-label=\"Open EarShotMixer\"]", "see body[data-quick=app]",
+    "click [aria-label=Output] button[title*=\"Realtek\"]", "see [aria-pressed=true][title=\"Speakers (Realtek(R) Audio). Active\"]", "click button[aria-label=\"Open EarMixer\"]", "see body[data-quick=app]",
     "go /?widget&micfail", "see .quick-tile.is-fault[title*=\"Mic failed. the microphone\"]", "shot widget-mic-failed", "go /?widget&away", "see .quick-tile[title^=\"Microphone (7- Arctis Nova Pro Wireless) (offline)\"]:disabled", "see [aria-label=Mic] [aria-pressed=true]", "shot widget-offline"],
   // The mic's shortcut, set as in HeadShift: click the field, press, and it is set on release. All shortcuts are off meanwhile and
   // back on every way out: set, Escape, Tab, a click elsewhere, focus lost, the page left. Keys without Ctrl or Alt aren't taken.
@@ -1024,30 +1024,30 @@ export const journeys = {
   // Issue #57: installing the device makes it the Windows default too. Sound settings is only offered when Windows refuses.
   setup: ["go /?fresh&nodefault", "see .step button::Install", "gone .step .notice", "gone .step button::Open Sound settings", "shot setup-fresh",
     "click .step button::Install", "see .step-state::Installed as", "see .step .notice::Windows didn't change the default output", "shot setup-refused",
-    "click .step .notice button.link::Open Sound settings", "see .step-state::Windows is playing into EarShotMixer", "gone .step .notice",
-    "go /?fresh", "click .step button::Install", "see .step-state::Windows is playing into EarShotMixer", "gone .step .notice", "see .step button.button-primary::Open Devices", "shot setup-default"],
+    "click .step .notice button.link::Open Sound settings", "see .step-state::Windows is playing into EarMixer", "gone .step .notice",
+    "go /?fresh", "click .step button::Install", "see .step-state::Windows is playing into EarMixer", "gone .step .notice", "see .step button.button-primary::Open Devices", "shot setup-default"],
   // Issue #104: VB-CABLE comes with step 1, can be left out, and going wrong leaves the rest of Setup working.
   "setup-cable": ["go /?fresh&nocable", "see .step .hint::Important if you talk", "see .step .hint::www.vb-cable.com", "see .step button::Donate", "shot setup-cable-fresh",
-    "click .step button::Install", "see .step button:disabled::Waiting for Windows", "see .step .notice::Restart Windows to finish", "see .step-state::Installed as", "see .step-state::Windows is playing into EarShotMixer", "gone .step input[role=switch]", "gone .step button::Install VB-CABLE", "gone body[data-restart]", "shot setup-cable-installed",
+    "click .step button::Install", "see .step button:disabled::Waiting for Windows", "see .step .notice::Restart Windows to finish", "see .step-state::Installed as", "see .step-state::Windows is playing into EarMixer", "gone .step input[role=switch]", "gone .step button::Install VB-CABLE", "gone body[data-restart]", "shot setup-cable-installed",
     "click button.nav::Mic", "see .notice::Restart Windows to finish", "gone button::Install it in Setup", "shot mic-cable-waits",
     "click .notice button::Restart now", "see body[data-restart=yes]",
     "go /?fresh&nocable", "click .step input[role=switch]", "click .step button::Install", "see .step h4::is missing", "gone .step .notice", "shot setup-cable-skipped",
     "click .step button::Install VB-CABLE", "see .step .notice::Restart Windows to finish",
-    "go /?fresh&nocable&cablefail", "click .step button::Install", "see .step .notice::VB-CABLE wasn't installed", "see .step button::Get it from VB-Audio", "see .step button::Try VB-CABLE again", "see .step-state::Windows is playing into EarShotMixer", "see .step button.button-primary::Open Devices", "shot setup-cable-failed",
+    "go /?fresh&nocable&cablefail", "click .step button::Install", "see .step .notice::VB-CABLE wasn't installed", "see .step button::Get it from VB-Audio", "see .step button::Try VB-CABLE again", "see .step-state::Windows is playing into EarMixer", "see .step button.button-primary::Open Devices", "shot setup-cable-failed",
     "go /?fresh", "see .step button::Install", "gone .step input[role=switch]"],
   // The tray icon has no menu, so Settings is the one place to quit: it has to be in sight without scrolling.
-  quit: ["go /", "click button.nav::Settings", "inview button::Quit EarShotMixer", "shot quit", "click button::Quit EarShotMixer", "see body[data-quit=yes]"],
+  quit: ["go /", "click button.nav::Settings", "inview button::Quit EarMixer", "shot quit", "click button::Quit EarMixer", "see body[data-quit=yes]"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
   // Issue #60: export catches the file it would have saved; an import asks first, replaces everything but what belongs to this PC, and refuses other files.
   "settings-file": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Media Bass boost", "see .preset-trigger-name::Media Bass boost", "click button.nav::Settings", "call document.querySelector('.picker-anchor').scrollIntoView({ block: 'center' })", "inview button::Export",
     "shot settings-file-rest", "call (() => { const make = URL.createObjectURL; URL.createObjectURL = (blob) => { blob.text().then((t) => { window.exported ??= t; document.body.dataset.token = t.includes('agentToken'); }); return make.call(URL, blob); }; HTMLAnchorElement.prototype.click = function () { document.body.dataset.file = this.download; }; })()",
     "call window.exportError = 'Access is denied.'", "click button.button::Export", "see .notice::Couldn't save the settings to Downloads (Access is denied.).", "inview .notice", "shot settings-file-failed", "call window.exportError = undefined",
-    "click button.button::Export", "gone .notice", "see [role=status]::Saved to Downloads as EarShotMixer settings 20", "wait 3000", "see [role=status]::Saved to Downloads as", "inview [role=status]", "shot settings-file-saved", "click [role=status] button::Open folder", "see body[data-downloads=open]", "see body[data-file^=\"EarShotMixer settings 20\"]", "see body[data-token=false]",
+    "click button.button::Export", "gone .notice", "see [role=status]::Saved to Downloads as EarMixer settings 20", "wait 3000", "see [role=status]::Saved to Downloads as", "inview [role=status]", "shot settings-file-saved", "click [role=status] button::Open folder", "see body[data-downloads=open]", "see body[data-file^=\"EarMixer settings 20\"]", "see body[data-token=false]",
     // Another sound, then the file: asked first, Escape and Cancel leave everything as it is.
     "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Game Footsteps", "see .preset-trigger-name::Game Footsteps", "click button.nav::Settings",
     importSettings("mine.json", "window.exported"), "see .import-confirm::0 presets, 0 headphone corrections, 0 app rules, 2 outputs and 0 mics.", "inview .import-confirm", "call (() => { const page = document.querySelector('.page'); document.body.dataset.wide = page.scrollWidth > page.clientWidth; })()", "shot settings-file-ask", "see body[data-wide=false]", "click .import-confirm button::Export it first", "see .import-confirm [role=status]::Saved to Downloads as", "see .import-confirm button:focus::Open folder", "inview .import-confirm", "shot settings-file-ask-saved", "key Escape", "gone .import-confirm",
     importSettings("mine.json", "window.exported"), "click .import-confirm button::Cancel", "gone .import-confirm", "see button.nav::Game Footsteps",
-    importSettings("notes.json", "'{\"a\":1}'"), "see .notice::“notes.json” isn't an EarShotMixer settings file", "inview .notice", "shot settings-file-wrong",
+    importSettings("notes.json", "'{\"a\":1}'"), "see .notice::“notes.json” isn't an EarMixer settings file", "inview .notice", "shot settings-file-wrong",
     importSettings("mine.json", "window.exported"), "gone .notice", "click .import-confirm button::Replace settings", "see [role=status]::Imported mine.json.", "inview [role=status]", "gone .import-confirm", "see button.nav::Media Bass boost", "see button.status::Playing on", "shot settings-file-done",
     "click button.nav::Mixer", "click button.nav::Settings", "gone [role=status]::Imported", "go /", "see button.nav::Media Bass boost"],
   // Issue #59: nothing is asked before the button or the switch; up to date is neutral, a new version amber, and a restart still knows it.
@@ -1055,7 +1055,7 @@ export const journeys = {
     "call document.body.dataset.order = [...document.querySelectorAll('.page h2')].slice(-2).map((h) => (h.querySelector('.tip-text') ?? h).textContent).join()", "see body[data-order='Updates,About']",
     "click button::Check for updates", "see button:disabled::Checking", "see .row [role=status]::Up to date", "gone .page .notice", "call document.querySelector('.page').scrollTop = 1e6", "inview button::Check for updates", "shot updates-current",
     "call window.latestVersion = null", "click button::Check for updates", "see .row [role=status]::Could not check with GitHub", "shot updates-failed",
-    "call window.latestVersion = 'v0.4.0'", "click button::Try again", "see .page .notice::EarShotMixer 0.4.0 is out. You have 0.0.0.", "see .nav .status-dot[aria-label='EarShotMixer 0.4.0 is out']", "gone .row [role=status]::Up to date", "call document.querySelector('.page').scrollTop = 1e6", "inview .page .notice", "shot updates-new",
+    "call window.latestVersion = 'v0.4.0'", "click button::Try again", "see .page .notice::EarMixer 0.4.0 is out. You have 0.0.0.", "see .nav .status-dot[aria-label='EarMixer 0.4.0 is out']", "gone .row [role=status]::Up to date", "call document.querySelector('.page').scrollTop = 1e6", "inview .page .notice", "shot updates-new",
     "click .notice button::Open release page", "call document.body.dataset.opened = String(window.releaseOpened)", "see body[data-opened=true]",
     "go /", "see .nav .status-dot", "shot updates-dot", "call document.body.dataset.checks = window.versionChecks ?? 0", "see body[data-checks='0']",
     // Switched on with yesterday's answer: asked at once, and again at the next start only when a day has passed.
@@ -1064,7 +1064,7 @@ export const journeys = {
     "click button.nav::Settings", "click label::Check automatically once a day", "wait 200", "call document.body.dataset.auto = String(JSON.parse(localStorage.getItem('freeseries')).updates.auto)", "see body[data-auto=false]"],
   // The README's pictures, taken with OUT and SCALE set: see "README screenshots" in SKILL.md. The dev badge goes, a correction
   // is put in the settings (the picker would download it) and the mic is live.
-  readme: ["go /?g535=sample&media&chat&battery=72", ...playing.slice(1), "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic",
+  readme: ["go /?g535=sample&media&chat&battery=72", ...playing.slice(1), "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarMixer Mic",
     "wait 300", `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.outputs[0].correction = { name: "Wireless Headset", preset: { preampDb: -4, bands: [{ kind: "lowShelf", fc: 105, gainDb: 4, q: 0.7 }, { kind: "peak", fc: 3200, gainDb: -3, q: 1.4 }] } }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`,
     "go /?g535=sample&media&chat&battery=72", "call document.querySelector('.brand small').style.display = 'none'", "click button.nav::Mixer",
     "drag li.app::Spotify >> section[aria-label=\"Media channel\"]", "drag li.app::Discord >> section[aria-label=\"Chat channel\"]", "see section[aria-label=\"Media channel\"] li.app::Spotify", "see section[aria-label=\"Chat channel\"] li.app::Discord",
@@ -1072,13 +1072,13 @@ export const journeys = {
     "click button.nav::Devices", "wait 300", "shot devices", "click button.nav::Mic", "see section[aria-label=Pitch]", "call document.querySelector('.page').scrollTop = 1e6", "wait 300", "shot mic",
     "size 141x198", "go /?flyout&g535=sample&media&chat&battery=72", "see .quick-mic::Mic live", "shot quick"],
   // Issue #153: what is wrong, the buttons, and the check after each. Nothing is asked of Windows before a click.
-  troubleshoot: ["go /?trouble", ...micOn.slice(1), "see .nav .is-update", "click button.nav::Troubleshoot", "see .row::Your apps reach EarShotMixer", "gone .finding", "shot trouble-start",
+  troubleshoot: ["go /?trouble", ...micOn.slice(1), "see .nav .is-update", "click button.nav::Troubleshoot", "see .row::Your apps reach EarMixer", "gone .finding", "shot trouble-start",
     "click button::Check everything", "see h2::Checking", "see h2::4 things to fix", "shot trouble-findings",
-    "see .finding.is-fix:first-of-type h3::Odyssey G65B is muted in Windows", "see .finding.is-fix::chrome is muted in the Windows Volume mixer", "see .finding.is-fix::Spotify plays past EarShotMixer", "see .finding.is-fix::Sound is made spatial twice",
+    "see .finding.is-fix:first-of-type h3::Odyssey G65B is muted in Windows", "see .finding.is-fix::chrome is muted in the Windows Volume mixer", "see .finding.is-fix::Spotify plays past EarMixer", "see .finding.is-fix::Sound is made spatial twice",
     "see .finding.is-ask::Calls play to Realtek", "see .finding.is-ask::Discord records from another microphone",
     "call document.body.dataset.asked = String(window.asked)", "see body[data-asked=undefined]",
     "click .finding[aria-label*=\"Odyssey\"] button::Unmute it", "see h2::Checking", "gone .row::Say something", "see h2::things to fix", "gone .finding::is muted in Windows",
-    "click .finding[aria-label*=\"Spotify\"] button::Send it through EarShotMixer", "see h2::Checking", "see h2::things to fix", "gone .finding::Spotify",
+    "click .finding[aria-label*=\"Spotify\"] button::Send it through EarMixer", "see h2::Checking", "see h2::things to fix", "gone .finding::Spotify",
     "click .finding[aria-label*=\"chrome\"] button::Unmute it", "see h2::Checking", "see h2::to fix", "gone .finding::chrome",
     "click .finding[aria-label*=\"Calls play\"] button::Send calls", "see h2::Checking", "see h2::to fix", "gone .finding::Calls play",
     "click .finding[aria-label*=\"spatial twice\"] button::Open its Windows settings", "call document.body.dataset.asked = window.asked.join('|')", "see body[data-asked=\"unmute wasapi:hdmi|unmute app 201|calls|open wasapi:hdmi\"]", "shot trouble-fixed"],
@@ -1097,7 +1097,7 @@ export const journeys = {
   // The ways in: the warnings of the other pages, and our device switched off in Windows, which is no reason to install it.
   "troubleshoot-links": ["go /?micfail", ...playing.slice(1), "see button.nav::Troubleshoot", "click button.nav::Devices", "see .notice::Spatial sound is also switched on", "shot trouble-link", "click .notice button::Find out why", "see h2::Checking", "see h2::to fix",
     "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "click .notice-below button::Find out why", "see .finding.is-fix::The microphone doesn't work",
-    "go /?switchedoff", "see h2.toolbar-title::Troubleshoot", "click button.nav::Devices", "see .notice::EarShotMixer is switched off in Windows", "gone .notice button::Set it up", "click .notice button::Find out why", "see .finding.is-fix:first-of-type h3::EarShotMixer is switched off in Windows", "shot trouble-switched-off"],
+    "go /?switchedoff", "see h2.toolbar-title::Troubleshoot", "click button.nav::Devices", "see .notice::EarMixer is switched off in Windows", "gone .notice button::Set it up", "click .notice button::Find out why", "see .finding.is-fix:first-of-type h3::EarMixer is switched off in Windows", "shot trouble-switched-off"],
   // Issue #151: an app Windows sends elsewhere is in no channel.
   "mixer-past": ["go /?trouble&media&chat", ...playing.slice(1), "see section[aria-label=\"Game channel\"] li.app::Discord", "gone li.app::Spotify", "see .past-apps::Spotify plays straight to Realtek", mixerRoom, "shot mixer-past",
     "click .past-apps button", "click .finding[aria-label*=\"Spotify\"] button::Send it through", "see h2::Checking", "see h2::to fix", "click button.nav::Mixer", "see section[aria-label=\"Game channel\"] li.app::Spotify", "gone .past-apps"],

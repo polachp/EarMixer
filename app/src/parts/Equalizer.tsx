@@ -112,7 +112,7 @@ function useMorph(preset: Preset, key: string): { shown: Preset; morphing: boole
       } else end();
     };
     frame = requestAnimationFrame(step);
-    // A hidden window (EarShotMixer lives in the tray) gets no animation frames, and the engine can
+    // A hidden window (EarMixer lives in the tray) gets no animation frames, and the engine can
     // switch outputs while it's hidden. The timer makes sure the morph always ends.
     const deadline = setTimeout(() => {
       cancelAnimationFrame(frame);
@@ -417,7 +417,7 @@ export function Equalizer(p: {
         <SliderStrip
           title={NOISE_REMOVAL}
           info="Fans, keys and hum from the others. Can also dull music and stream sound."
-          caption={p.noiseRemoval.at48k ? undefined : "Needs EarShotMixer Chat at 48 kHz in Windows"}
+          caption={p.noiseRemoval.at48k ? undefined : "Needs EarMixer Chat at 48 kHz in Windows"}
           disabled={!p.noiseRemoval.at48k}
           on={p.noiseRemoval.at48k && p.noiseRemoval.on}
           onSwitch={(on) => p.noiseRemoval!.onChange({ on, strength: p.noiseRemoval!.strength })}

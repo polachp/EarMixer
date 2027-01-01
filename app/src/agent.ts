@@ -1,4 +1,4 @@
-// What an AI agent can do in EarShotMixer, spoken as MCP (JSON-RPC). The Rust side (`agent.rs`) is
+// What an AI agent can do in EarMixer, spoken as MCP (JSON-RPC). The Rust side (`agent.rs`) is
 // only the HTTP door; every message lands here, next to the state the tools change, so an agent's
 // edit goes down the same path as a click in the UI.
 
@@ -28,19 +28,19 @@ export interface AgentHost {
       spatial: boolean | null;
       presets: Record<string, string>;
       earTest: { date: string; correction: string | null; points: { hz: number; deviationDb: number; limited: boolean }[] } | null;
-      /** The fader over everything EarShotMixer plays: its position, 0 to 1. */
+      /** The fader over everything EarMixer plays: its position, 0 to 1. */
       volume: number;
       muted: boolean;
     } | null;
-    /** The EarShotMixer device apps play into. `spatial`: Windows spatial sound is on for it; null: unknown. */
+    /** The EarMixer device apps play into. `spatial`: Windows spatial sound is on for it; null: unknown. */
     device: { name: string; spatial: boolean | null } | null;
-    /** A headset EarShotMixer has a plugin for, while it is connected. */
+    /** A headset EarMixer has a plugin for, while it is connected. */
     headset: { model: string; settings: Record<string, string>; battery: string | null } | null;
     /** Every headset whose battery or power switch is followed, off ones and learned ones too. */
     headsets: { name: string; status: string }[];
     presets: string[];
     /** Apps that are open, and closed ones with a rule. `preset`: what the app loads into its channel while it is open. */
-    apps: { name: string; open: boolean; channel: string; preset: string | null; /** Windows sends it to an output of its own, so nothing done to the channel is heard on it. */ plays_past_earshotmixer?: true }[];
+    apps: { name: string; open: boolean; channel: string; preset: string | null; /** Windows sends it to an output of its own, so nothing done to the channel is heard on it. */ plays_past_earmixer?: true }[];
     /** A blind comparison the person is running. Which preset is 1 stays hidden until it ends. */
     comparison: { channel: string; playing: 1 | 2; revealed: boolean } | null;
     /** A demo sound the person is playing on a channel's page, or on the Mic page ("mic"). */
@@ -92,13 +92,13 @@ const KIND_NAMES = Object.fromEntries(Object.entries(KINDS).map(([name, kind]) =
 const MAX_BANDS = 20;
 const LISTEN_BANDS = 30; // about third-octave
 
-const INSTRUCTIONS = `EarShotMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound. The output device carries a separate headphone correction (AutoEq measurements).
+const INSTRUCTIONS = `EarMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound. The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
-Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is not lost when you replace it: it waits as unsaved changes to its preset and comes back when that preset is loaded again. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes. The first word of a built-in preset's name is the channel it is meant for; any channel can load it. A channel's preset carries its compressor as well as its EQ (so do the built-in presets whose name starts with Game; the other built-in ones and imported ones hold only the EQ and leave the compressor as it is).
-The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -100 cents (as low as it goes) before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first. The mic EQ has presets of its own, apart from the channels' (get_mic lists them): get_preset, use_preset and save_preset take channel "mic" for them. They hold the EQ only. An unsaved mic EQ waits with its preset like a channel's when you replace it.
+Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is not lost when you replace it: it waits as unsaved changes to its preset and comes back when that preset is loaded again. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes. The first word of a built-in preset's name is the channel it is meant for; any channel can load it. A channel's preset carries its compressor as well as its EQ (so do the built-in presets whose name starts with Game; the other built-in ones and imported ones hold only the EQ and leave the compressor as it is).
+The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -100 cents (as low as it goes) before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first. The mic EQ has presets of its own, apart from the channels' (get_mic lists them): get_preset, use_preset and save_preset take channel "mic" for them. They hold the EQ only. An unsaved mic EQ waits with its preset like a channel's when you replace it.
 The Chat channel has its own noise removal, for the other people's voices coming in (set_chat_noise_removal, off by default). It is not the mic's: that one cleans the person's own voice on the way out (set_mic).`;
 
-const UNSAVED = "Nothing is being saved: the old settings can't be read and there was no room to copy them. Changes and presets last until EarShotMixer closes.";
+const UNSAVED = "Nothing is being saved: the old settings can't be read and there was no room to copy them. Changes and presets last until EarMixer closes.";
 
 const channelArg = { type: "string", description: 'Channel key or label from get_state, e.g. "main" or "Game".' };
 const presetChannelArg = { type: "string", description: `${channelArg.description} "mic" is the mic EQ, which has its own presets (names in get_mic).` };
@@ -169,7 +169,7 @@ export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: `Channels with their sound (bands, preamp, loudest point of the curve), compressor, Chat's noise removal and volume; the output device, the volume over everything EarShotMixer plays (volume_db; the Windows volume comes on top and is not shown), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets; a demo sound while the person plays one. ${CURVE_ONLY}`,
+    description: `Channels with their sound (bands, preamp, loudest point of the curve), compressor, Chat's noise removal and volume; the output device, the volume over everything EarMixer plays (volume_db; the Windows volume comes on top and is not shown), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarMixer device; the connected headset and what EarMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets; a demo sound while the person plays one. ${CURVE_ONLY}`,
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -195,7 +195,7 @@ export const TOOLS = [
       properties: {
         channel: channelArg,
         name: { type: "string", description: 'Shown in the UI, e.g. "Footsteps for Valorant". Default "Agent".' },
-        preamp_db: { type: "number", description: "Leave out to have EarShotMixer cancel the loudest boost, which is what you want unless you have a reason." },
+        preamp_db: { type: "number", description: "Leave out to have EarMixer cancel the loudest boost, which is what you want unless you have a reason." },
         bands: bandsArg,
       },
     },
@@ -203,7 +203,7 @@ export const TOOLS = [
   {
     name: "preview_eq",
     title: "Work out a curve without applying it",
-    description: `Takes bands like set_eq and returns the curve they make (dB at ${LISTEN_BANDS} frequencies, the same ones listen uses), the preamp EarShotMixer would pick and the loudest point. Changes nothing anyone hears. With channel, the loudest point includes the output's headphone correction and the Loud level. ${CURVE_ONLY}`,
+    description: `Takes bands like set_eq and returns the curve they make (dB at ${LISTEN_BANDS} frequencies, the same ones listen uses), the preamp EarMixer would pick and the loudest point. Changes nothing anyone hears. With channel, the loudest point includes the output's headphone correction and the Loud level. ${CURVE_ONLY}`,
     inputSchema: { type: "object", required: ["bands"], properties: { channel: channelArg, preamp_db: { type: "number" }, bands: bandsArg } },
   },
   {
@@ -276,7 +276,7 @@ export const TOOLS = [
     name: "set_chat_noise_removal",
     title: "Set the Chat channel's noise removal",
     description:
-      `RNNoise on what comes in on the Chat channel: fans, keys and hum from the other people in a call, before Chat's compressor and EQ. Called "Remove background noise" on the Chat page. 0 switches it off (the default, the sound untouched) and leaves the page's slider where it was, 1 removes all it can. It can also dull music, stream sound and anything else on Chat, and adds 10 ms there while it is on. Someone with Krisp on is already clean. Only works when the EarShotMixer Chat device runs at 48 kHz. Not the mic's noise removal, which is in set_mic.`,
+      `RNNoise on what comes in on the Chat channel: fans, keys and hum from the other people in a call, before Chat's compressor and EQ. Called "Remove background noise" on the Chat page. 0 switches it off (the default, the sound untouched) and leaves the page's slider where it was, 1 removes all it can. It can also dull music, stream sound and anything else on Chat, and adds 10 ms there while it is on. Someone with Krisp on is already clean. Only works when the EarMixer Chat device runs at 48 kHz. Not the mic's noise removal, which is in set_mic.`,
     inputSchema: { type: "object", required: ["strength"], properties: { strength: { type: "number", minimum: 0, maximum: 1 } } },
   },
   {
@@ -367,7 +367,7 @@ const describe = (preset: Preset) => ({
 const chatNoiseRemoval = (c: { noiseRemoval?: number; sampleRate: number }) =>
   c.sampleRate === 48000
     ? { noise_removal_strength: c.noiseRemoval ?? 0 }
-    : { noise_removal_strength: 0, note: `Noise removal needs the EarShotMixer Chat device at 48 kHz in Windows; it runs at ${c.sampleRate} Hz. ${c.noiseRemoval ? `${c.noiseRemoval} is saved for when it does.` : ""}`.trim() };
+    : { noise_removal_strength: 0, note: `Noise removal needs the EarMixer Chat device at 48 kHz in Windows; it runs at ${c.sampleRate} Hz. ${c.noiseRemoval ? `${c.noiseRemoval} is saved for when it does.` : ""}`.trim() };
 
 async function call(host: AgentHost, name: string, args: Record<string, unknown>): Promise<unknown> {
   const state = host.state();
@@ -441,9 +441,9 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
           volume_db: volumeDb(c),
         })),
         output: state.output ? { device: state.output.name, volume_db: volumeDb(state.output), headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
-        earshotmixer_device: state.device ? { device: state.device.name, spatial_sound: spatial(state.device.spatial) } : null,
+        earmixer_device: state.device ? { device: state.device.name, spatial_sound: spatial(state.device.spatial) } : null,
         headset: state.headset
-          ? { model: state.headset.model, battery: state.headset.battery, set_by_earshotmixer: state.headset.settings, own_eq: "unknown: EarShotMixer can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
+          ? { model: state.headset.model, battery: state.headset.battery, set_by_earmixer: state.headset.settings, own_eq: "unknown: EarMixer can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
           : null,
         headsets: state.headsets,
         presets: ["Flat", ...state.presets],
@@ -482,7 +482,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       const mic = await host.mic();
       if (!mic.cable) return { virtual_microphone: "not available: VB-CABLE is not installed. The Mic page explains how to get it." };
       return {
-        virtual_microphone: !mic.on ? "off: switch it on in the Mic page" : mic.error ? `failing: ${mic.error}` : mic.running ? "running: apps record from EarShotMixer Mic" : "starting",
+        virtual_microphone: !mic.on ? "off: switch it on in the Mic page" : mic.error ? `failing: ${mic.error}` : mic.running ? "running: apps record from EarMixer Mic" : "starting",
         microphone: mic.device,
         microphones: mic.devices,
         noise_removal_strength: mic.strength,
@@ -521,7 +521,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       host.setMic(change);
       const eq = change.eq ?? mic.eq;
       const now = { volume_db: change.volumeDb ?? mic.volumeDb, pitch: effect(change.pitch ?? mic.pitch, PITCH_ARGS), compressor: effect(change.compressor ?? mic.compressor, COMPRESSOR_ARGS), eq: describe(eq), loudest_point_db: tidy(round(peakDb(eq) + (change.volumeDb ?? mic.volumeDb))) };
-      if (change.strength && isBroadcast(mic.device ?? undefined)) return { noise_removal_strength: 0, note: "Saved for the other mics. NVIDIA Broadcast already removes the noise, so EarShotMixer leaves this one alone.", ...now };
+      if (change.strength && isBroadcast(mic.device ?? undefined)) return { noise_removal_strength: 0, note: "Saved for the other mics. NVIDIA Broadcast already removes the noise, so EarMixer leaves this one alone.", ...now };
       return { noise_removal_strength: change.strength ?? mic.strength, ...now };
     }
     case "set_eq": {
@@ -576,7 +576,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     }
     case "set_app_preset": {
       const app = state.apps.find((a) => a.name.toLowerCase() === text("app").toLowerCase());
-      if (!app) throw new ToolError(`no app "${args.app}". ${state.apps.length ? `There are: ${state.apps.map((a) => a.name).join(", ")}. ` : ""}An app shows up once it is open and has made sound while EarShotMixer plays.`);
+      if (!app) throw new ToolError(`no app "${args.app}". ${state.apps.length ? `There are: ${state.apps.map((a) => a.name).join(", ")}. ` : ""}An app shows up once it is open and has made sound while EarMixer plays.`);
       const wanted = args.name === null ? null : ruled();
       host.setAppPreset(app.name, wanted);
       return wanted === null ? { removed: `${app.name} no longer changes ${app.channel}` } : { rule: `${app.channel} loads ${wanted} while ${app.name} is open`, loaded_now: app.open };
@@ -671,7 +671,7 @@ export function createAgent(host: AgentHost, version: string): (message: string)
     switch (request.method) {
       case "initialize": {
         const asked = request.params?.protocolVersion;
-        return result({ protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "earshotmixer", title: "EarShotMixer", version }, instructions: INSTRUCTIONS });
+        return result({ protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "earmixer", title: "EarMixer", version }, instructions: INSTRUCTIONS });
       }
       case "ping":
         return result({});
@@ -684,7 +684,7 @@ export function createAgent(host: AgentHost, version: string): (message: string)
           return result({ content: [{ type: "text", text: JSON.stringify(await call(host, name, request.params?.arguments ?? {})) }], isError: false });
         } catch (e) {
           // The agent can fix a bad argument, so it gets to read why; anything else is ours.
-          return result({ content: [{ type: "text", text: e instanceof ToolError ? e.message : `EarShotMixer failed: ${e instanceof Error ? e.message : e}` }], isError: true });
+          return result({ content: [{ type: "text", text: e instanceof ToolError ? e.message : `EarMixer failed: ${e instanceof Error ? e.message : e}` }], isError: true });
         }
       }
       default:

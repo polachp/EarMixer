@@ -201,8 +201,8 @@ fn apps_of(sessions: &[Session], pinned: impl Fn(u32) -> Option<String>) -> Vec<
     for pid in pids {
         let Some(path) = executable_of(pid) else { continue };
         let name = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        // Any EarShotMixer (installed, dev build, the freeseries CLI) plays the finished mix: moving it would break the chain.
-        if ["earshotmixer", "freeseries"].iter().any(|n| name.to_lowercase().starts_with(n)) {
+        // Any EarMixer (installed, dev build, the freeseries CLI) plays the finished mix: moving it would break the chain.
+        if ["earmixer", "earshotmixer", "freeseries"].iter().any(|n| name.to_lowercase().starts_with(n)) {
             continue;
         }
         let name = description_of(&path).unwrap_or(name);

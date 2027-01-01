@@ -172,7 +172,7 @@ export interface Saved {
   channels: Record<string, SavedChannel>;
   /** Game and Media against Chat, -1 to 1: towards +1 Game and Media get quieter, towards -1 Chat (devices.ts). */
   balance: number;
-  /** The volume of everything EarShotMixer plays, on every output. */
+  /** The volume of everything EarMixer plays, on every output. */
   outputFader: Fader;
   bypass: boolean;
   /** Play presets at full level, without their headroom cut; the limiter keeps the peaks in. */
@@ -466,7 +466,7 @@ export interface Hold {
  * The channels after apps with a preset of their own opened or closed. Opening one loads its preset, closing it
  * brings back the sound from before, unless something else was picked meanwhile. With several open on a channel
  * the one opened last wins. `held` lists them per channel in that order, and is saved: a game that closes while
- * EarShotMixer is off still gives its channel back. Null: nothing changes.
+ * EarMixer is off still gives its channel back. Null: nothing changes.
  */
 export function followApps(
   channels: Record<string, SavedChannel>,
@@ -729,7 +729,7 @@ const PER_PC = ["source", "running", "agent", "agentToken", "agentChosen", "agen
 export function exportSettings(saved: Saved): string {
   const settings: Partial<Saved> = { ...saved };
   for (const key of PER_PC) delete settings[key];
-  return JSON.stringify({ app: "EarShotMixer", settings }, null, 2);
+  return JSON.stringify({ app: "EarMixer", settings }, null, 2);
 }
 
 /** Whether a value has the fields and types of the example. An array's one item is the example for each of its items; null stands for a text or null. */
@@ -742,7 +742,8 @@ const isLike = (value: any, example: any): boolean =>
 /** The settings in an exported file. Throws when it is something else, or damaged: what gets past here is loaded at every start. */
 export function importSettings(text: string): Saved {
   const file = JSON.parse(text);
-  if (file?.app !== "EarShotMixer" || !isLike(file.settings, {})) throw new Error("not a settings file");
+  // "EarShotMixer": a file from before issue #195.
+  if (!["EarMixer", "EarShotMixer"].includes(file?.app) || !isLike(file.settings, {})) throw new Error("not a settings file");
   const next = current(file.settings);
   const preset = { preampDb: 0, bands: [{ kind: "", fc: 0, gainDb: 0, q: 0 }] };
   const named = { name: "", preset };

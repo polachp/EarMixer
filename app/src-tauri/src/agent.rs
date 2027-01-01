@@ -173,17 +173,17 @@ fn respond(request: &Request, port: u16, token: &str, handler: &dyn Handler) -> 
     }
     if let Some(origin) = request.header("origin") {
         if !origin.strip_prefix("http://").is_some_and(|authority| is_us(authority, port)) {
-            return refuse("403 Forbidden", "web pages may not talk to EarShotMixer");
+            return refuse("403 Forbidden", "web pages may not talk to EarMixer");
         }
     }
     if request.path != PATH {
         return refuse("404 Not Found", "the MCP endpoint is /mcp");
     }
     if request.method != "POST" {
-        return ("405 Method Not Allowed", "Allow: POST\r\n", "EarShotMixer answers POST only: it has no event stream".into());
+        return ("405 Method Not Allowed", "Allow: POST\r\n", "EarMixer answers POST only: it has no event stream".into());
     }
     if !request.header("authorization").and_then(|v| v.strip_prefix("Bearer ")).is_some_and(|given| same(given, token)) {
-        return ("401 Unauthorized", "WWW-Authenticate: Bearer\r\n", "copy your agent's setup from EarShotMixer Settings: it carries the token".into());
+        return ("401 Unauthorized", "WWW-Authenticate: Bearer\r\n", "copy your agent's setup from EarMixer Settings: it carries the token".into());
     }
     if request.header("mcp-protocol-version").is_some_and(|v| !PROTOCOL_VERSIONS.contains(&v)) {
         return refuse("400 Bad Request", "unsupported MCP-Protocol-Version");
@@ -191,7 +191,7 @@ fn respond(request: &Request, port: u16, token: &str, handler: &dyn Handler) -> 
     match handler.handle(request.body.clone()) {
         Reply::Json(json) => ("200 OK", "", json),
         Reply::Accepted => ("202 Accepted", "", String::new()),
-        Reply::Unavailable => refuse("503 Service Unavailable", "EarShotMixer did not answer in time"),
+        Reply::Unavailable => refuse("503 Service Unavailable", "EarMixer did not answer in time"),
     }
 }
 

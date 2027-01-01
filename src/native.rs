@@ -207,7 +207,7 @@ struct Capture {
     /// Silence played into the channel's own device for as long as we capture it (see `keep_awake`).
     awake: Option<(IAudioClient, IAudioRenderClient, u32)>,
     /// The channel device's own volume and mute in Windows. Loopback hands us the sound before
-    /// Windows applies them, so muting "EarShotMixer Main" or turning it down did nothing until we did.
+    /// Windows applies them, so muting "EarMixer Main" or turning it down did nothing until we did.
     windows_volume: Option<WindowsVolume>,
     /// The gain last applied, ours and Windows' together, to ramp from on a change instead of clicking.
     heard: f32,
@@ -289,7 +289,7 @@ impl Drop for WindowsVolume {
     }
 }
 
-/// A stream opening or closing on an idle EarShotMixer device (a notification sound, a Discord call
+/// A stream opening or closing on an idle EarMixer device (a notification sound, a Discord call
 /// starting) stalled all of Windows audio for a moment: our loopback, the mic, the cable
 /// (2026-11-16: every system sound, cold, three of three; with a silent stream held open, none of
 /// three). So the device is never idle: we play silence into it while we capture it.
@@ -411,7 +411,7 @@ unsafe fn start(mix: &Mix, dsp: &Arc<Dsp>) -> Result<Running, String> {
         log::info!("channel {}: {} ch -> {out_ch} ch at {rate} Hz (native, room for {room} ms of capture)", source.channel, input.channels);
     }
     if captures.is_empty() {
-        return Err("none of the EarShotMixer audio devices can be captured".into());
+        return Err("none of the EarMixer audio devices can be captured".into());
     }
 
     let event = Owned::new(CreateEventW(None, false, false, PCWSTR::null()).map_err(|e| e.to_string())?);
@@ -528,7 +528,7 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
         }
         // Main is the Windows default, so it is what the volume keys, the taskbar slider and mute move, and
         // they are expected to move everything you hear.
-        // ponytail: Main is assumed to be the Windows default (EarShotMixer makes it so); follow the actual default if users move it.
+        // ponytail: Main is assumed to be the Windows default (EarMixer makes it so); follow the actual default if users move it.
         let master = s.captures.iter_mut().find(|c| c.channel == MAIN).and_then(|c| c.windows_volume.as_mut()).map_or(1.0, |v| v.gain(now_ms));
         dsp.set_windows_volume(master);
         let playback = &mut s.playback;

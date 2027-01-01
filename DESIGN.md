@@ -1,5 +1,5 @@
 ---
-name: EarShotMixer
+name: EarMixer
 description: Free, open-source game audio for Windows, drawn as a record sleeve for sound.
 colors:
   ground: "#111214"
@@ -168,7 +168,7 @@ components:
     padding: "1px 8px"
 ---
 
-# Design System: EarShotMixer
+# Design System: EarMixer
 
 ## Overview
 
@@ -266,7 +266,7 @@ Tonal, with one shadow. Depth is four steps of tone (Rail, Ground, Surface, Rais
 
 The explainer (`InfoTip`): a title with a 1px dotted Faint underline, 3px below it (Ink on hover or while open), that opens a popover in the top layer (Popover fill, Line 2 border, 10px radius, 12px 14px padding, 12px text, as wide as its text up to 360px), under the title and from its left edge, or over it when there is no room, kept 8px inside the window. Hover opens it after 0.12 s, and the pointer can go into it to select its text; a click, or Tab and Enter, keeps it open; Escape or a click elsewhere closes it. For the compressor it is 270px wide and holds one sentence and two rows: a name, a grey "before" bar over a white "after" bar (-60 to 0 dBFS), and the change in whole dB. Where there is no title, only on the EQ graph, an 18px round "i" (Line 3 ring, Dim, an italic serif "i"), with 7px more to hit around it, opens the same popover.
 
-**The Explained Title Rule.** A text that describes a card, a control or a section is not a paragraph on the page: it is the explanation of the row's title, or of the heading when it is about the whole section. What stays on the page: values, states that change, errors and warnings, results, what an empty page or list tells the user to do, the steps of Setup and other guides, and a text without which the control can't be used at that moment. The same goes for a grey line in a row, under its title or beside it: it is there for a state or a value ("Last used just now", the version, "On Odyssey G65B", "Needs EarShotMixer Chat at 48 kHz in Windows"), never to describe the control. The second lines of guides, findings and advice (Setup, the headset check, "Tune to my voice", Troubleshoot) are their content and stay, and so do the short descriptions of presets in the preset menu. A text that mixes the two is split, and one that joins an explanation says nothing twice. A state line that comes or goes moves nothing: the row keeps room for it. A title that opens an explanation is never inside a label, so opening it can't flip the switch or pick the choice beside it (`SwitchRow`); the control carries the title as its own name.
+**The Explained Title Rule.** A text that describes a card, a control or a section is not a paragraph on the page: it is the explanation of the row's title, or of the heading when it is about the whole section. What stays on the page: values, states that change, errors and warnings, results, what an empty page or list tells the user to do, the steps of Setup and other guides, and a text without which the control can't be used at that moment. The same goes for a grey line in a row, under its title or beside it: it is there for a state or a value ("Last used just now", the version, "On Odyssey G65B", "Needs EarMixer Chat at 48 kHz in Windows"), never to describe the control. The second lines of guides, findings and advice (Setup, the headset check, "Tune to my voice", Troubleshoot) are their content and stay, and so do the short descriptions of presets in the preset menu. A text that mixes the two is split, and one that joins an explanation says nothing twice. A state line that comes or goes moves nothing: the row keeps room for it. A title that opens an explanation is never inside a label, so opening it can't flip the switch or pick the choice beside it (`SwitchRow`); the control carries the title as its own name.
 
 **Copying.** "Copy command" reads "Copied" for two seconds, and the row's grey line says where it goes ("Paste it into a terminal"), laid over the state line so the row keeps its height.
 - **Thumb** (`box-shadow: 0 1px 3px rgb(0 0 0 / 0.5)`): slider thumbs and fader caps, so they read as grabbable.

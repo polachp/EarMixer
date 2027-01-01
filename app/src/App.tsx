@@ -53,7 +53,7 @@ const NAV_ICONS = {
   settings: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4",
 };
 
-const TITLES: Partial<Record<View, string>> = { mixer: "Mixer", devices: "Devices", ear: "Ear test", mic: "Mic", plugins: "Plugins", troubleshoot: "Troubleshoot", settings: "Settings", log: "Log", setup: "Set up EarShotMixer" };
+const TITLES: Partial<Record<View, string>> = { mixer: "Mixer", devices: "Devices", ear: "Ear test", mic: "Mic", plugins: "Plugins", troubleshoot: "Troubleshoot", settings: "Settings", log: "Log", setup: "Set up EarMixer" };
 /** Pages reached from Settings keep it lit in the sidebar. */
 const UNDER_SETTINGS = new Set<View>(["log"]);
 /** How often a drag sends the engine its next step. */
@@ -108,7 +108,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const [hotkeyKeys, setHotkeyKeys] = useState(saved.hotkeyKeys);
   /** New keys are being pressed in Settings: the shortcuts are off meanwhile, or Windows would keep the presses. */
   const [recording, setRecording] = useState(false);
-  /** What Windows says about the way to EarShotMixer. Undefined: not asked yet; null: it didn't answer. */
+  /** What Windows says about the way to EarMixer. Undefined: not asked yet; null: it didn't answer. */
   const [defaultId, setDefaultId] = useState<string | null>();
   const [disabled, setDisabled] = useState<Facts["disabled"]>();
   /** Open apps that Windows sends to an output of their own, past every channel. */
@@ -249,8 +249,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const cable = devices.find(isCableInput);
   /** Setup installed VB-CABLE while the app runs: Windows has to restart before the mic can use it. */
   const [cableWaits, setCableWaits] = useState(false);
-  // A cable still under VB-Audio's names gets ours: "EarShotMixer Mic" to pick, "EarShotMixer Mic Feed - do not pick" the other end.
-  // Devices named while the app was FreeSeries get today's names too (issue #21), and so do channels a reboot put back to "Speakers". No prompt either way.
+  // A cable still under VB-Audio's names gets ours: "EarMixer Mic" to pick, "EarMixer Mic Feed - do not pick" the other end.
+  // Devices named while the app was EarShotMixer or FreeSeries get today's names too (issues #195, #21), and so do channels a reboot put back to "Speakers". No prompt either way.
   const unnamed = [...devices.filter((d) => (isCableInput(d) && isCableUnnamed(d)) || (isVirtualDevice(d) && isOldName(d.name))), ...lostNames(devices)].map((d) => d.name).join("|");
   useEffect(() => {
     if (!unnamed) return;
@@ -388,7 +388,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
 
   // Every channel owns its sound; an output only carries the correction for the device itself.
   // A plan whose devices are unchanged retunes the running session, so editing a curve is just a new plan.
-  // One channel per EarShotMixer virtual device. A manually picked cable (no EarShotMixer device) is one channel too.
+  // One channel per EarMixer virtual device. A manually picked cable (no EarMixer device) is one channel too.
   const found = virtualChannels(devices);
   const channels = found.length ? found : virtual ? [{ key: "main", label: "Everything", device: devices.find((d) => d.id === virtual) ?? { id: virtual, name: "", channels: 2, sampleRate: 48000 } }] : [];
   const channelKeys = channels.map((c) => c.key);
@@ -460,7 +460,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     else if (nothing) plan.now(null);
   }, [plan, shape, nothing]);
 
-  // Windows keeps an app pinned to a channel's device whether EarShotMixer runs or not, and without the
+  // Windows keeps an app pinned to a channel's device whether EarMixer runs or not, and without the
   // engine that device is a dead end. So quitting hands every app back to the Windows default
   // (`release_apps` in lib.rs), and this puts them where they belong whenever audio is running:
   // apps that were there before the quit, and apps that start later.
@@ -482,7 +482,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       const [ours, listed] = [now.channels.map((c) => c.device.id), now.devices.map((d) => d.id)];
       setPastApps(unchanged([...new Set(found.map((a) => a.name))].filter((name) => playsPast(name, found, ours, listed))));
       const extra = now.channels.slice(1);
-      // Pins from before EarShotMixer kept track (or made in Windows' own volume mixer) are taken over once.
+      // Pins from before EarMixer kept track (or made in Windows' own volume mixer) are taken over once.
       if (!now.adopted && found.length) {
         now.adopted = true;
         const adopted = Object.fromEntries(found.flatMap((a) => (extra.find((c) => c.device.id === a.device) && !now.assignments[a.name] ? [[a.name, extra.find((c) => c.device.id === a.device)!.key]] : [])));
@@ -894,7 +894,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     channels: channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, muted: mixer[c.key]?.muted ?? false, volume: mixer[c.key]?.volume ?? 1, pull: balancePull(channelKeys, balance, c.key) })),
     nameOf: (id) => {
       const mic = mics.find((d) => d.id === id);
-      const own = channels.find((c) => c.device.id === id) ? fullNameOf(id).replace(/ \(.*\)$/, "") : null; // "EarShotMixer Media", not its driver
+      const own = channels.find((c) => c.device.id === id) ? fullNameOf(id).replace(/ \(.*\)$/, "") : null; // "EarMixer Media", not its driver
       return mic ? shortName(mic.name, mics) : own || nameOf(id);
     },
     mic: { on: mic.on, cable: !!cable, name: micName ? shortName(micName, mics) : null, off: micOff, error: mic.on ? micStatus.error : null, muted: mutedOn(micName) },
@@ -1013,7 +1013,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         return battery ? [{ name: h.name, status: batteryInFull(battery) }] : [];
       }),
       presets: sounds.map((n) => n.name),
-      apps: [...new Set([...(openApps ?? []), ...Object.keys(appPresets)])].map((app) => ({ name: app, open: openApps?.includes(app) ?? false, channel: channels.find((c) => c.key === channelOfApp(app))?.label ?? "", ...(pastApps.includes(app) && { plays_past_earshotmixer: true as const }), preset: appPresets[app] ?? null })),
+      apps: [...new Set([...(openApps ?? []), ...Object.keys(appPresets)])].map((app) => ({ name: app, open: openApps?.includes(app) ?? false, channel: channels.find((c) => c.key === channelOfApp(app))?.label ?? "", ...(pastApps.includes(app) && { plays_past_earmixer: true as const }), preset: appPresets[app] ?? null })),
       comparison: comparison && { channel: comparison.channel, playing: comparison.playing ? 2 : 1, revealed: comparison.revealed },
     }),
     preset: (name, mic) => (mic ? (micPresets.find((n) => n.name === name) ?? null) : findPreset(name)),
@@ -1227,7 +1227,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         <h1 className="brand" data-tauri-drag-region>
           <img src={appIcon} alt="" data-tauri-drag-region />
           <span data-tauri-drag-region>
-            EarShotMixer
+            EarMixer
             {import.meta.env.DEV && <small>dev</small>}
           </span>
         </h1>
@@ -1248,7 +1248,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         </nav>
         <nav className="nav-secondary" aria-label="App">
           {navButton("troubleshoot", "Troubleshoot", { icon: "troubleshoot", alert: alertShown, onClick: () => (setCheckNow(false), setView("troubleshoot")) })}
-          {navButton("settings", "Settings", { icon: "settings", alert: newVersion ? `EarShotMixer ${newVersion} is out` : undefined, current: view === "settings" || UNDER_SETTINGS.has(view) })}
+          {navButton("settings", "Settings", { icon: "settings", alert: newVersion ? `EarMixer ${newVersion} is out` : undefined, current: view === "settings" || UNDER_SETTINGS.has(view) })}
         </nav>
         {/* A click on an icon pins that device, as "Play here", "Use this" and the tray do; with one there is no order to overrule. */}
         <StatusBlock
@@ -1272,7 +1272,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         {mic.on && cable && (
           <StatusBlock
             className={micStatus.error && !micOff ? "status-alert" : undefined}
-            title={micOff ? `${micName} is switched off` : micStatus.error ?? `Going out as EarShotMixer Mic: ${micName}`}
+            title={micOff ? `${micName} is switched off` : micStatus.error ?? `Going out as EarMixer Mic: ${micName}`}
             onOpen={() => setView("mic")}
             devices={micRail}
             active={micInUse}
@@ -1332,7 +1332,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             <label className="toolbar-switch">
               <span className={`cap${micState === "on" && micStatus.running ? " is-live" : ""}`}>
                 {micState === "on" && micStatus.running && <i className="swatch" style={{ background: channelColor("mic") }} aria-hidden="true" />}
-                {micState === "on" && micStatus.running ? "Live in EarShotMixer Mic" : micState === "headset off" ? "Headset off" : micState === "error" ? "Mic failed" : micState === "on" ? "Starting" : "Mic off"}
+                {micState === "on" && micStatus.running ? "Live in EarMixer Mic" : micState === "headset off" ? "Headset off" : micState === "error" ? "Mic failed" : micState === "on" ? "Starting" : "Mic off"}
               </span>
               <input type="checkbox" role="switch" className="switch" aria-label="Mic on" checked={mic.on} disabled={!micInUse} onChange={(e) => setMicSettings((m) => ({ ...m, on: e.target.checked }))} />
             </label>
@@ -1353,7 +1353,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         {unreadable && (
           <p className="notice" role="status">
             {unreadable.copied
-              ? "Your saved settings couldn't be read, so EarShotMixer started with new ones. A copy of the old ones is kept."
+              ? "Your saved settings couldn't be read, so EarMixer started with new ones. A copy of the old ones is kept."
               : "Your saved settings couldn't be read, and there was no room to keep a copy. They are left as they are, so changes you make now won't be saved."}
             <button className="link" onClick={() => navigator.clipboard.writeText(settings.text(unreadable)).then(() => setOldCopied("Copied"), () => setOldCopied("Couldn't copy"))}>
               {oldCopied ?? "Copy the old settings"}

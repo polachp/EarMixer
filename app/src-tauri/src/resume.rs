@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn the_file_gives_back_what_it_got_and_a_broken_one_nothing() {
-        let file = std::env::temp_dir().join(format!("earshotmixer-resume-{}.json", std::process::id()));
+        let file = std::env::temp_dir().join(format!("earmixer-resume-{}.json", std::process::id()));
         let store = FileStore(file.clone());
         assert_eq!(store.load(), Last::default(), "no file yet");
         let last = Last { plan: plan(0.25), bypass: true, loud: true, volume: 0.36 };

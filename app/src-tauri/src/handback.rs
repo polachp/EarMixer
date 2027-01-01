@@ -57,7 +57,7 @@ impl<D: DefaultOutput, S: Store> Handback<D, S> {
             let still_there = others.contains(&moved_to);
             let back = if still_there { take_back(&self.defaults, &saved.moved, &moved_to, main) } else { take_all_back(&self.defaults, &saved.moved, main) };
             if !back.is_empty() {
-                log::info!("Windows plays into EarShotMixer again ({back:?})");
+                log::info!("Windows plays into EarMixer again ({back:?})");
             }
             // What Windows refused stays noted. A role the user has pointed elsewhere is theirs now.
             saved.moved.retain(|&role| {

@@ -39,5 +39,5 @@ jobs:
           (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() + "  " + $exe.Name | Out-File -Encoding ascii "$($exe.FullName).sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: EarShotMixer-installer
+          name: EarMixer-installer
           path: app/src-tauri/target/release/bundle/nsis/*-setup.exe*

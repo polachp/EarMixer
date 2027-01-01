@@ -1,4 +1,4 @@
-# EarShotMixer
+# EarMixer
 
 Free game audio for Windows: a parametric EQ that sits after the user's own spatial sound, a Game / Media / Chat mixer with per-app routing, AutoEq headphone correction, an RNNoise mic through VB-CABLE, headset plugins (Arctis Nova Pro Wireless, Logitech G535, a guided check for the rest) and a local MCP endpoint an agent can tune the sound through. AGPL-3.0. [README.md](README.md) is the short product page, [docs/guide.md](docs/guide.md) what every part does in detail, [PRODUCT.md](PRODUCT.md) the audience and purpose, [DESIGN.md](DESIGN.md) the look.
 
@@ -13,16 +13,16 @@ Free game audio for Windows: a parametric EQ that sits after the user's own spat
 | `app/public/demo/` | The demo sounds, one file each. Replacing one: [docs/development.md](docs/development.md). |
 | `examples/` | Hardware probes and measurement tools (`latency.rs`, `soak.rs`, `wakes.rs`, `miclatency.rs`). |
 | `tools/` | PowerShell for load, stall and mic tests. |
-| `.claude/skills/verify-earshotmixer/` | Drives the UI in headless Chrome: `journeys.mjs` has the journeys, `features/` what each page should do. |
+| `.claude/skills/verify-earmixer/` | Drives the UI in headless Chrome: `journeys.mjs` has the journeys, `features/` what each page should do. |
 | `docs/roadmap.md` | A dated log of what was built, what was measured and what is still unproven. Read it before trusting a number. |
 
 ## Trying a change without touching the live setup
 
-The installed app is the user's live audio. It runs in the tray and owns the Windows default output. Never stop a EarShotMixer process by name, and never assume the thing you started is the only one running.
+The installed app is the user's live audio. It runs in the tray and owns the Windows default output. Never stop a EarMixer process by name, and never assume the thing you started is the only one running.
 
 ```
 cd app && npm run dev          # the UI alone in a browser, mock backend, no audio. ?nocable fakes a PC without VB-CABLE.
-cd app && npm run tauri:dev    # "EarShotMixer dev": a second app beside the installed one, its own identifier and settings
+cd app && npm run tauri:dev    # "EarMixer dev": a second app beside the installed one, its own identifier and settings
 ```
 
 The dev build never opens the mic path, because that would fight the installed app for the cable, and it does not register autostart.
@@ -51,10 +51,10 @@ Never skip, delete or loosen a check to get a pass. If a check is wrong, say so 
 ## Proving a UI change
 
 ```
-node .claude/skills/verify-earshotmixer/drive.mjs journeys mixer   # the pages you changed; mock backend, prints failures and where the screenshots are
+node .claude/skills/verify-earmixer/drive.mjs journeys mixer   # the pages you changed; mock backend, prints failures and where the screenshots are
 ```
 
-A page is a file in the skill's `features/`; a new journey needs a page. Open the screenshots. How to add a journey and what this cannot prove: [the skill](.claude/skills/verify-earshotmixer/SKILL.md).
+A page is a file in the skill's `features/`; a new journey needs a page. Open the screenshots. How to add a journey and what this cannot prove: [the skill](.claude/skills/verify-earmixer/SKILL.md).
 
 ## Ways to hurt the live setup
 

@@ -1,4 +1,4 @@
-# EarShotMixer setup: installs the Microsoft-signed fxvad virtual audio device and names its endpoint.
+# EarMixer setup: installs the Microsoft-signed fxvad virtual audio device and names its endpoint.
 # When VB-CABLE (the virtual microphone) is installed, its two ends get names that say which one to
 # pick, and its unused 16-channel input is hidden.
 # Runs elevated, started by the app. Windows PowerShell 5.1 compatible (that is what every PC has).
@@ -15,7 +15,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Pkg,
     [Parameter(Mandatory = $true)][string]$Result,
     # One name per driver instance, handed out in this order to endpoints that don't have one yet.
-    [string[]]$Names = @("EarShotMixer", "EarShotMixer Media", "EarShotMixer Chat"),
+    [string[]]$Names = @("EarMixer", "EarMixer Media", "EarMixer Chat"),
     [switch]$DryRun,
     [switch]$RenameOnly,
     [switch]$AddInstance,
@@ -28,7 +28,7 @@ $env:PSModulePath = "$PSHOME\Modules"
 # Join-Path in Windows PowerShell 5.1 can't read a path with the \\?\ prefix: a share gets its two backslashes back, a drive just loses the prefix.
 $Pkg, $Result, $Cable = ($Pkg, $Result, $Cable) -replace '^\\\\\?\\UNC\\', '\\' -replace '^\\\\\?\\'
 # The main device comes first: until it is named, nothing else may take its place.
-$Names = @($Names[0], "EarShotMixer $Channel") + @($Names | Select-Object -Skip 1 | Where-Object { $_ -ne "EarShotMixer $Channel" })
+$Names = @($Names[0], "EarMixer $Channel") + @($Names | Select-Object -Skip 1 | Where-Object { $_ -ne "EarMixer $Channel" })
 $log = New-Object System.Collections.Generic.List[string]
 function Say([string]$line) { $log.Add($line); Write-Output $line }
 function Install-Cable {
@@ -38,7 +38,7 @@ function Install-Cable {
     # Pack46 from download.vb-audio.com, see THIRD-PARTY.md. What runs with admin rights has to be exactly that.
     if ((Get-FileHash -LiteralPath $Cable -Algorithm SHA256).Hash -ne 'BC44E8974191A5A2427D6C979E2DAB08DBB09925F3F435DFA2F0BA3E45B6EB90') { throw 'its package is damaged.' }
     if ($DryRun) { return 'package verified, not installed (dry run)' }
-    $dir = Join-Path ([IO.Path]::GetTempPath()) "earshotmixer-vbcable-$([Guid]::NewGuid())"
+    $dir = Join-Path ([IO.Path]::GetTempPath()) "earmixer-vbcable-$([Guid]::NewGuid())"
     Expand-Archive -LiteralPath $Cable -DestinationPath $dir
     # shortcut: -i -h (install, no window) come from users' reports, VB-Audio documents no switches and nobody has tried them here. Test on a PC without VB-CABLE before relying on them.
     # Not started hidden: if the switches do nothing, its window has to be there to click.
@@ -150,7 +150,7 @@ public static class Endpoint {
 
   /// Gives every active render endpoint of `driver` one of `names`: endpoints that already carry
   /// one keep it, one that carries it in an older spelling ("freeseries Media") or under the app's old
-  /// name ("FreeSeries Media" becomes "EarShotMixer Media") gets today's, and the others get the first
+  /// names ("EarShotMixer Media" becomes "EarMixer Media") gets today's, and the others get the first
   /// name still free. With `apply` off it only reports.
   /// (A bool rather than null names: PowerShell hands C# an empty string for $null, and an empty
   /// name is a valid rename.)
@@ -170,7 +170,8 @@ public static class Endpoint {
     var targets = new string[ours.Count];
     for (int i = 0; i < ours.Count; i++) {
       string old = current[i];
-      string renamed = old.StartsWith("FreeSeries", StringComparison.OrdinalIgnoreCase) ? names[0] + old.Substring("FreeSeries".Length) : old;
+      string was = Array.Find(new[] { "EarShotMixer", "FreeSeries" }, n => old.StartsWith(n, StringComparison.OrdinalIgnoreCase));
+      string renamed = was != null ? names[0] + old.Substring(was.Length) : old;
       targets[i] = Array.Find(names, n => String.Equals(n, old, StringComparison.OrdinalIgnoreCase) || String.Equals(n, renamed, StringComparison.OrdinalIgnoreCase));
     }
     var free = new List<string>(names);
@@ -242,7 +243,7 @@ public static class Endpoint {
         Say "would install $(Join-Path $Pkg 'fxvad.inf') as Root\FXVAD"
     } else {
         try {
-            Checkpoint-Computer -Description "before EarShotMixer audio device" -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop
+            Checkpoint-Computer -Description "before EarMixer audio device" -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop
             Say "restore point created"
         } catch { Say "restore point not created: $($_.Exception.Message)" }
         $reboot = [RootDev]::Install((Join-Path $Pkg 'fxvad.inf'), 'Root\FXVAD')
@@ -264,11 +265,13 @@ public static class Endpoint {
     # which reads backwards to everyone else. Ours say what to pick in Discord and what never to.
     try {
         $cable = 'VB-Audio Virtual Cable'
-        # Named by FreeSeries first, so a cable it named isn't taken for one nobody did.
-        Say "cable: $([Endpoint]::Name(1, $cable, 'FreeSeries Mic', 'EarShotMixer Mic', (-not $DryRun)))"
-        Say "cable: $([Endpoint]::Name(1, $cable, 'CABLE Output', 'EarShotMixer Mic', (-not $DryRun)))"
-        Say "cable: $([Endpoint]::Name(0, $cable, 'FreeSeries Mic Feed - do not pick', 'EarShotMixer Mic Feed - do not pick', (-not $DryRun)))"
-        Say "cable: $([Endpoint]::Name(0, $cable, 'CABLE Input', 'EarShotMixer Mic Feed - do not pick', (-not $DryRun)))"
+        # The app's old names first, so a cable it named isn't taken for one nobody did.
+        foreach ($old in 'EarShotMixer Mic', 'FreeSeries Mic', 'CABLE Output') {
+            Say "cable: $([Endpoint]::Name(1, $cable, $old, 'EarMixer Mic', (-not $DryRun)))"
+        }
+        foreach ($old in 'EarShotMixer Mic Feed - do not pick', 'FreeSeries Mic Feed - do not pick', 'CABLE Input') {
+            Say "cable: $([Endpoint]::Name(0, $cable, $old, 'EarMixer Mic Feed - do not pick', (-not $DryRun)))"
+        }
         Say "cable: $([Endpoint]::Hide(0, $cable, 'CABLE In 16ch', (-not $DryRun)))"
     } catch { Say "cable not renamed: $($_.Exception.Message)" }
 

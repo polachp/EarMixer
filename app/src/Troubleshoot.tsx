@@ -19,13 +19,13 @@ const SYMPTOMS: { title: string; short: string; steps: string[] }[] = [
     title: "Footsteps are hard to place",
     short: "The headset's own 7.1, the game's HRTF",
     steps: [
-      "Switch the headset's own 7.1 or surround off, in its program or with the switch on it. EarShotMixer can't see it.",
-      "Use one spatial sound only: the game's own (often called HRTF or 3D audio), or the one in Windows on the EarShotMixer device.",
+      "Switch the headset's own 7.1 or surround off, in its program or with the switch on it. EarMixer can't see it.",
+      "Use one spatial sound only: the game's own (often called HRTF or 3D audio), or the one in Windows on the EarMixer device.",
       "With spatial sound off in Windows, set the game to stereo or headphones. In 7.1 the sounds from behind get lost.",
     ],
   },
   { title: "Sound plays twice", short: "“Listen to this device” in Windows", steps: ["In Windows' Sound settings open More sound settings, Recording, your microphone, Properties, Listen. “Listen to this device” should be off.", "Look for a monitoring or preview setting in recording and streaming programs."] },
-  { title: "Others hear me badly", short: "Two noise removals at once", steps: ["Noise removal in EarShotMixer and in Discord or the microphone's own program can spoil a voice together. Leave one of them on.", "Use Test mic on the Mic page to hear yourself as the others do."] },
+  { title: "Others hear me badly", short: "Two noise removals at once", steps: ["Noise removal in EarMixer and in Discord or the microphone's own program can spoil a voice together. Leave one of them on.", "Use Test mic on the Mic page to hear yourself as the others do."] },
 ];
 
 export function Troubleshoot(p: {
@@ -251,7 +251,7 @@ export function Troubleshoot(p: {
       )}
 
       <h2>
-        <InfoTip text="In your game">EarShotMixer can't see these, so check them in the game's menu. A game update may have changed them.</InfoTip>
+        <InfoTip text="In your game">EarMixer can't see these, so check them in the game's menu. A game update may have changed them.</InfoTip>
       </h2>
       <select aria-label="Game" value={shown ?? ""} onChange={(e) => setGame(e.target.value)}>
         <option value="">Any game</option>

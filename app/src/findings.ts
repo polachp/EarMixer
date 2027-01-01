@@ -9,7 +9,7 @@ import { overNow, toDb } from "./micsetup.ts";
 
 export type Area = "reach" | "hear" | "direction" | "mic";
 export const AREAS: { area: Area; title: string; looks: string }[] = [
-  { area: "reach", title: "Your apps reach EarShotMixer", looks: "The device, the Windows default, apps that play past it" },
+  { area: "reach", title: "Your apps reach EarMixer", looks: "The device, the Windows default, apps that play past it" },
   { area: "hear", title: "You can hear it", looks: "Your output, its volume, what is muted" },
   { area: "direction", title: "Direction and level", looks: "Spatial sound twice, EQ off, too loud" },
   { area: "mic", title: "Microphone", looks: "Which one is used, by whom, and whether it is silent" },
@@ -75,7 +75,7 @@ export interface Facts {
 }
 
 export const EQ_OFF = "The EQ is off for every channel, headphone correction included.";
-export const NOT_INSTALLED = "The EarShotMixer audio device isn't installed, so there's nothing for your apps to play into yet.";
+export const NOT_INSTALLED = "The EarMixer audio device isn't installed, so there's nothing for your apps to play into yet.";
 /** What "Turn it up" does to a device that stands at 0: heard, and nobody is startled. */
 export const RAISED_TO = 0.2;
 
@@ -96,25 +96,25 @@ export function findings(f: Facts): Finding[] {
   // The way in.
   const off = f.disabled?.filter((d) => isOurName(d.name) || (!f.virtual && isVirtualDevice(d))) ?? [];
   if (!f.virtual && off.length === 0) {
-    if (f.disabled === null) add("reach", "unknown", "device", "The EarShotMixer device isn't there", "It isn't installed or it is switched off in Windows. Windows didn't say which.", openSound, setUp);
-    else if (f.disabled) add("reach", "fix", "device", "The EarShotMixer device is missing", NOT_INSTALLED, { label: "Set it up", fix: { do: "open", view: "setup" } }, setUp);
+    if (f.disabled === null) add("reach", "unknown", "device", "The EarMixer device isn't there", "It isn't installed or it is switched off in Windows. Windows didn't say which.", openSound, setUp);
+    else if (f.disabled) add("reach", "fix", "device", "The EarMixer device is missing", NOT_INSTALLED, { label: "Set it up", fix: { do: "open", view: "setup" } }, setUp);
   }
   for (const d of off) add("reach", f.virtual ? "ask" : "fix", `disabled:${d.id}`, `${d.name.replace(/ \(.*\)$/, "")} is switched off in Windows`, "It is installed, but Windows doesn't let apps play into it. In Sound settings open All sound devices, pick it and allow it.", openSound, !f.virtual && setUp);
 
   // The way out.
   if (!setUp) add("hear", "fix", "no-output", "No headphones or speakers are set up", "Add the ones you use, then start audio.", openDevices);
   else if (f.outputOff) add("hear", "fix", "headset-off", `${output} is switched off`, "Switch it on, or pick another output.", openDevices);
-  else if (status.state === "stopped") add("hear", "fix", "stopped", "Audio is stopped", "EarShotMixer passes nothing on until you start it.", f.virtual ? { label: "Start", fix: { do: "start" } } : undefined, true);
-  else if (status.state === "reconnecting" && Object.keys(f.refused).length === 0) add("hear", "fix", "reconnecting", "None of your outputs can play now", `EarShotMixer keeps trying. The reason: ${status.error}`, openDevices, true);
+  else if (status.state === "stopped") add("hear", "fix", "stopped", "Audio is stopped", "EarMixer passes nothing on until you start it.", f.virtual ? { label: "Start", fix: { do: "start" } } : undefined, true);
+  else if (status.state === "reconnecting" && Object.keys(f.refused).length === 0) add("hear", "fix", "reconnecting", "None of your outputs can play now", `EarMixer keeps trying. The reason: ${status.error}`, openDevices, true);
   for (const [id, r] of Object.entries(f.refused))
     add("hear", "fix", `refused:${id}`, `${nameOf(id)} doesn't work now`, `${running ? `The sound is on ${nameOf(status.output)} instead. ` : ""}Replug it, or switch it off and on. The reason: ${r.error}`, openDevices, true);
 
   // While audio is stopped Windows has its own output back, so where it plays says nothing.
   if (running && f.virtual) {
-    if (f.defaultId === null) add("reach", "unknown", "default", "Couldn't check where Windows plays", "Windows didn't say which output is its default. It should be EarShotMixer.", openSound);
+    if (f.defaultId === null) add("reach", "unknown", "default", "Couldn't check where Windows plays", "Windows didn't say which output is its default. It should be EarMixer.", openSound);
     else if (f.defaultId && f.defaultId !== f.virtual)
-      add("reach", "fix", "default", `Windows plays to ${nameOf(f.defaultId)}`, "Apps follow the Windows default, so they play past EarShotMixer.",
-        f.devices.some((d) => d.id === f.virtual && isVirtualDevice(d)) ? { label: "Make EarShotMixer the default", fix: { do: "makeDefault" } } : openSound, true);
+      add("reach", "fix", "default", `Windows plays to ${nameOf(f.defaultId)}`, "Apps follow the Windows default, so they play past EarMixer.",
+        f.devices.some((d) => d.id === f.virtual && isVirtualDevice(d)) ? { label: "Make EarMixer the default", fix: { do: "makeDefault" } } : openSound, true);
   }
 
   if (asked && !asked.listed) add("hear", "unknown", "devices", "Couldn't read your devices", "Windows didn't list the outputs now, so what is said about them may be old.", openSound);
@@ -122,15 +122,15 @@ export function findings(f: Facts): Finding[] {
     for (const id of [...(f.output && !f.outputOff && f.devices.some((d) => d.id === f.output) ? [f.output] : []), ...ours]) {
       const v = asked.volumes[id];
       const name = nameOf(id);
-      const lost = id === f.output ? "EarShotMixer plays into it, but Windows lets nothing out." : "What apps play into it is silent.";
+      const lost = id === f.output ? "EarMixer plays into it, but Windows lets nothing out." : "What apps play into it is silent.";
       if (!v) add("hear", "unknown", `volume:${id}`, `Couldn't check the volume of ${name}`, "Windows didn't say whether it is muted. Look at it in Sound settings.", { label: "Open its Windows settings", fix: { do: "deviceSettings", id } });
       else if (v.muted) add("hear", "fix", `volume:${id}`, `${name} is muted in Windows`, lost, { label: "Unmute it", fix: { do: "unmuteDevice", id } });
       else if (v.level <= 0) add("hear", "fix", `volume:${id}`, `${name} is at 0 in Windows`, lost, { label: `Turn it up to ${RAISED_TO * 100} %`, fix: { do: "raiseDevice", id } });
     }
   }
   const openMixer = { label: "Open the Mixer", fix: { do: "open", view: "mixer" } } as const;
-  if (f.outputFader.muted) add("hear", "fix", "output-muted", "The Output is muted in the Mixer", "Nothing EarShotMixer plays can be heard.", { label: "Unmute it", fix: { do: "unmuteOutput" } });
-  else if (f.outputFader.volume <= 0) add("hear", "fix", "output-muted", "The Output is turned all the way down", "Nothing EarShotMixer plays can be heard.", openMixer);
+  if (f.outputFader.muted) add("hear", "fix", "output-muted", "The Output is muted in the Mixer", "Nothing EarMixer plays can be heard.", { label: "Unmute it", fix: { do: "unmuteOutput" } });
+  else if (f.outputFader.volume <= 0) add("hear", "fix", "output-muted", "The Output is turned all the way down", "Nothing EarMixer plays can be heard.", openMixer);
   const balanced = f.channels.filter((c) => !c.muted && c.volume > 0 && c.pull >= 1).map((c) => c.label);
   if (balanced.length) add("hear", "fix", "balance", `The Balance silences ${and(balanced)}`, "It stands all the way at the other side.", { label: "Put it back in the middle", fix: { do: "balance" } });
   for (const c of f.channels) {
@@ -144,21 +144,21 @@ export function findings(f: Facts): Finding[] {
       const own = asked.apps.filter((a) => a.name === name);
       const pinned = playsPast(name, asked.apps, ours, listed);
       const seems = !pinned && running && f.defaultId === f.virtual ? seemsPast(name, asked.apps, ours) : null;
-      if (pinned) add("reach", "fix", `past:${name}`, `${name} plays past EarShotMixer`, `The Windows Volume mixer sends it to ${nameOf(pinned)}, so your EQ and volumes don't touch it.`, { label: "Send it through EarShotMixer", fix: { do: "sendApp", pids: own.filter((a) => a.device && !ours.includes(a.device)).map((a) => a.pid) } });
+      if (pinned) add("reach", "fix", `past:${name}`, `${name} plays past EarMixer`, `The Windows Volume mixer sends it to ${nameOf(pinned)}, so your EQ and volumes don't touch it.`, { label: "Send it through EarMixer", fix: { do: "sendApp", pids: own.filter((a) => a.device && !ours.includes(a.device)).map((a) => a.pid) } });
       else if (seems && seems !== asked.calls)
-        add("reach", "ask", `past:${name}`, `${name} seems to play past EarShotMixer`, `It has sound open on ${nameOf(seems)}. If it has an output setting of its own, choose Default there. A program that records that output looks the same, and then nothing is wrong.`);
+        add("reach", "ask", `past:${name}`, `${name} seems to play past EarMixer`, `It has sound open on ${nameOf(seems)}. If it has an output setting of its own, choose Default there. A program that records that output looks the same, and then nothing is wrong.`);
       // Where it plays now, or, with nothing playing, where it would.
       const muted = own.filter((a) => a.muted.some((id) => (a.playing.length ? a.playing : ours).includes(id)));
-      if (muted.length) add("hear", "fix", `app-muted:${name}`, `${name} is muted in the Windows Volume mixer`, "EarShotMixer gets only silence from it.", { label: "Unmute it", fix: { do: "unmuteApp", pids: muted.map((a) => a.pid) } });
+      if (muted.length) add("hear", "fix", `app-muted:${name}`, `${name} is muted in the Windows Volume mixer`, "EarMixer gets only silence from it.", { label: "Unmute it", fix: { do: "unmuteApp", pids: muted.map((a) => a.pid) } });
     }
-  } else if (asked) add("reach", "unknown", "apps", "Couldn't check your apps", "Windows didn't list what plays now, so an app may play past EarShotMixer or be muted.");
+  } else if (asked) add("reach", "unknown", "apps", "Couldn't check your apps", "Windows didn't list what plays now, so an app may play past EarMixer or be muted.");
   if (asked && asked.unreadable !== 0)
-    add("reach", "unknown", "unreadable", asked.unreadable ? `Couldn't check ${asked.unreadable === 1 ? "one program" : `${asked.unreadable} programs`}` : "Couldn't check every program", "Windows doesn't let EarShotMixer read some programs that use sound now, a protected game for example. If one can't be heard, look at its output in the Windows Volume mixer.");
+    add("reach", "unknown", "unreadable", asked.unreadable ? `Couldn't check ${asked.unreadable === 1 ? "one program" : `${asked.unreadable} programs`}` : "Couldn't check every program", "Windows doesn't let EarMixer read some programs that use sound now, a protected game for example. If one can't be heard, look at its output in the Windows Volume mixer.");
   if (asked && running && f.virtual) {
     if (asked.calls === null) add("reach", "unknown", "calls", "Couldn't check where calls play", "Windows didn't say which output it uses for calls.", openSound);
     else if (!ours.includes(asked.calls) && f.defaultId === f.virtual)
-      add("reach", "ask", "calls", `Calls play to ${nameOf(asked.calls)}`, "Windows has an output of its own for calls. Apps that use it, Discord for one, play past EarShotMixer. Leave it if you want that.",
-        f.devices.some((d) => d.id === f.virtual && isVirtualDevice(d)) ? { label: "Send calls through EarShotMixer", fix: { do: "calls" } } : openSound);
+      add("reach", "ask", "calls", `Calls play to ${nameOf(asked.calls)}`, "Windows has an output of its own for calls. Apps that use it, Discord for one, play past EarMixer. Leave it if you want that.",
+        f.devices.some((d) => d.id === f.virtual && isVirtualDevice(d)) ? { label: "Send calls through EarMixer", fix: { do: "calls" } } : openSound);
   }
 
   // Direction and level.
@@ -166,10 +166,10 @@ export function findings(f: Facts): Finding[] {
   const twice = spatial(f.virtual) ? f.outputs.filter(spatial) : [];
   if (twice.length)
     add("direction", "fix", "spatial-twice", "Sound is made spatial twice",
-      `Spatial sound is also switched on for ${and(twice.map(nameOf))}. Sound that was already made spatial on the EarShotMixer device goes through it a second time there, and comes out hollow. Set Spatial sound to Off for ${twice.length === 1 ? "it" : "them"}.`,
+      `Spatial sound is also switched on for ${and(twice.map(nameOf))}. Sound that was already made spatial on the EarMixer device goes through it a second time there, and comes out hollow. Set Spatial sound to Off for ${twice.length === 1 ? "it" : "them"}.`,
       twice.length === 1 ? { label: "Open its Windows settings", fix: { do: "deviceSettings", id: twice[0] } } : openSound, true);
   else if (f.virtual && f.output && !spatial(f.virtual) && spatial(f.output))
-    add("direction", "fix", "spatial-output", `Spatial sound is on for ${output}, not for EarShotMixer`, `Your games play into EarShotMixer, so that is where it belongs: the EQ then comes after it. Turn it on there, and set it to Off for ${output}.`, { label: "Open EarShotMixer's Windows settings", fix: { do: "deviceSettings", id: f.virtual } });
+    add("direction", "fix", "spatial-output", `Spatial sound is on for ${output}, not for EarMixer`, `Your games play into EarMixer, so that is where it belongs: the EQ then comes after it. Turn it on there, and set it to Off for ${output}.`, { label: "Open EarMixer's Windows settings", fix: { do: "deviceSettings", id: f.virtual } });
   if (f.bypass) add("direction", "fix", "eq-off", "The EQ is off", EQ_OFF, { label: "Turn it on", fix: { do: "eqOn" } });
   if (asked && asked.level === null) add("direction", "unknown", "level", "Couldn't check the level", "The meters didn't answer, so whether it is too loud isn't known.");
   else if (typeof asked?.level === "object" && asked.level) {
@@ -180,17 +180,17 @@ export function findings(f: Facts): Finding[] {
   // The microphone. Not having one here can be on purpose.
   const { mic } = f;
   const openMic = { label: "Open Mic", fix: { do: "open", view: "mic" } } as const;
-  if (mic.error && !mic.off) add("mic", "fix", "mic-error", "The microphone doesn't work", `EarShotMixer keeps trying. The reason: ${mic.error}`, openMic, true);
-  if (!mic.cable) add("mic", "ask", "mic-cable", "The virtual microphone isn't there", "Apps can't record from EarShotMixer without VB-CABLE. Setup installs it, and Windows has to restart once.", { label: "Open Setup", fix: { do: "open", view: "setup" } });
-  else if (!mic.on) add("mic", "ask", "mic-off", "The microphone is off", "While it is off, apps that use EarShotMixer Mic hear silence.", mic.name ? { label: "Switch it on", fix: { do: "micOn" } } : openMic);
+  if (mic.error && !mic.off) add("mic", "fix", "mic-error", "The microphone doesn't work", `EarMixer keeps trying. The reason: ${mic.error}`, openMic, true);
+  if (!mic.cable) add("mic", "ask", "mic-cable", "The virtual microphone isn't there", "Apps can't record from EarMixer without VB-CABLE. Setup installs it, and Windows has to restart once.", { label: "Open Setup", fix: { do: "open", view: "setup" } });
+  else if (!mic.on) add("mic", "ask", "mic-off", "The microphone is off", "While it is off, apps that use EarMixer Mic hear silence.", mic.name ? { label: "Switch it on", fix: { do: "micOn" } } : openMic);
   else if (mic.off) add("mic", "fix", "mic-headset-off", `${mic.name} is switched off`, "Switch the headset on, or pick another microphone.", openMic);
   else {
     if (mic.muted) add("mic", "fix", "mic-muted", "The headset's microphone is muted", "Press the mute button on the headset.");
     if (asked && !mic.error && !mic.muted && asked.voice === null) add("mic", "unknown", "mic-silent", "Couldn't listen to the microphone", "Its level couldn't be read, so whether it is silent isn't known.", openMic);
     if (!mic.error && !mic.muted && asked?.voice === "silent") add("mic", "fix", "mic-silent", `No voice came from ${mic.name}`, "If you spoke: look for a mute button on it, turn its input volume up in Windows, or pick another microphone.", openMic);
-    if (asked && !asked.recording) add("mic", "unknown", "recording", "Couldn't check what apps record from", "Windows didn't list the apps that use a microphone. In each of them the input should be EarShotMixer Mic.");
+    if (asked && !asked.recording) add("mic", "unknown", "recording", "Couldn't check what apps record from", "Windows didn't list the apps that use a microphone. In each of them the input should be EarMixer Mic.");
     for (const { app, from } of otherMics(asked?.recording ?? [], f.mics, mic.name))
-      add("mic", "ask", `records:${app}`, `${app} records from another microphone`, `It uses ${from ? nameOf(from) : "another one"}, so others hear you without noise removal and EQ. In its own settings pick EarShotMixer Mic, not “EarShotMixer Mic Feed”.`);
+      add("mic", "ask", `records:${app}`, `${app} records from another microphone`, `It uses ${from ? nameOf(from) : "another one"}, so others hear you without noise removal and EQ. In its own settings pick EarMixer Mic, not “EarMixer Mic Feed”.`);
   }
   const rank = (k: Finding) => (k.kind === "ask" ? 5 : k.kind === "unknown" ? 6 : k.id === "device" || k.id.startsWith("disabled:") ? 0 : ["hear", "reach", "direction", "mic"].indexOf(k.area) + 1);
   return found.sort((a, b) => rank(a) - rank(b));
@@ -215,15 +215,15 @@ export function restOf(area: Area, f: Facts): { text: string; checked: boolean }
   if (area === "reach") {
     if (f.status.state !== "running") return { text: "The device is there. Whether Windows plays into it can be checked while audio runs", checked: false };
     const playing = new Set(asked?.apps?.filter((a) => a.playing.length).map((a) => a.name)).size;
-    return { text: `EarShotMixer is the Windows default, ${playing === 0 ? "no app plays now" : playing === 1 ? "1 app plays now" : `${playing} apps play now`}`, checked: true };
+    return { text: `EarMixer is the Windows default, ${playing === 0 ? "no app plays now" : playing === 1 ? "1 app plays now" : `${playing} apps play now`}`, checked: true };
   }
   if (area === "hear") return { text: `${f.output && f.nameOf(f.output)}, ${Math.round((asked?.volumes[f.output ?? ""]?.level ?? 0) * 100)} % in Windows`, checked: true };
   if (area === "direction") {
-    if (!f.virtual) return { text: "Can be checked once the EarShotMixer device is there", checked: false };
+    if (!f.virtual) return { text: "Can be checked once the EarMixer device is there", checked: false };
     const spatial = f.devices.find((d) => d.id === f.virtual)?.spatial ? "Spatial sound once" : "Spatial sound is off in Windows";
     return asked?.level === "quiet" ? { text: `${spatial}. Nothing played, so whether it is too loud wasn't checked`, checked: false } : { text: `${spatial}, nothing over full scale`, checked: true };
   }
-  return asked?.voice === "heard" ? { text: "Live as EarShotMixer Mic, and your voice comes through", checked: true } : { text: "Live as EarShotMixer Mic. Not checked whether it is silent", checked: false };
+  return asked?.voice === "heard" ? { text: "Live as EarMixer Mic, and your voice comes through", checked: true } : { text: "Live as EarMixer Mic. Not checked whether it is silent", checked: false };
 }
 
 /** The meters read during a check, one after the other. */
