@@ -161,7 +161,7 @@ export function Devices(p: {
   /** Stop loading a preset into this channel when the output starts playing. */
   onRule(outputId: string, channel: string): void;
   onEarTest(): void;
-  /** The headsets in the list that EarShotMixer can't read. */
+  /** The headsets in the list that EarMixer can't read. */
   unread: { id: string; name: string; hardware: string }[];
   onCheck(headset: { id: string; name: string; hardware: string }): void;
   onHideCheck(headset: { hardware: string }): void;
@@ -196,7 +196,7 @@ export function Devices(p: {
       <h2>
         {p.detected ? (
           <InfoTip text="Your Windows output">
-            Everything plays into this device and EarShotMixer passes it on to what you listen on. If you use spatial sound, turn it on for this device.
+            Everything plays into this device and EarMixer passes it on to what you listen on. If you use spatial sound, turn it on for this device.
             Quit in Settings gives Windows back the output it had before.
             {extras.length > 0 && ` ${extras.join(" and ")} ${extras.length === 1 ? "is a channel" : "are channels"} for the Mixer, not a default to pick.`}
           </InfoTip>
@@ -212,7 +212,7 @@ export function Devices(p: {
               <span className="badge">Default</span>
             ) : !elsewhere ? (
               // Stopped, Windows plays straight to the user's own output. Start takes the default back only if
-              // EarShotMixer had it before, so this doesn't promise it: on a new PC it is setup's second step.
+              // EarMixer had it before, so this doesn't promise it: on a new PC it is setup's second step.
               <span className="row-detail">Not in use while audio is stopped</span>
             ) : (
               <>
@@ -301,7 +301,7 @@ export function Devices(p: {
       )}
       {p.unread.map((h) => (
         <p key={h.id} className="hint">
-          EarShotMixer doesn't know whether {h.name} says when it is switched off. If it doesn't, sound stays on it until you pick another device.{" "}
+          EarMixer doesn't know whether {h.name} says when it is switched off. If it doesn't, sound stays on it until you pick another device.{" "}
           <button className="link" onClick={() => p.onCheck(h)}>
             Detect its features
           </button>{" "}

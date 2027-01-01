@@ -1,4 +1,4 @@
-// The guided check of a headset EarShotMixer has no table for: its steps, and what is said about the
+// The guided check of a headset EarMixer has no table for: its steps, and what is said about the
 // result. The listening and the learning are in learned.rs; the page is HeadsetCheck.tsx.
 
 import type { CheckEvent, CheckFindings } from "./api";
@@ -40,7 +40,7 @@ export interface CheckResult {
   title: string;
   state: "Detected" | "Not compatible" | "Skipped";
   detail: string;
-  /** What EarShotMixer does with it. Only for what was detected. */
+  /** What EarMixer does with it. Only for what was detected. */
   gives?: string;
 }
 
@@ -49,7 +49,7 @@ export function checkResults(f: CheckFindings): CheckResult[] {
   const { receiver, steps, levels } = f.recording;
   const said = steps.some((s) => s.events.some((e) => e.kind === "message"));
   const flood = steps.some((s) => s.overflow) ? "Its receiver talks without a pause. That was too much to find a sign in." : null;
-  const deaf = receiver.length ? null : "It has no USB receiver EarShotMixer can listen to.";
+  const deaf = receiver.length ? null : "It has no USB receiver EarMixer can listen to.";
   const listing = steps.some((s) => s.events.some((e) => e.kind === "listed")) ? "Windows dropped it from its device list, but not every time it was off" : "Windows kept listing it while it was off";
   const found = (title: string, detail: string, gives: string): CheckResult => ({ title, state: "Detected", detail, gives });
   const missing = (title: string, detail: string): CheckResult => ({ title, state: "Not compatible", detail });
@@ -77,7 +77,7 @@ export function checkResults(f: CheckFindings): CheckResult[] {
       ? found("Battery level", "The receiver sends it in a field meant for that.", "The level by the headset's name, and one notification at 20 %. Plugins has more levels.")
       : missing(
           "Battery level",
-          deaf ?? (levels.length ? "The receiver has a field for it, but sent nothing in it during the check." : "The receiver has no standard field for it. It may give the level only when asked, and EarShotMixer doesn't send commands it doesn't know."),
+          deaf ?? (levels.length ? "The receiver has a field for it, but sent nothing in it during the check." : "The receiver has no standard field for it. It may give the level only when asked, and EarMixer doesn't send commands it doesn't know."),
         ),
   ];
 }
@@ -101,7 +101,7 @@ export function checkReport(name: string, version: string, f: CheckFindings): st
   const part = (from: string) => from.replace(/^vid_....&pid_....&?/, "") || "-";
   const lines = [
     row("Headset", name),
-    row("EarShotMixer", version),
+    row("EarMixer", version),
     row("USB", usb ? `vendor ${usb[1]}, product ${usb[2]}` : "no receiver to listen to"),
     ...receiver.map((c) => row("Interface", `${part(c.from)}, usage page ${hex(c.usagePage, 4)}, usage ${hex(c.usage, 4)}`)),
     row("Windows", f.windowsFollows ? "not listed while off" : "no clear sign"),

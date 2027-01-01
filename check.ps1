@@ -24,10 +24,10 @@ $engine = Test-Touched '^(src/|examples/|Cargo\.)'
 $ui = Test-Touched '^app/(src/|public/|index\.html|package|tsconfig|vite\.config|src-tauri/src/lib\.rs)'
 # The shell is built on the engine.
 $shell = Test-Touched '^(src/|Cargo\.|app/src-tauri/)'
-$journeys = Test-Touched '^\.claude/skills/verify-earshotmixer/'
+$journeys = Test-Touched '^\.claude/skills/verify-earmixer/'
 
 if ($ui -and -not (Test-Path app/node_modules)) { Write-Host 'check: run `npm ci` in app/ first'; exit 1 }
-if ($journeys) { Invoke-Step . 'node .claude/skills/verify-earshotmixer/journeys.mjs' } # every journey is on a page
+if ($journeys) { Invoke-Step . 'node .claude/skills/verify-earmixer/journeys.mjs' } # every journey is on a page
 if ($engine) { Invoke-Step . 'cargo test --quiet' }
 if ($ui) { Invoke-Step app 'npm run check'; Invoke-Step app 'npm run build' }
 if ($shell) { Invoke-Step app/src-tauri 'cargo test --quiet --lib' }

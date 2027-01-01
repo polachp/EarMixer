@@ -24,7 +24,7 @@ function SettingsFile(p: Pick<Parameters<typeof Settings>[0], "settings" | "impo
   const save = () => {
     setError(undefined);
     // Swedish dates are 2026-12-25
-    p.onExport(`EarShotMixer settings ${new Date().toLocaleDateString("sv")}.json`, exportSettings(p.settings)).then(setExported, (e) => {
+    p.onExport(`EarMixer settings ${new Date().toLocaleDateString("sv")}.json`, exportSettings(p.settings)).then(setExported, (e) => {
       setExported(undefined);
       setPicked(null);
       setError(`Couldn't save the settings to Downloads (${e.message ?? e}).`);
@@ -66,7 +66,7 @@ function SettingsFile(p: Pick<Parameters<typeof Settings>[0], "settings" | "impo
                 setExported(undefined);
                 file.text().then((text) => setPicked({ file: file.name, next: importSettings(text) })).catch(() => {
                   setPicked(null);
-                  setError(`“${file.name}” isn't an EarShotMixer settings file, or it is damaged. Nothing was changed.`);
+                  setError(`“${file.name}” isn't an EarMixer settings file, or it is damaged. Nothing was changed.`);
                 });
               }}
             />
@@ -221,12 +221,12 @@ export function Settings(p: {
         <li className="row">
           <span className="row-title">
             <InfoTip text="Closing the window leaves your audio running, in the tray">
-              Quit ends EarShotMixer: sound goes straight to your output and EarShotMixer Mic falls silent. While it runs, left-click the tray icon for this window,
+              Quit ends EarMixer: sound goes straight to your output and EarMixer Mic falls silent. While it runs, left-click the tray icon for this window,
               right-click it for the quick controls: your outputs and microphones as icons, and the mic switch.
             </InfoTip>
           </span>
           <button className="button" onClick={p.onQuit}>
-            Quit EarShotMixer
+            Quit EarMixer
           </button>
         </li>
       </ul>
@@ -329,7 +329,7 @@ export function Settings(p: {
               <InfoTip text="Connect an AI agent">
                 <p>Choose your agent and copy.</p>
                 <p className="row-selectable">{chosen.where(agentUrl)}</p>
-                <p>Does the file have "mcpServers" already? Then add only the "earshotmixer" part inside it.</p>
+                <p>Does the file have "mcpServers" already? Then add only the "earmixer" part inside it.</p>
               </InfoTip>
               {/* The hint lies over the state line, which keeps its place, so the row's height stays. */}
               <span className={`copy-lines${copied ? " is-copied" : ""}`}>
@@ -355,7 +355,7 @@ export function Settings(p: {
             </select>
             <button
               className="button copy-button"
-              aria-description={`Copies the ${chosen.command ? "command" : "settings entry"} that adds EarShotMixer to: ${chosen.name}. ${chosen.where(agentUrl)}`}
+              aria-description={`Copies the ${chosen.command ? "command" : "settings entry"} that adds EarMixer to: ${chosen.name}. ${chosen.where(agentUrl)}`}
               onClick={() => navigator.clipboard.writeText(chosen.text(agentUrl, p.agent.token)).then(() => setCopied((n) => n + 1))}
             >
               {copied ? "Copied" : chosen.command ? "Copy command" : "Copy settings"}
@@ -372,7 +372,7 @@ export function Settings(p: {
               <li>Make everyone in Chat equally loud.</li>
               <li>My voice sounds dull in Discord. Listen to it and fix it.</li>
               <li>Let me compare two presets blind and tell me which one I picked.</li>
-              <li>Or just: "Use EarShotMixer to tune my sound."</li>
+              <li>Or just: "Use EarMixer to tune my sound."</li>
             </ul>
           </InfoTip>
         </div>
@@ -382,7 +382,7 @@ export function Settings(p: {
       <h2>Audio device</h2>
       <ul className="group">
         <li className="row">
-          <span className="row-title">Install or repair the EarShotMixer audio device</span>
+          <span className="row-title">Install or repair the EarMixer audio device</span>
           <button className="button" onClick={p.onSetup}>
             Open setup
           </button>
@@ -391,11 +391,11 @@ export function Settings(p: {
 
       <SettingsFile settings={p.settings} imported={p.imported} onImport={p.onImport} onExport={p.onExport} onOpenDownloads={p.onOpenDownloads} />
 
-      <h2>Removing EarShotMixer</h2>
+      <h2>Removing EarMixer</h2>
       <p className="hint">
-        Quit first (above, under Closing and quitting): Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
+        Quit first (above, under Closing and quitting): Windows gets back the output it had before. Then uninstall EarMixer under Installed apps in Windows Settings. The audio device
         stays until you remove it too: in Device Manager, under Sound, video and game controllers, uninstall each “FxSound Audio Enhancer”. That is the driver behind
-        the EarShotMixer device and its channels. VB-CABLE, the virtual microphone, stays as well: it has an entry of its own under Installed apps, “VBCABLE, The Virtual Audio Cable”.
+        the EarMixer device and its channels. VB-CABLE, the virtual microphone, stays as well: it has an entry of its own under Installed apps, “VBCABLE, The Virtual Audio Cable”.
       </p>
 
       <h2>Log</h2>
@@ -418,7 +418,7 @@ export function Settings(p: {
       </h2>
       {updates.newVersion && about && (
         <p className="notice notice-above" role="status">
-          EarShotMixer {updates.newVersion} is out. You have {about.version}.
+          EarMixer {updates.newVersion} is out. You have {about.version}.
           <button className="link" onClick={p.onOpenRelease}>
             Open release page
           </button>
@@ -445,7 +445,7 @@ export function Settings(p: {
 
       <h2>
         <InfoTip text="About">
-          No account and no telemetry. EarShotMixer only goes online to fetch a headphone preset when you search for one, and to look for a new version when you press the button or switch the daily check on.
+          No account and no telemetry. EarMixer only goes online to fetch a headphone preset when you search for one, and to look for a new version when you press the button or switch the daily check on.
         </InfoTip>
       </h2>
       <ul className="group">

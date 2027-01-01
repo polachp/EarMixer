@@ -208,10 +208,10 @@ fn make_default(app: tauri::AppHandle) -> Result<(), String> {
         return Err("a development build leaves the Windows default alone".into()); // it has no hand-back either
     }
     let ours = virtual_devices();
-    let main = main_virtual_device(&ours).ok_or("the EarShotMixer audio device isn't installed")?;
+    let main = main_virtual_device(&ours).ok_or("the EarMixer audio device isn't installed")?;
     handback(&app)?
         .claim(&main, &ids(ours))
-        .inspect_err(|e| log::warn!("couldn't make EarShotMixer the Windows default: {e}"))
+        .inspect_err(|e| log::warn!("couldn't make EarMixer the Windows default: {e}"))
 }
 
 /// The output Windows gives calls by default.
@@ -220,13 +220,13 @@ fn calls_output() -> Option<String> {
     freeseries::default_output::WindowsDefaults.get(Role::Communications)
 }
 
-/// Troubleshoot's button: calls play into EarShotMixer too. Quitting hands them back with the rest (`hand_back`).
+/// Troubleshoot's button: calls play into EarMixer too. Quitting hands them back with the rest (`hand_back`).
 #[tauri::command(async)]
 fn calls_to_us() -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err("a development build leaves the Windows default alone".into()); // it has no hand-back either
     }
-    let main = main_virtual_device(&virtual_devices()).ok_or("the EarShotMixer audio device isn't installed")?;
+    let main = main_virtual_device(&virtual_devices()).ok_or("the EarMixer audio device isn't installed")?;
     freeseries::default_output::WindowsDefaults.set(Role::Communications, &main)
 }
 
@@ -292,7 +292,7 @@ fn restart_windows() -> Result<(), String> {
     std::process::Command::new("shutdown.exe").args(["/r", "/t", "0"]).creation_flags(0x0800_0000).spawn().map(drop).map_err(|e| format!("Couldn't restart Windows: {e}"))
 }
 
-/// Names the virtual device's endpoint "EarShotMixer". No prompt.
+/// Names the virtual device's endpoint "EarMixer". No prompt.
 #[tauri::command(async)]
 fn name_device(setup: State<Box<dyn Setup>>) -> Result<Vec<String>, String> {
     setup.name_device()
@@ -443,13 +443,13 @@ fn set_learned(learned: State<Learned>, rules: Vec<learned::Rule>) -> Vec<learne
 /// An empty issue in the browser. What goes into it is up to the person: nothing is passed along.
 #[tauri::command]
 fn open_new_issue(app: tauri::AppHandle) -> Result<(), String> {
-    app.opener().open_url("https://github.com/polachp/EarShotMixer/issues/new", None::<&str>).map_err(|e| e.to_string())
+    app.opener().open_url("https://github.com/polachp/EarMixer/issues/new", None::<&str>).map_err(|e| e.to_string())
 }
 
 /// The newest release in the browser. A fixed address: nothing GitHub answered goes into it.
 #[tauri::command]
 fn open_release(app: tauri::AppHandle) -> Result<(), String> {
-    app.opener().open_url("https://github.com/polachp/EarShotMixer/releases/latest", None::<&str>).map_err(|e| e.to_string())
+    app.opener().open_url("https://github.com/polachp/EarMixer/releases/latest", None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Peak level per channel (and "out" for the mix) since the last call, linear, 1.0 = full scale.
@@ -752,9 +752,9 @@ fn open_cable_site(app: tauri::AppHandle) -> Result<(), String> {
 
 /// Passed by the start-with-Windows entry so a boot launch stays in the tray.
 const MINIMIZED: &str = "--minimized";
-/// The logon task behind "Start with Windows" (windows/hooks.nsh deletes it on uninstall). FreeSeries's was "freeseries".
-const TASK: &str = "EarShotMixer";
-const OLD_TASK: &str = "freeseries";
+/// The logon task behind "Start with Windows" (windows/hooks.nsh deletes it on uninstall). Before the two renames it had these names.
+const TASK: &str = "EarMixer";
+const OLD_TASKS: [&str; 2] = ["EarShotMixer", "freeseries"];
 
 fn show_main(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -843,9 +843,9 @@ fn cables() -> Vec<String> {
     Wasapi.outputs().unwrap_or_default().into_iter().filter(|d| d.name.to_lowercase().contains("vb-audio virtual cable")).map(|d| d.id).collect()
 }
 
-/// The one Windows should play into: setup names it plain "EarShotMixer", the channels "EarShotMixer Media" and so on.
+/// The one Windows should play into: setup names it plain "EarMixer", the channels "EarMixer Media" and so on.
 fn main_virtual_device(ours: &[DeviceInfo]) -> Option<String> {
-    ours.iter().find(|d| ["earshotmixer (", "freeseries ("].iter().any(|n| d.name.to_lowercase().starts_with(n))).or(ours.first()).map(|d| d.id.clone())
+    ours.iter().find(|d| ["earmixer (", "earshotmixer (", "freeseries ("].iter().any(|n| d.name.to_lowercase().starts_with(n))).or(ours.first()).map(|d| d.id.clone())
 }
 
 type WindowsHandback = handback::Handback<freeseries::default_output::WindowsDefaults, handback::FileStore>;
@@ -874,7 +874,7 @@ fn hand_back_now(handback: &WindowsHandback) {
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
-    log::warn!("Windows may still play into EarShotMixer: its default output couldn't be handed back");
+    log::warn!("Windows may still play into EarMixer: its default output couldn't be handed back");
 }
 
 /// One thing that can fail (the output, the mic), followed over time. Failures were found by friends
@@ -969,7 +969,7 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
             for (problem, tell) in [(&output_problem, tell_output), (&better_problem, tell_better), (&mic_problem, tell_mic)] {
                 if let (true, Some(problem)) = (tell, problem) {
                     log::warn!("telling the user: {problem}");
-                    let _ = app.notification().builder().title("EarShotMixer").body(problem.as_str()).show();
+                    let _ = app.notification().builder().title("EarMixer").body(problem.as_str()).show();
                 }
             }
             let problems: Vec<String> = [output_problem, better_problem, mic_problem].into_iter().flatten().collect();
@@ -997,7 +997,7 @@ fn watchdog(pid: &str, state_file: &str) {
 /// Quitting takes the engine away, and with it everything that listens to the virtual devices. Apps
 /// the Mixer moved onto a channel are pinned there by Windows, so they would stay silent even after
 /// the user points Windows back at their headphones. They are handed back first; the UI remembers
-/// where they belong and puts them back when EarShotMixer runs again. The same goes for Stop, an
+/// where they belong and puts them back when EarMixer runs again. The same goes for Stop, an
 /// engine that stays down, and a crash (the watchdog).
 fn release_apps(routing: &dyn AppRouting) {
     let ours = ids(virtual_devices());
@@ -1032,7 +1032,7 @@ fn let_go(app: &tauri::AppHandle) {
 }
 
 fn tray(app: &tauri::App) -> tauri::Result<()> {
-    let name = app.config().product_name.clone().unwrap_or_else(|| "EarShotMixer".into());
+    let name = app.config().product_name.clone().unwrap_or_else(|| "EarMixer".into());
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip(&name)
         .on_tray_icon_event(|tray, event| {
@@ -1070,7 +1070,7 @@ pub fn run() {
     // Before the window exists: the webview reads the settings when it starts.
     let new_id = context.config().identifier.clone();
     let taken_over = match (std::env::var_os("LOCALAPPDATA"), std::env::var_os("APPDATA")) {
-        (Some(local), Some(roaming)) => legacy::take_over(local.as_ref(), roaming.as_ref(), &legacy::old_identifier(&new_id), &new_id, HANDBACK_FILE),
+        (Some(local), Some(roaming)) => legacy::take_over(local.as_ref(), roaming.as_ref(), &legacy::old_identifiers(&new_id), &new_id, &[HANDBACK_FILE, RESUME_FILE]),
         _ => Vec::new(),
     };
     let online = std::sync::Mutex::new(None);
@@ -1219,14 +1219,16 @@ pub fn run() {
         .setup(move |app| {
             let _ = events.set(app.handle().clone());
             for line in &taken_over {
-                log::info!("from FreeSeries: {line}");
+                log::info!("from the app's old name: {line}");
             }
-            // "Start with Windows" was the "freeseries" task; it becomes ours, pointing at this exe.
+            // "Start with Windows" under an old name becomes ours, pointing at this exe.
             if !cfg!(debug_assertions) {
-                let old = TaskScheduler { task: OLD_TASK, args: MINIMIZED };
-                if old.is_enabled().unwrap_or(false) && app.state::<App>().autostart.set_enabled(true).is_ok() {
-                    let _ = old.set_enabled(false);
-                    log::info!("from FreeSeries: Start with Windows");
+                for task in OLD_TASKS {
+                    let old = TaskScheduler { task, args: MINIMIZED };
+                    if old.is_enabled().unwrap_or(false) && app.state::<App>().autostart.set_enabled(true).is_ok() {
+                        let _ = old.set_enabled(false);
+                        log::info!("from the app's old name: Start with Windows ({task})");
+                    }
                 }
             }
             let data = app.path().app_data_dir()?;
@@ -1302,7 +1304,7 @@ mod tests {
 
     #[test]
     fn an_export_never_writes_over_a_file() {
-        let dir = std::env::temp_dir().join(format!("earshotmixer-export-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("earmixer-export-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let save = |name, text| super::save_new(&dir, name, text);
         assert_eq!(save("a 1.2.json", "one").unwrap(), "a 1.2.json");

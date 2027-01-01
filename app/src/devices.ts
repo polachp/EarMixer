@@ -1,27 +1,27 @@
 import type { Device } from "./api";
 import { guessIcon } from "./deviceicons.ts";
 
-// EarShotMixer only works through a virtual device apps can play into: the FxSound driver it
+// EarMixer only works through a virtual device apps can play into: the FxSound driver it
 // installs. Found by name so nobody has to pick it.
 const VIRTUAL = /fxsound/i;
 
 /** Something apps play into, not something you can listen on. */
 export const isVirtualDevice = (device: { name: string }): boolean => VIRTUAL.test(device.name);
 
-/** An end of VB-CABLE, the virtual microphone, under VB-Audio's name ("CABLE Input") or ours ("EarShotMixer Mic"). */
+/** An end of VB-CABLE, the virtual microphone, under VB-Audio's name ("CABLE Input") or ours ("EarMixer Mic"). */
 export const isCable = (device: Device): boolean => /vb-audio virtual cable/i.test(device.name);
 
 /** The end the cleaned-up mic goes into (Mic page). Not an output to listen on, not a channel. Its 16-channel twin is hidden by setup. */
 export const isCableInput = (device: Device): boolean => isCable(device) && !/16ch/i.test(device.name);
 
-/** Still under VB-Audio's names, or FreeSeries's: setup hasn't named the cable yet. */
-export const isCableUnnamed = (device: Device): boolean => /^(cable|freeseries) /i.test(device.name);
+/** Still under VB-Audio's names, or the app's old ones: setup hasn't named the cable yet. */
+export const isCableUnnamed = (device: Device): boolean => /^(cable|earshotmixer|freeseries) /i.test(device.name);
 
-/** Ours by name: "EarShotMixer Media (...)", or "FreeSeries Media (...)" until the app renames it (issue #21). */
-const OURS = "(?:earshotmixer|freeseries)";
+/** Ours by name: "EarMixer Media (...)", or "EarShotMixer Media (...)" and "FreeSeries Media (...)" until the app renames it (issues #195, #21). */
+const OURS = "(?:earmixer|earshotmixer|freeseries)";
 export const isOurName = (name: string): boolean => new RegExp(`^${OURS} `, "i").test(name);
-/** Named when the app was FreeSeries: the app renames it. */
-export const isOldName = (name: string): boolean => /^freeseries /i.test(name);
+/** Named when the app was EarShotMixer or FreeSeries: the app renames it. */
+export const isOldName = (name: string): boolean => /^(earshotmixer|freeseries) /i.test(name);
 
 /**
  * Instances of our driver back under Windows' default name ("Speakers (FxSound ...)") while another one
@@ -31,7 +31,7 @@ export const lostNames = (devices: Device[]): Device[] =>
   devices.some((d) => isVirtualDevice(d) && isOurName(d.name)) ? devices.filter((d) => isVirtualDevice(d) && !isOurName(d.name)) : [];
 
 // With more than one instance of the driver installed (channels), the main one is the endpoint
-// setup named plain "EarShotMixer"; "EarShotMixer Media" and the like are not what apps play into by default.
+// setup named plain "EarMixer"; "EarMixer Media" and the like are not what apps play into by default.
 const MAIN = new RegExp(`^${OURS} \\(`, "i");
 
 export const findVirtualDevice = (devices: Device[]): Device | undefined =>
@@ -168,7 +168,7 @@ export function balanceWords(keys: string[], balance: number): string {
   return `${who} ${pull >= 1 ? "silent" : pullWords(pull)}`;
 }
 
-/** The channels that exist on this PC: one per EarShotMixer virtual device, Game, Media, Chat, then any other. */
+/** The channels that exist on this PC: one per EarMixer virtual device, Game, Media, Chat, then any other. */
 export function virtualChannels(devices: Device[]): VirtualChannel[] {
   const rank = (key: string) => ["media", "chat"].indexOf(key) >>> 0; // unknown ones last
   const main = findVirtualDevice(devices);

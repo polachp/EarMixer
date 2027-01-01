@@ -163,7 +163,7 @@ function VoiceSetup(p: {
         <p className="hint">Your normal voice now peaks around {Math.round(result.talkOut)} dBFS. A whisper comes out a little quieter, a raised voice a little louder.</p>
         {t.limited === "noise" && <p className="notice">Your room is noisy enough that lifting a whisper would lift the noise with it, so whispers stay quiet.</p>}
         {t.limited === "range" && <p className="notice">Your voice is quiet, so whispers stay quieter than they could. Turn the microphone up in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
-        {result.clipped && <p className="notice">Your raised voice nearly clipped before EarShotMixer got it. Turn the microphone down in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
+        {result.clipped && <p className="notice">Your raised voice nearly clipped before EarMixer got it. Turn the microphone down in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
         <div className="actions actions-tight">
           <button
             className="button button-primary"
@@ -197,7 +197,7 @@ function VoiceSetup(p: {
       </div>
       <p className="voice-setup-say">{say}</p>
       {line && <p className="voice-setup-line">“{line}”</p>}
-      {take === "quiet" && !listening && <p className="hint">So EarShotMixer hears your room on its own: fans, hum, whatever is always there.</p>}
+      {take === "quiet" && !listening && <p className="hint">So EarMixer hears your room on its own: fans, hum, whatever is always there.</p>}
       {take === "check" && !listening && <p className="hint">The new settings are on. This checks how you come out, mic EQ and all.</p>}
       <span className="meter meter-wide" role="meter" aria-label="Level now" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Math.round(db)}>
         <span className="meter-bar" style={{ clipPath: `inset(0 ${(db / METER_FLOOR_DB) * 100}% 0 0)` }} />
@@ -332,7 +332,7 @@ export function Mic(p: {
       <div className="page">
         <h2>Virtual microphone</h2>
         <p className="hint">
-          EarShotMixer cleans up your microphone and hands the result to Discord, Teams and your games as a microphone of its own. That needs a virtual audio cable, VB-CABLE. EarShotMixer brings it
+          EarMixer cleans up your microphone and hands the result to Discord, Teams and your games as a microphone of its own. That needs a virtual audio cable, VB-CABLE. EarMixer brings it
           along; Setup installs it.
         </p>
         <CableCredit onSite={p.onCableSite} />
@@ -445,10 +445,10 @@ export function Mic(p: {
       <p className="hint hint-below mic-hint">
         {running ? (
           <>
-            Talk normally: the loudest parts should reach “Good”. In Discord, Teams and your games, pick <strong>EarShotMixer Mic</strong> as the microphone. “EarShotMixer Mic Feed” is the cable's other end, not a microphone.
+            Talk normally: the loudest parts should reach “Good”. In Discord, Teams and your games, pick <strong>EarMixer Mic</strong> as the microphone. “EarMixer Mic Feed” is the cable's other end, not a microphone.
           </>
         ) : p.inUse ? (
-          "While this is off, apps that use EarShotMixer Mic hear silence. Switch it on at the top, or pick your real microphone in the app."
+          "While this is off, apps that use EarMixer Mic hear silence. Switch it on at the top, or pick your real microphone in the app."
         ) : (
           "Add the microphone you talk into first."
         )}

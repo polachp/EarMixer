@@ -65,8 +65,8 @@ export default function Quick(p: { api: QuickApi; widget: boolean }) {
     <div ref={box} className="quick" data-tauri-drag-region={p.widget ? "deep" : undefined}>
       <div className="quick-head">
         <img src={appIcon} alt="" />
-        <b>EarShotMixer</b>
-        <button className="icon-button" onClick={api.openApp} aria-label="Open EarShotMixer" title="Open EarShotMixer">
+        <b>EarMixer</b>
+        <button className="icon-button" onClick={api.openApp} aria-label="Open EarMixer" title="Open EarMixer">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d={GEAR} />
           </svg>

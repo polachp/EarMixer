@@ -1,4 +1,4 @@
-// What each agent needs to reach EarShotMixer: a local HTTP MCP server with a token in a header.
+// What each agent needs to reach EarMixer: a local HTTP MCP server with a token in a header.
 // The names, their order and the hints are those of HeadShift. Only formats from the maker's own documentation, read on 31 December 2026:
 //   Claude Code         https://code.claude.com/docs/en/mcp
 //   ChatGPT and Codex   https://learn.chatgpt.com/docs/extend/mcp?surface=cli (one config.toml; `codex mcp add` has no documented option for a fixed header)
@@ -22,17 +22,17 @@ export interface AgentSetup {
 
 const TERMINAL = "Paste it into a terminal";
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
-const json = (server: object) => JSON.stringify({ mcpServers: { earshotmixer: server } }, null, 2) + "\n";
+const json = (server: object) => JSON.stringify({ mcpServers: { earmixer: server } }, null, 2) + "\n";
 /** A JSON string is a TOML string too. */
-const toml = (url: string, token: string) => `[mcp_servers.earshotmixer]\nurl = ${JSON.stringify(url)}\nhttp_headers = { "Authorization" = ${JSON.stringify(bearer(token).Authorization)} }\n`;
+const toml = (url: string, token: string) => `[mcp_servers.earmixer]\nurl = ${JSON.stringify(url)}\nhttp_headers = { "Authorization" = ${JSON.stringify(bearer(token).Authorization)} }\n`;
 
 export const AGENTS: AgentSetup[] = [
   { id: "claude-code", name: "Claude Code", where: () => "Run it in a terminal, then start a new session.", put: TERMINAL, command: true,
-    text: (url, token) => `claude mcp add --scope user --transport http earshotmixer ${url} --header "Authorization: Bearer ${token}"` },
+    text: (url, token) => `claude mcp add --scope user --transport http earmixer ${url} --header "Authorization: Bearer ${token}"` },
   { id: "chatgpt", name: "ChatGPT desktop app", where: () => "Add it to %USERPROFILE%\\.codex\\config.toml, then restart ChatGPT.", put: "Into %USERPROFILE%\\.codex\\config.toml", text: toml },
   { id: "codex", name: "OpenAI Codex", where: () => "Add it to %USERPROFILE%\\.codex\\config.toml, then start a new session.", put: "Into %USERPROFILE%\\.codex\\config.toml", text: toml },
   { id: "antigravity", name: "Google Antigravity", where: () => "Run it in a terminal, with the Antigravity CLI installed.", put: TERMINAL, command: true,
-    text: (url, token) => `agy mcp add --type http -H "Authorization: Bearer ${token}" earshotmixer ${url}` },
+    text: (url, token) => `agy mcp add --type http -H "Authorization: Bearer ${token}" earmixer ${url}` },
   { id: "cursor", name: "Cursor", where: () => "Add it to %USERPROFILE%\\.cursor\\mcp.json, then restart Cursor.", put: "Into %USERPROFILE%\\.cursor\\mcp.json",
     text: (url, token) => json({ url, headers: bearer(token) }) },
   { id: "vscode", name: "VS Code (Copilot)", where: () => "Add it to %USERPROFILE%\\.copilot\\mcp-config.json.", put: "Into %USERPROFILE%\\.copilot\\mcp-config.json",

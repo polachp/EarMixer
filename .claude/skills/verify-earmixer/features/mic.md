@@ -4,7 +4,7 @@ Turn the cleaned-up mic on, or be told VB-CABLE is missing.
 
 ## Sub-features
 
-- `mic-on` adds a microphone and switches it on: "Live in EarShotMixer Mic".
+- `mic-on` adds a microphone and switches it on: "Live in EarMixer Mic".
 - `mic-effects` switches the pitch and the compressor on, moves a slider and finds both again after a restart; Pitch switched off keeps its value.
 - `unsaved-mic` (issue #140): Revert and Save for the mic's presets, where only the EQ counts.
 - `mic-presets` loads a curve from before the mic had presets as an unsaved Flat, finds it again on Flat after a built-in was loaded, then saves, deletes, undoes and reloads a preset, and finds the mic's list and the channels' apart. The menu has no app, device or blind-test parts.

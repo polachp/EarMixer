@@ -23,7 +23,7 @@ Made for gaming and long sessions: the mix is easy to balance and loud sounds ca
 ## Operating Context
 
 - Lives in the tray; the window is opened briefly and closed again.
-- Real devices: headsets, monitors over HDMI, laptop speakers, USB mics, VB-CABLE, the EarShotMixer virtual devices (fxvad).
+- Real devices: headsets, monitors over HDMI, laptop speakers, USB mics, VB-CABLE, the EarMixer virtual devices (fxvad).
 - Pages: Equalizer, Mixer, Presets, Devices, Mic, Plugins, Settings, Log, first-run Setup.
 - Browser preview with mocked devices: `npx vite` in `app/` (query flags `?media`, `?fresh`, `?nocable`).
 
@@ -31,11 +31,11 @@ Made for gaming and long sessions: the mix is easy to balance and loud sounds ca
 
 - Windows only. Dark title bar region is the app's own (minimize, maximize, close to tray).
 - Every current feature and setting stays; behaviour is defined in `app/src/App.tsx`, `pages/` and `parts/`.
-- Terms in use: channel (Game, Media, Chat), sound (a preset on a channel), correction (per-output AutoEq curve), output (what you listen on), virtual mic (EarShotMixer Mic), Loud / Headroom, bypass.
+- Terms in use: channel (Game, Media, Chat), sound (a preset on a channel), correction (per-output AutoEq curve), output (what you listen on), virtual mic (EarMixer Mic), Loud / Headroom, bypass.
 
 ## Brand Commitments
 
-- Name: EarShotMixer. Logo mark in `app/src/assets`.
+- Name: EarMixer. Logo mark in `app/src/assets`.
 - Voice: plain, short sentences that say what happens; no marketing tone inside the app.
 - VB-CABLE attribution with its Donate link stays in Setup and on the Mic page (donationware terms).
 

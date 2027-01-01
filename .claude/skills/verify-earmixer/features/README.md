@@ -1,6 +1,6 @@
-# EarShotMixer verification map
+# EarMixer verification map
 
-Baseline for every recipe: a fresh profile (the driver clears storage), mock backend, run from the repo root with `node .claude/skills/verify-earshotmixer/drive.mjs`. Each file is a page: `journeys <file name>` runs its journeys, listed in `pages` in `journeys.mjs`. Prefer ARIA labels and visible text over position.
+Baseline for every recipe: a fresh profile (the driver clears storage), mock backend, run from the repo root with `node .claude/skills/verify-earmixer/drive.mjs`. Each file is a page: `journeys <file name>` runs its journeys, listed in `pages` in `journeys.mjs`. Prefer ARIA labels and visible text over position.
 
 - [Outputs and start](./start.md)
 - [Presets and EQ](./eq.md)

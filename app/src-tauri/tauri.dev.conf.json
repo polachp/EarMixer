@@ -1,10 +1,10 @@
 {
-  "identifier": "dev.earshotmixer.app.dev",
-  "productName": "EarShotMixer dev",
+  "identifier": "dev.earmixer.app.dev",
+  "productName": "EarMixer dev",
   "app": {
     "windows": [
       {
-        "title": "EarShotMixer (dev)",
+        "title": "EarMixer (dev)",
         "width": 1040,
         "height": 700,
         "minWidth": 860,

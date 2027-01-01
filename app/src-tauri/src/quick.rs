@@ -26,7 +26,7 @@ fn build(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
     // WebView2 refuses a window whose browser arguments differ from the main window's.
     let args = app.config().app.windows.first().and_then(|w| w.additional_browser_args.clone()).unwrap_or_default();
     WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html?{label}").into()))
-        .title("EarShotMixer quick controls")
+        .title("EarMixer quick controls")
         .inner_size(SIZE.0, SIZE.1)
         .decorations(false)
         .resizable(false)

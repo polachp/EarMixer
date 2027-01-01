@@ -115,7 +115,7 @@ mod tests {
     /// modules there that it can't load (issue #121). The package folder is empty, so the script stops before any device.
     #[test]
     fn the_script_runs_with_module_folders_it_cannot_load_from() {
-        let dir = std::env::temp_dir().join(format!("earshotmixer-setup-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("earmixer-setup-{}", std::process::id()));
         let (package, result) = (dir.join("package"), dir.join("result.txt"));
         for name in ["Microsoft.PowerShell.Security", "Microsoft.PowerShell.Utility"] {
             let module = dir.join("modules").join(name);
@@ -134,7 +134,7 @@ mod tests {
     /// The shipped zip has to be the one the script knows, and a bad one must not fail the rest. Installs nothing.
     #[test]
     fn a_damaged_cable_package_is_refused_and_the_rest_goes_on() {
-        let dir = std::env::temp_dir().join(format!("earshotmixer cable-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("earmixer cable-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
         let damaged = dir.join("damaged.zip");

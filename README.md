@@ -1,8 +1,8 @@
-# EarShotMixer
+# EarMixer
 
 Free, open-source sound control for Windows gamers: a mixer, an EQ and a clean microphone, for any headset.
 
-**Do you play for hours and want to go easier on your ears? EarShotMixer helps: hear quiet steps without turning everything up, and have loud blasts turned down.** It only helps if you also keep the listening volume reasonable.
+**Do you play for hours and want to go easier on your ears? EarMixer helps: hear quiet steps without turning everything up, and have loud blasts turned down.** It only helps if you also keep the listening volume reasonable.
 
 Bring footsteps and your friends forward without raising the rest. No account, no ads, no telemetry. If you use spatial sound in Windows, you keep it: the EQ runs after it.
 
@@ -29,17 +29,17 @@ Game, Media and Chat each have their own volume; you add Media and Chat when you
 - **Chat can be cleaned too**: remove the fan or keyboard noise in your friends' voices.
 - **The Media Late night preset** adds bass and treble for listening at low volume.
 
-With quiet sounds easier to hear, you can listen at a lower volume. That part is up to you: how loud it gets in your ears depends on the Windows volume and your headset, and EarShotMixer doesn't measure it.
+With quiet sounds easier to hear, you can listen at a lower volume. That part is up to you: how loud it gets in your ears depends on the Windows volume and your headset, and EarMixer doesn't measure it.
 
 ## Sound clear on the mic
 
 ![The Mic page: noise removal, pitch and Tune to my voice](docs/images/mic.png)
 
-Remove background noise and change your pitch. The mic has the same compressor as the channels, so your voice stays at a more even level, and "Tune to my voice" sets it from four short takes. Discord and games then use a virtual microphone called EarShotMixer Mic.
+Remove background noise and change your pitch. The mic has the same compressor as the channels, so your voice stays at a more even level, and "Tune to my voice" sets it from four short takes. Discord and games then use a virtual microphone called EarMixer Mic.
 
 ## Know your headset
 
-EarShotMixer works with any headset Windows can play to. Put your devices in order, and when one is unplugged the sound moves to the next.
+EarMixer works with any headset Windows can play to. Put your devices in order, and when one is unplugged the sound moves to the next.
 
 For [some wireless headsets](docs/headsets.md#supported-headsets) a plugin also shows the battery and when the headset is switched off. Windows can notify you at 20, 10 and 5 %. For the others, "Detect headset features" checks what yours reports; many report only some of it.
 
@@ -60,13 +60,13 @@ Right-click the tray icon to change output or microphone, or to turn the mic off
 
 You need Windows 11 (x64).
 
-1. Download the installer from [the latest release](https://github.com/polachp/EarShotMixer/releases/latest). It is not code-signed, so SmartScreen may warn: More info, then Run anyway.
-2. Open EarShotMixer and follow Setup. Step 1 installs a virtual audio device, signed by Microsoft, and VB-CABLE, with one admin prompt.
+1. Download the installer from [the latest release](https://github.com/polachp/EarMixer/releases/latest). It is not code-signed, so SmartScreen may warn: More info, then Run anyway.
+2. Open EarMixer and follow Setup. Step 1 installs a virtual audio device, signed by Microsoft, and VB-CABLE, with one admin prompt.
 3. Restart Windows when it suits you. The microphone works after that; the mixer and the EQ don't need it.
 
 The microphone runs through VB-CABLE by VB-Audio Software, from [www.vb-cable.com](https://www.vb-cable.com). VB-CABLE is donationware, all participations are welcome: [donate](https://vb-audio.com/Cable/). If you don't want the microphone, switch VB-CABLE off in step 1. If installing it from Setup fails, install it from that page. Version 0.4.0 and older don't bring it along; there, always install it from that page.
 
-If you use spatial sound, turn it on for the EarShotMixer device and off for your headphones.
+If you use spatial sound, turn it on for the EarMixer device and off for your headphones.
 
 ## More
 
@@ -80,4 +80,4 @@ The screenshots use sample devices and data.
 
 ## License
 
-AGPL-3.0-or-later. EarShotMixer is a modified fork of [FreeSeries](https://github.com/noxire-dev/freeseries) by noxire-dev, changed since December 2026. Third-party material is listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+AGPL-3.0-or-later. EarMixer is a modified fork of [FreeSeries](https://github.com/noxire-dev/freeseries) by noxire-dev, changed since December 2026. Third-party material is listed in [THIRD-PARTY.md](THIRD-PARTY.md).

@@ -1,6 +1,6 @@
 # Third-party material
 
-EarShotMixer is licensed under the GNU Affero General Public License v3.0 (see `LICENSE`). It ships or relies on the following work by others.
+EarMixer is licensed under the GNU Affero General Public License v3.0 (see `LICENSE`). It ships or relies on the following work by others.
 
 ## Shipped in the repository and the installer
 
@@ -11,8 +11,8 @@ EarShotMixer is licensed under the GNU Affero General Public License v3.0 (see `
 
 ## Used at run time, not shipped
 
-- **AutoEq** headphone presets (<https://github.com/jaakkopasanen/AutoEq>), MIT License for the project; the underlying measurements belong to their authors (oratory1990, Rtings, crinacle and others). EarShotMixer downloads a preset only when the user picks one and does not redistribute the database.
-- **Dolby Atmos for Headphones, DTS Headphone:X, Windows Sonic**: the user's own spatial renderer, used through Windows. EarShotMixer contains none of it.
+- **AutoEq** headphone presets (<https://github.com/jaakkopasanen/AutoEq>), MIT License for the project; the underlying measurements belong to their authors (oratory1990, Rtings, crinacle and others). EarMixer downloads a preset only when the user picks one and does not redistribute the database.
+- **Dolby Atmos for Headphones, DTS Headphone:X, Windows Sonic**: the user's own spatial renderer, used through Windows. EarMixer contains none of it.
 
 ## Knowledge, not code
 

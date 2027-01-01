@@ -72,16 +72,16 @@ export function Setup(p: {
   return (
     <div className="page">
       <p className="hint">
-        EarShotMixer sits between your apps and your headphones. Three steps get it there; the first one is the only one that needs your
+        EarMixer sits between your apps and your headphones. Three steps get it there; the first one is the only one that needs your
         permission.
       </p>
       <ol className="steps">
         {step(
           installed,
-          "Install the EarShotMixer audio device",
+          "Install the EarMixer audio device",
           <>
             <p className="hint">
-              Your apps play into this device, and EarShotMixer passes the sound on to your headphones with your EQ applied. It's a driver signed
+              Your apps play into this device, and EarMixer passes the sound on to your headphones with your EQ applied. It's a driver signed
               by Microsoft, so Windows will ask for permission once.
             </p>
             {installed && <p className="step-state">Installed as {p.detected!.name}</p>}
@@ -129,17 +129,17 @@ export function Setup(p: {
           "Make it your default output",
           <>
             <p className="hint">
-              Happens by itself after step 1. Windows then plays everything into EarShotMixer, and sound pauses until you press Start in step 3.
-              From then on EarShotMixer gives the default back when it stops and takes it again when it starts.
+              Happens by itself after step 1. Windows then plays everything into EarMixer, and sound pauses until you press Start in step 3.
+              From then on EarMixer gives the default back when it stops and takes it again when it starts.
             </p>
             {isDefault ? (
-              <p className="step-state">Windows is playing into EarShotMixer</p>
+              <p className="step-state">Windows is playing into EarMixer</p>
             ) : (
               installed &&
               !installing && (
                 <p className="notice" role="alert">
                   <span>
-                    Windows didn't change the default output. Choose EarShotMixer under Output in Sound settings; this page notices when you've
+                    Windows didn't change the default output. Choose EarMixer under Output in Sound settings; this page notices when you've
                     done it.
                   </span>
                   <button className="link" onClick={() => p.setup.openSoundSettings()}>
@@ -155,7 +155,7 @@ export function Setup(p: {
           "Choose what you listen on and press Start",
           <>
             <p className="hint">
-              Add your headphones in Devices, then press Start there. For surround in games, turn spatial sound on for the EarShotMixer device
+              Add your headphones in Devices, then press Start there. For surround in games, turn spatial sound on for the EarMixer device
               and off for your headphones, so it's only applied once. Pick any format Windows offers there.
             </p>
             <button className={`button${isDefault && !p.hasOutputs ? " button-primary" : ""}`} onClick={p.onDone} disabled={!installed}>

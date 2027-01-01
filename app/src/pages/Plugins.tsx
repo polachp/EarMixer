@@ -10,8 +10,8 @@ import { BatteryChip, DeviceIconSvg } from "../parts/DeviceIcon";
 import { InfoTip, SwitchRow } from "../parts/InfoTip";
 
 const SCREEN_MODES: { mode: ScreenMode; label: string; detail: string }[] = [
-  { mode: "stock", label: "The headset's own screen", detail: "EarShotMixer only draws on it while you turn the dial." },
-  { mode: "ours", label: "EarShotMixer screen", detail: "The time, the battery and the sound you have on." },
+  { mode: "stock", label: "The headset's own screen", detail: "EarMixer only draws on it while you turn the dial." },
+  { mode: "ours", label: "EarMixer screen", detail: "The time, the battery and the sound you have on." },
   { mode: "off", label: "Dark", detail: "Nothing, until you turn a knob." },
 ];
 
@@ -36,7 +36,7 @@ function AlertsRow(p: { name: string; /** What there is to know about this heads
 /** An output the guided check can be started for. `state`: "Has a plugin", "Learned" or nothing. */
 export interface Detectable { id: string; name: string; hardware: string; icon: DeviceIcon; state: string }
 
-/** Starts the guided check for any output: a headset EarShotMixer doesn't recognise, or one to check again. */
+/** Starts the guided check for any output: a headset EarMixer doesn't recognise, or one to check again. */
 function DetectFeatures(p: { devices: Detectable[]; onDetect(device: Detectable): void }) {
   const [open, setOpen] = useState(false);
   const { box, trigger } = usePopover(open, () => setOpen(false));
@@ -69,12 +69,12 @@ function DetectFeatures(p: { devices: Detectable[]; onDetect(device: Detectable)
 export const PluginsTitle = () => (
   <InfoTip text="Plugins">
     <p>Extras for the hardware you have plugged in. A plugin appears by itself when its device does.</p>
-    <p>Each plugin is a small table describing a device, written by someone who owns it and shipped with EarShotMixer.</p>
+    <p>Each plugin is a small table describing a device, written by someone who owns it and shipped with EarMixer.</p>
   </InfoTip>
 );
 
 /**
- * Plugins are what EarShotMixer knows about particular hardware. One shows up here while its device
+ * Plugins are what EarMixer knows about particular hardware. One shows up here while its device
  * is plugged in, and its page is built from what that device's table says it can do.
  */
 export function Plugins(p: {
@@ -108,7 +108,7 @@ export function Plugins(p: {
     <>
       <h2>
         <InfoTip text="Learned from a check">
-          EarShotMixer uses only what the check detected. It listens and never asks, so after a start it knows nothing until the headset says something: one
+          EarMixer uses only what the check detected. It listens and never asks, so after a start it knows nothing until the headset says something: one
           that was already off counts as on.
         </InfoTip>
       </h2>
@@ -149,7 +149,7 @@ export function Plugins(p: {
   if (!p.headset) {
     return (
       <div className="page">
-        <p className="hint">Nothing EarShotMixer has a plugin for is plugged in right now.</p>
+        <p className="hint">Nothing EarMixer has a plugin for is plugged in right now.</p>
         {detect}
       </div>
     );
@@ -191,7 +191,7 @@ export function Plugins(p: {
         {controls ? (
           p.headset.model
         ) : (
-          <InfoTip text={p.headset.model}>The headset tells EarShotMixer its battery and when it is switched off, so the sound can move to your next device.</InfoTip>
+          <InfoTip text={p.headset.model}>The headset tells EarMixer its battery and when it is switched off, so the sound can move to your next device.</InfoTip>
         )}
       </h2>
       <p className="hint">{status}</p>
@@ -258,15 +258,15 @@ export function Plugins(p: {
           </ul>
           <h2>
             <InfoTip text="Burn-in protection">
-              An OLED keeps a ghost of whatever sits still on it for months. EarShotMixer can only protect the screen while it is the one drawing:
-              with the headset's own screen selected, that is up to the headset. The dial and the volume knob show up on the EarShotMixer screen;
+              An OLED keeps a ghost of whatever sits still on it for months. EarMixer can only protect the screen while it is the one drawing:
+              with the headset's own screen selected, that is up to the headset. The dial and the volume knob show up on the EarMixer screen;
               anything else you do on the headset gives it its own screen back for ten seconds, so its menu stays usable.
             </InfoTip>
           </h2>
           <ul className="group">
             <li>
               <label className={`row${p.screen.mode === "ours" ? "" : " is-unused"}`}>
-                <span className="row-title">Move the EarShotMixer screen by a pixel every minute</span>
+                <span className="row-title">Move the EarMixer screen by a pixel every minute</span>
                 <input type="checkbox" role="switch" className="switch" checked={p.screen.shift} onChange={(e) => p.onScreen({ ...p.screen, shift: e.target.checked })} />
               </label>
             </li>

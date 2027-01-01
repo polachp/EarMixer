@@ -1247,3 +1247,18 @@ Measured once on a PC under load from another program: the hook for a changed li
 - **A channel's page** is `parts/Equalizer.tsx`, because the Mic page has the same editor.
 
 Checked: the built CSS is the same byte for byte, and every line of `views.tsx` is in the new files once. **Not checked:** the installed app and its WebView2.
+
+## EarShotMixer becomes EarMixer (issue #195, 2027-01-01)
+
+Everything a person or a tool sees has the new name, `EarMixer.exe` and `%LOCALAPPDATA%\EarMixer` included. Entries above keep the old one. To Windows it is another program with another identifier (`dev.earmixer.app`), so installing it over EarShotMixer is a move:
+
+- **The installer** (`windows/hooks.nsh`) closes EarShotMixer with its watchdog, lets the old exe hand back the Windows output and the apps' own outputs, and runs the old uninstaller in update mode. Shortcuts that were there are replaced; a pin on the taskbar is not.
+- **The first start** (`legacy.rs`) copies the webview's Local Storage (every setting, the agent's token), `handback.json` and `last.json`. Only what EarMixer doesn't have yet, and the old folders stay. Files the old webview still holds are tried for up to 10 s. FreeSeries's folders count only when there are none of EarShotMixer. The old logs are not copied.
+- **Start with Windows:** the "EarShotMixer" logon task becomes "EarMixer" at the first start. Until then the old one is there and points at nothing.
+- **Windows devices** under the old name count as ours and are renamed without a prompt; their ids stay.
+- **Agents:** the port and the token stay, so an old setup works under the name it has. New setups are called `earmixer`, and `get_state` says `earmixer_device`, `set_by_earmixer` and `plays_past_earmixer`.
+- **Settings files** exported before can be imported.
+
+Kept: the `freeseries` crate, CLI and package names and the `localStorage` key, which nobody sees and a rename would need another migration for.
+
+Checked: the copying in a Rust test on temporary folders (held file, second start, FreeSeries beside EarShotMixer), old device names and settings files in `npm run check`, the device names as a dry run of `setup.ps1` on this PC, that the installer builds, and journeys on the mock backend. **Not checked:** the installer run over a real EarShotMixer, the first start of the installed app with real settings, the logon task, an agent connected before.

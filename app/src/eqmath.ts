@@ -114,7 +114,7 @@ export function skippedText(name: string, codes: string[]): string | null {
     counts.set(type, (counts.get(type) ?? 0) + 1);
   }
   const types = [...counts].map(([type, n]) => `${n} ${type}`).join(", ");
-  return `Imported “${name}” without ${codes.length} ${codes.length === 1 ? "filter" : "filters"} EarShotMixer can't use: ${types}. It will sound different from the file.`;
+  return `Imported “${name}” without ${codes.length} ${codes.length === 1 ? "filter" : "filters"} EarMixer can't use: ${types}. It will sound different from the file.`;
 }
 
 /**
