@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Preset } from "../api";
 import { formatPreset } from "../eqmath";
+import { baseName, isMeantFor } from "../store";
 import type { NamedPreset } from "../store";
-import { BIN } from "./common";
+import { usePopover } from "./common";
 import { InfoTip } from "./InfoTip";
 
 /** Undo and Redo in the toolbar, as in HeadShift, and their keys. Null: there is nothing to take back or do again. */
@@ -32,8 +33,8 @@ export function UndoRedo(p: { onUndo: (() => void) | null; onRedo: (() => void) 
   );
 }
 
-/** The unsaved changes to a preset, left of its menu in the toolbar. */
-export function Unsaved(p: { /** Null, as onRevert: there is no preset to compare with. */ count: number | null; /** A preset of the user's own: Save writes into it. Else it makes a new one and opens the menu at its name. */ own: boolean; onRevert: (() => void) | null; onSave(): void }) {
+/** The unsaved changes to the preset that is loaded, in the toolbar. */
+export function Unsaved(p: { /** Null, as onRevert: there is no preset to compare with. */ count: number | null; /** A preset of the user's own: Save writes into it. Else it makes a new one and opens the library at its name. */ own: boolean; onRevert: (() => void) | null; onSave(): void }) {
   return (
     <div className="unsaved" role="group" aria-label="Unsaved changes">
       <span className="unsaved-count">
@@ -52,15 +53,45 @@ export function Unsaved(p: { /** Null, as onRevert: there is no preset to compar
   );
 }
 
+/** What can be done with one preset in the library, behind one button. */
+function RowMenu(p: { name: string; actions: [what: string, run: () => void][] }) {
+  const [open, setOpen] = useState(false);
+  const { box, trigger, done } = usePopover(open, () => setOpen(false));
+  useEffect(() => void (open && box.current?.scrollIntoView({ block: "nearest" })), [open, box]);
+  return (
+    <span onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
+      <button ref={trigger} className="icon-button preset-more" aria-label={`More for ${p.name}`} aria-expanded={open} title="More" onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg>
+      </button>
+      {open && (
+        <div ref={box} className="graph-menu row-menu" role="group" aria-label={p.name}>
+          {p.actions.map(([what, run]) => (
+            <button key={what} aria-label={`${what} ${p.name}`} onClick={() => (done(), run())}>
+              {what}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
 /**
- * A channel's presets or the mic's, opened from its toolbar: pick, duplicate, rename and delete one, make a new one of the current sound, import, copy.
- * A popover rather than a page, so choosing a sound never takes you away from the curve it changes.
+ * A channel's presets or the mic's. On its page a bar of the favourites over the graph, in a Mixer strip a button with a
+ * menu of them; "All presets" in both opens the library: pick, star, duplicate, rename and delete one, make a new one of
+ * the current sound, import, copy. A popover rather than a page, so choosing a sound never takes you away from the curve it changes.
  */
 export function PresetPicker(p: {
-  /** The channel it belongs to, or the mic. */
+  /** The channel it belongs to, or "mic". */
+  channelKey: string;
   label: string;
-  /** In a Mixer strip: a plain button there, and a menu that floats over the strips. */
+  /** In a Mixer strip. */
   strip: boolean;
+  /** The names with a star. */
+  favourites: string[];
+  onFavourite(name: string, on: boolean): void;
+  /** A preset's name as this channel shows it (`nameIn`). */
+  shown(name: string): string;
   open: boolean;
   onOpen(open: boolean): void;
   /** The preset whose name is a field right now. */
@@ -106,11 +137,16 @@ export function PresetPicker(p: {
     onCompare(a: NamedPreset, b: NamedPreset): void;
   };
 }) {
-  const { channel } = p;
-  const all: NamedPreset[] = [...p.builtin, ...p.library];
-  const firstPick = all.find((n) => n.name === p.current.replace(/ \(edited\)$/, ""))?.name ?? "Flat";
-  const [pair, setPair] = useState<[string, string]>([firstPick, all.find((n) => n.name !== firstPick)?.name ?? firstPick]);
-  useEffect(() => setPair([firstPick, all.find((n) => n.name !== firstPick)?.name ?? firstPick]), [p.open, p.library, p.builtin.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { channel, shown } = p;
+  // A strip's button opens the favourites first. A name is only ever typed in the library.
+  const [all, setAll] = useState(false);
+  useEffect(() => setAll(false), [p.open]);
+  const inLibrary = !p.strip || all || p.naming !== null;
+  const presets: NamedPreset[] = [...p.builtin, ...p.library];
+  const base = baseName(p.current);
+  const firstPick = presets.find((n) => n.name === base)?.name ?? "Flat";
+  const [pair, setPair] = useState<[string, string]>([firstPick, presets.find((n) => n.name !== firstPick)?.name ?? firstPick]);
+  useEffect(() => setPair([firstPick, presets.find((n) => n.name !== firstPick)?.name ?? firstPick]), [p.open, p.library, p.builtin.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [nameError, setNameError] = useState<string | null>(null);
   useEffect(() => setNameError(null), [p.naming]);
   useEffect(() => void box.current?.querySelector(".name-error")?.scrollIntoView({ block: "nearest" }), [nameError]);
@@ -122,20 +158,30 @@ export function PresetPicker(p: {
   const [app, setApp] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  // In the Mixer it hangs from a narrow strip that scrolls and clips, so it is placed on the window instead.
+  // The toolbar's Save and "Choose a preset" open it too, with its button out of sight on the Mic page.
+  useLayoutEffect(() => void (p.open && trigger.current!.scrollIntoView({ block: "nearest" })), [p.open]);
+  // What it hangs from scrolls and clips, so it is placed on the window instead. After every render: a new favourite can move the button.
   useLayoutEffect(() => {
-    if (!p.open || !p.strip) return;
+    if (!p.open) return;
     const place = () => {
       const from = trigger.current!.getBoundingClientRect();
       const style = box.current!.style;
+      const [above, below] = [from.top - 18, window.innerHeight - from.bottom - 18];
+      const up = below < 300 && above > below;
       style.left = `${Math.max(12, Math.min(from.left, window.innerWidth - box.current!.offsetWidth - 12))}px`;
-      style.top = `${from.bottom + 6}px`;
-      style.maxHeight = `${window.innerHeight - from.bottom - 18}px`;
+      style.top = up ? "auto" : `${from.bottom + 6}px`;
+      style.bottom = up ? `${window.innerHeight - from.top + 6}px` : "auto";
+      style.maxHeight = `${up ? above : below}px`;
     };
+    const scrolled = (e: Event) => box.current!.contains(e.target as Node) || place();
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [p.open, p.strip]);
+    document.addEventListener("scroll", scrolled, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      document.removeEventListener("scroll", scrolled, true);
+    };
+  });
   const close = (refocus = true) => {
     p.onOpen(false);
     p.onLost(false);
@@ -159,7 +205,7 @@ export function PresetPicker(p: {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", key);
     };
-  }, [p.open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.open, inLibrary]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Focuses a preset's row, once the list has been drawn anew. */
   const toRow = (name: string) => setTimeout(() => [...(box.current?.querySelectorAll<HTMLElement>(".preset-row") ?? [])].find((e) => e.dataset.name === name)?.focus());
@@ -172,15 +218,37 @@ export function PresetPicker(p: {
     p.onNaming(null);
     if (refocus) toRow(to);
   };
-  const base = p.current.replace(/ \(edited\)$/, "");
   const editedOwn = p.current !== base && p.library.some((n) => n.name === base);
-  const flat = p.current === "Flat";
   /** What is loaded is a preset as it was saved, so a rule can name it. */
-  const saved = p.current === base && (flat || [...p.builtin, ...p.library].some((n) => n.name === base));
-  // A channel's are named by the channel they are meant for, and Flat is for all. The mic's are one group.
-  const groups = channel ? [{ title: "Every channel", list: p.builtin.filter((n) => n.name === "Flat") }, ...["Game", "Media", "Chat"].map((title) => ({ title, list: p.builtin.filter((n) => n.name.startsWith(`${title} `)) }))].filter((g) => g.list.length > 0) : [{ title: "Built in", list: p.builtin }];
+  const saved = p.current === base && presets.some((n) => n.name === base);
+  const meant = p.builtin.filter((n) => n.name !== "Flat" && isMeantFor(p.channelKey, n.name));
+  const own = [...meant, ...p.builtin.filter((n) => n.name === "Flat")];
+  const others = p.builtin.filter((n) => !own.includes(n));
+  const otherGroups = ["Game", "Media", "Chat"].map((title) => ({ title, list: others.filter((n) => n.name.startsWith(`${title} `)) })).filter((g) => g.list.length > 0);
+  // What is loaded is always among them, whatever it is.
+  const loaded = [...presets, ...p.loose].find((n) => n.name === base) ?? { name: base, preset: p.sound };
+  const picks = [...own, ...p.library, ...others].filter((n) => n.name === base || p.favourites.includes(n.name));
+  if (!picks.includes(loaded)) picks.push(loaded);
   const addable = (channel?.apps.open ?? []).filter((name) => !channel!.apps.rules.some(([ruled, preset]) => ruled === name && preset === base));
   const dot = (name: string) => p.unsaved.includes(name) && <i className="unsaved-dot" aria-hidden="true" />;
+  const rowButton = (named: NamedPreset) => {
+    const { name } = named;
+    const current = base === name;
+    return (
+      <button
+        className={`preset-row${current ? " is-current" : ""}`}
+        data-name={name}
+        aria-current={current || undefined}
+        onClick={() => {
+          p.onLoad(named);
+          close();
+        }}
+      >
+        <span className="row-title">{dot(name)}{shown(name)}</span>
+        <span className="row-detail">{p.unsaved.includes(name) ? "unsaved" : named.about}</span>
+      </button>
+    );
+  };
   /** `kind`: a loose one is unsaved changes without a preset. They can only be deleted, unless they are what plays. */
   const row = (named: NamedPreset, kind: "builtin" | "own" | "loose") => {
     const { name } = named;
@@ -208,30 +276,22 @@ export function PresetPicker(p: {
           {nameError && <p className="name-error" role="alert">{nameError}</p>}
         </li>
       );
-    const icon = (what: string, path: string, onClick: () => void) => (
-      <button className={`icon-button${what === "Delete" ? " is-danger" : ""}`} onClick={onClick} aria-label={`${what} ${name}`} title={what}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d={path} /></svg>
-      </button>
-    );
+    const starred = p.favourites.includes(name);
+    const actions: [string, () => void][] = [];
+    if (kind !== "loose") actions.push(["Duplicate", () => p.onDuplicate(named)]);
+    if (kind === "own") actions.push(["Rename", () => p.onNaming(name)]);
+    if (name !== "Flat") actions.push(["Delete", () => p.onDelete(name)]);
     return (
       <li key={name} className={`preset-item is-${kind}`}>
-        <button
-          className={`preset-row${current ? " is-current" : ""}`}
-          data-name={name}
-          aria-current={current || undefined}
-          onClick={() => {
-            p.onLoad(named);
-            close();
-          }}
-        >
-          <span className="row-title">{dot(name)}{name}</span>
-          <span className="row-detail">{p.unsaved.includes(name) ? "unsaved" : named.about}</span>
-        </button>
+        {rowButton(named)}
         {!(kind === "loose" && current) && (
           <span className="preset-actions">
-            {kind !== "loose" && icon("Duplicate", "M7 5.5h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 12V7A1.5 1.5 0 0 1 7 5.5zM10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2", () => p.onDuplicate(named))}
-            {kind === "own" && icon("Rename", "M10.8 2.8l2.4 2.4L5.5 13l-3 .5.6-3z", () => p.onNaming(name))}
-            {name !== "Flat" && icon("Delete", BIN, () => p.onDelete(name))}
+            {kind !== "loose" && (
+              <button className="icon-button preset-star" aria-label={`Favourite ${shown(name)}`} aria-pressed={starred} title={starred ? "Remove from favourites" : "Add to favourites"} onClick={() => p.onFavourite(name, !starred)}>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4-2.9-2.8 4-.6z" /></svg>
+              </button>
+            )}
+            <RowMenu name={shown(name)} actions={actions} />
           </span>
         )}
       </li>
@@ -239,38 +299,36 @@ export function PresetPicker(p: {
   };
 
   return (
-    <div className={`picker-anchor${p.strip ? " is-strip" : ""}`}>
-      <button ref={trigger} className="button preset-trigger" aria-label={p.strip ? `Preset for ${p.label}: ${p.current}` : undefined} aria-haspopup="dialog" aria-expanded={p.open} onClick={() => p.onOpen(!p.open)}>
-        {!p.strip && <span className="preset-trigger-label">Preset</span>}
-        {/* On a page the unsaved bar beside it says that it is edited (Unsaved). */}
-        <span className="preset-trigger-name">{p.strip ? p.current : base}</span>
+    <div className={p.strip ? "picker-anchor" : "preset-bar"} role={p.strip ? undefined : "group"} aria-label={p.strip ? undefined : `Favourite presets for ${p.label}`}>
+      {!p.strip &&
+        picks.map((named) => (
+          <button key={named.name} className="button preset-pick" aria-pressed={named === loaded} data-name={named.name} onClick={() => named !== loaded && p.onLoad(named)}>
+            {dot(named.name)}
+            <span>{shown(named.name)}</span>
+            {p.unsaved.includes(named.name) && <span className="visually-hidden">, unsaved</span>}
+          </button>
+        ))}
+      <button ref={trigger} className="button preset-trigger" aria-label={p.strip ? `Preset for ${p.label}: ${shown(p.current)}` : undefined} aria-haspopup="dialog" aria-expanded={p.open} onClick={() => p.onOpen(!p.open)}>
+        <span className="preset-trigger-name">{p.strip ? shown(p.current) : "All presets"}</span>
         <svg className="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
       </button>
       {p.open && (
         // Tabbing out closes it: left open it would cover the page the keyboard is now on.
-        <div ref={box} className="popover" role="dialog" aria-label={`Presets for ${p.label}`} onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== trigger.current && close(false)}>
-          {groups.map((g, i) => (
-            <Fragment key={g.title}>
-              <h3 className="cap">
-                {g.title}
-                {/* At the top, for all groups. */}
-                {i === 0 && p.onRestore && (
-                  <button className="link link-quiet" onClick={() => (p.onRestore!(), toRow(channel ? "Game Footsteps" : "Flat"))}>
-                    Restore built-in presets
-                  </button>
-                )}
-              </h3>
-              <ul className="preset-list">{g.list.map((named) => row(named, "builtin"))}</ul>
-            </Fragment>
-          ))}
-          <h3 className="cap">
-            Yours
-            {p.oldCopies > 0 && (
-              <button className="link link-quiet" onClick={p.onTidy} title="Earlier versions added them by themselves. Their names end in “(unsaved)” or “(before ...)”.">
-                Remove {p.oldCopies} old {p.oldCopies === 1 ? "copy" : "copies"}
+        <div ref={box} className="popover preset-popover" role="dialog" aria-label={`Presets for ${p.label}`} onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== trigger.current && close(false)}>
+          {!inLibrary ? (
+          <>
+            <ul className="preset-list">{picks.map((named) => <li key={named.name} className="preset-item">{rowButton(named)}</li>)}</ul>
+            <div className="preset-foot">
+              <button className="preset-row preset-new preset-all" onClick={() => setAll(true)}>
+                All presets
               </button>
-            )}
-          </h3>
+            </div>
+          </>
+          ) : (
+          <>
+          <h3 className="cap">{channel ? p.label : "Built in"}</h3>
+          <ul className="preset-list">{own.map((named) => row(named, "builtin"))}</ul>
+          <h3 className="cap">Yours</h3>
           {p.library.length + p.loose.length > 0 ? <ul className="preset-list">{p.library.map((named) => row(named, "own"))}{p.loose.map((named) => row(named, "loose"))}</ul> : <p className="hint">Nothing saved yet.</p>}
           {p.lost && (
             <p className="preset-lost" role="status">
@@ -279,6 +337,17 @@ export function PresetPicker(p: {
                 Undo
               </button>
             </p>
+          )}
+          {otherGroups.length > 0 && (
+            <details className="fold" open={others.some((n) => n.name === base)}>
+              <summary>Presets of other channels</summary>
+              {otherGroups.map((g) => (
+                <div key={g.title}>
+                  <h3 className="cap">{g.title}</h3>
+                  <ul className="preset-list">{g.list.map((named) => row(named, "builtin"))}</ul>
+                </div>
+              ))}
+            </details>
           )}
           {editedOwn && (
             <button className="button" onClick={p.onSave}>
@@ -293,6 +362,8 @@ export function PresetPicker(p: {
           {!channel && <p className="hint">Only the EQ. Volume, noise removal, pitch and the compressor stay as they are.</p>}
           {channel && (
           <>
+          <details className="fold preset-rules">
+            <summary>Load by app or device</summary>
           <h3 className="cap">
             <InfoTip text="When an app opens">Closing the app brings back the sound {p.label} had before.</InfoTip>
           </h3>
@@ -301,8 +372,8 @@ export function PresetPicker(p: {
               {channel.apps.rules.map(([app, preset]) => (
                 <li key={app}>
                   <span className="row-title" title={app}>{app}</span>
-                  <span className="row-detail" title={preset}>loads {preset}</span>
-                  <button type="button" className="icon-button is-danger" onClick={() => channel.onAppRule(app, null)} aria-label={`Stop loading ${preset} for ${app}`} title="Stop loading it">
+                  <span className="row-detail" title={shown(preset)}>loads {shown(preset)}</span>
+                  <button type="button" className="icon-button is-danger" onClick={() => channel.onAppRule(app, null)} aria-label={`Stop loading ${shown(preset)} for ${app}`} title="Stop loading it">
                     <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
                   </button>
                 </li>
@@ -318,7 +389,7 @@ export function PresetPicker(p: {
                 setApp("");
               }}
             >
-              <select aria-label={`App that loads ${base}`} value={addable.includes(app) ? app : ""} onChange={(e) => setApp(e.target.value)}>
+              <select aria-label={`App that loads ${shown(base)}`} value={addable.includes(app) ? app : ""} onChange={(e) => setApp(e.target.value)}>
                 <option value="" disabled>
                   Choose an app
                 </option>
@@ -327,7 +398,7 @@ export function PresetPicker(p: {
                 ))}
               </select>
               <button className="button" disabled={!addable.includes(app)}>
-                Load {base}
+                Load {shown(base)}
               </button>
             </form>
           )}
@@ -352,13 +423,13 @@ export function PresetPicker(p: {
                 <>
                   <label className={`device-rule${!saved && !on ? " is-disabled" : ""}`}>
                     <span className="row-title">
-                      Load {base} whenever {channel.device.name} plays
+                      Load {shown(base)} whenever {channel.device.name} plays
                     </span>
                     <input type="checkbox" role="switch" className="switch" checked={on} disabled={!saved && !on} onChange={(e) => channel.onRule(e.target.checked ? base : null)} />
                   </label>
                   {channel.device.rule && !on ? (
                     <p className="hint">
-                      {channel.device.name} loads {channel.device.rule} now. Switching this on replaces it, or{" "}
+                      {channel.device.name} loads {shown(channel.device.rule)} now. Switching this on replaces it, or{" "}
                       <button className="link" onClick={() => channel.onRule(null)}>
                         stop loading it
                       </button>
@@ -371,20 +442,21 @@ export function PresetPicker(p: {
               );
             })()
           )}
+          </details>
           <details className="fold">
             <summary>Compare two presets blind</summary>
           <form
             className="compare-form"
             onSubmit={(e) => {
               e.preventDefault();
-              const [a, b] = pair.map((n) => all.find((x) => x.name === n));
+              const [a, b] = pair.map((n) => presets.find((x) => x.name === n));
               if (a && b && a !== b) channel.onCompare(a, b);
             }}
           >
             {[0, 1].map((i) => (
               <select key={i} aria-label={i ? "Second preset" : "First preset"} value={pair[i]} onChange={(e) => setPair(i ? [pair[0], e.target.value] : [e.target.value, pair[1]])}>
-                {all.map((n) => (
-                  <option key={n.name}>{n.name}</option>
+                {presets.map((n) => (
+                  <option key={n.name} value={n.name}>{shown(n.name)}</option>
                 ))}
               </select>
             ))}
@@ -442,7 +514,23 @@ export function PresetPicker(p: {
             )}
           </p>
           </details>
+          {(p.onRestore || p.oldCopies > 0) && (
+            <div className="preset-tidy">
+              {p.onRestore && (
+                <button className="link link-quiet" onClick={() => (p.onRestore!(), setTimeout(() => box.current?.querySelector<HTMLElement>(".preset-row")?.focus()))}>
+                  Restore built-in presets
+                </button>
+              )}
+              {p.oldCopies > 0 && (
+                <button className="link link-quiet" onClick={p.onTidy} title="Earlier versions added them by themselves. Their names end in “(unsaved)” or “(before ...)”.">
+                  Remove {p.oldCopies} old {p.oldCopies === 1 ? "copy" : "copies"}
+                </button>
+              )}
+            </div>
+          )}
           {error && <p className="notice" role="status" ref={errorNote}>{error}</p>}
+          </>
+          )}
         </div>
       )}
     </div>

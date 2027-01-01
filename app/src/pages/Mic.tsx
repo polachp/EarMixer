@@ -296,6 +296,7 @@ export function Mic(p: {
   spectrum: (() => Promise<number[] | null>) | null;
   onAnalysing(on: boolean): void;
   onBrowsePresets(): void;
+  presets: React.ReactNode;
   /** Where "Test mic" plays the voice. Null: there is no output yet. */
   listenOn: string | null;
   testing: boolean;
@@ -454,7 +455,7 @@ export function Mic(p: {
         )}
       </p>
 
-      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} demo={{ ...p.demo, blocked: settingUp ? "Finish Tune to my voice first" : p.demo.blocked }} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} spectrum={p.spectrum} source="Voice" graph={p.graph} onGraph={p.onGraph} onAnalysing={p.onAnalysing} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
+      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} demo={{ ...p.demo, blocked: settingUp ? "Finish Tune to my voice first" : p.demo.blocked }} morphKey={`mic|${p.mic.presetName.replace(/ \(edited\)$/, "")}`} onBrowsePresets={p.onBrowsePresets} presets={p.presets} spectrum={p.spectrum} source="Voice" graph={p.graph} onGraph={p.onGraph} onAnalysing={p.onAnalysing} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
 
       <SliderStrip title="Mic volume" info="Use this, not Windows' slider." value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatMicVolume} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
       <SliderStrip

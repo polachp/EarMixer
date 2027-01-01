@@ -29,7 +29,7 @@ export function EarTest(p: {
   onBack(): void;
   /** The channel a saved result would go on, and what it has now. */
   channel: { label: string; preset: string } | null;
-  /** Open that channel's preset menu. */
+  /** Open that channel's presets. */
   onPresets(): void;
 }) {
   const [test, setTest] = useState<ReturnType<typeof startEar> | null>(null);

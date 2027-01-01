@@ -1262,3 +1262,18 @@ Everything a person or a tool sees has the new name, `EarMixer.exe` and `%LOCALA
 Kept: the `freeseries` crate, CLI and package names and the `localStorage` key, which nobody sees and a rename would need another migration for.
 
 Checked: the copying in a Rust test on temporary folders (held file, second start, FreeSeries beside EarShotMixer), old device names and settings files in `npm run check`, the device names as a dry run of `setup.ps1` on this PC, that the installer builds, and journeys on the mock backend. **Not checked:** the installer run over a real EarShotMixer, the first start of the installed app with real settings, the logon task, an agent connected before.
+
+## Favourite presets as buttons, the rest in a library (issue #197, 2027-01-01)
+
+The owner chose variant C of three: the favourites as buttons above the graph of each channel and of the mic EQ, everything else behind "All presets" (`parts/PresetPicker.tsx`).
+
+- **Favourites** are names per channel (`favourites` in `store.ts`, with the key "mic" for the mic's). Settings without them get the starting ones at the load (`startFavourites`), nothing else in them changes. A rename and a deletion take the star along. A built-in preset keeps its star while it is deleted, so "Restore built-in presets" brings it back as it was.
+- **The library** has what the old menu had. Rules, blind test and import are folded; the row's three icons are behind one button.
+- **A Mixer strip** lists the favourites, and "All presets" turns that list into the library.
+- **Names:** a built-in preset goes without the channel's name in its own channel (`nameIn`), unless a preset of the user's has that short name. Settings, rules, Devices and agents have the full name.
+- The previous and next preset shortcuts still go through all presets. The quick controls never had presets.
+- A preset an agent saves from bands alone belongs to no channel, so it gets no star.
+
+With the seven Game favourites the bar takes two lines at 1040x700, and the channel's page then scrolls by about 50 px to the end of the compressor.
+
+Checked: the starting favourites, old settings, export and import in `npm run check`, and the journeys on the mock backend. **Not checked:** the installed app and its WebView2, real settings, a screen reader.

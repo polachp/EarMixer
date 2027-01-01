@@ -1278,6 +1278,7 @@ import { followNames, leaveHeld, leavePreset, relabel as relabelled, renamed as 
   };
   const after = followNames(links, toName("Mine", "Yours"));
   is(JSON.stringify(after), JSON.stringify(links).replace(/"Mine( \(edited\))?"/g, '"Yours$1"'), "every link follows, a longer name that starts the same stays");
+  is(followNames({ ...links, favourites: { main: ["Flat", "Mine"], chat: ["Mine 2"], mic: ["Mine"] } }, toName("Mine", "Yours")).favourites, { main: ["Flat", "Yours"], chat: ["Mine 2"], mic: ["Mine"] }, "the star too; the mic's presets are others");
   is(followApps(after.channels, after.held, ["g.exe"], after.appPresets, () => "main", (name) => ({ name, preset: curve })), null, "an open game notices nothing");
 
   const next = { name: "Next", preset: FLAT, compressor: DEFAULT_COMPRESSOR };
@@ -1397,7 +1398,7 @@ import type { Saved } from "./store.ts";
   if (JSON.stringify(importSettings(file({ lowTold: ["G535"], batteryAlerts: undefined })).lowTold) !== '{"G535":20}') throw new Error("settings from before issue #82 keep who was warned");
   const refused = ["", "{", "null", "[]", "{}", '{"app":"EarMixer"}', '{"app":"EarMixer","settings":[]}', text.replace("EarMixer", "Other"),
     file({ library: [{ name: "x" }] }), file({ library: [{ name: "x", preset: curve, compressor: { on: true } }] }), file({ held: { main: [{ app: "cs2", preset: "Night", before: { presetName: "Flat", preset: curve, compressor: "x" } }] } }), file({ library: [{ name: "x", preset: { preampDb: 0, bands: [{ kind: "peak" }] } }] }), file({ outputs: [{ id: 1 }] }), file({ outputs: [{ id: "a", name: "A", correction: {} }] }),
-    file({ channels: { main: { presetName: "Flat", preset: {} } } }), file({ held: { main: [{}] } }), file({ balance: "0" }), file({ outputFader: { volume: "1", muted: false } }), file({ appPresets: { cs2: 1 } }), file({ mic: { list: "x" } }), file({ mic: { library: [{ name: "x" }] } }), file({ batteryAlerts: { G535: 20 } }), file({ lowTold: { G535: "20" } })];
+    file({ channels: { main: { presetName: "Flat", preset: {} } } }), file({ held: { main: [{}] } }), file({ balance: "0" }), file({ outputFader: { volume: "1", muted: false } }), file({ appPresets: { cs2: 1 } }), file({ mic: { list: "x" } }), file({ mic: { library: [{ name: "x" }] } }), file({ batteryAlerts: { G535: 20 } }), file({ lowTold: { G535: "20" } }), file({ favourites: { main: [1] } }), file({ favourites: { main: "Flat" } })];
   for (const bad of refused) {
     let took = true;
     try { importSettings(bad); } catch { took = false; }
@@ -1405,6 +1406,31 @@ import type { Saved } from "./store.ts";
   }
 }
 console.log("settings file ok");
+
+// Issue #197: the stars that settings from before it get, those they keep, and a built-in preset's name in its own channel.
+import { nameIn } from "./store.ts";
+{
+  const is = (got: unknown, want: unknown, what: string) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+  const curve = { preampDb: 0, bands: [{ kind: "peak" as const, fc: 1000, gainDb: 3, q: 1 }] };
+  const named = (...names: string[]) => names.map((name) => ({ name, preset: curve }));
+  const settings = {
+    library: named("Loaded", "For a game", "For a call", "On speakers", "Under a game", "Unused"),
+    channels: { main: { volume: 1, muted: false, presetName: "Loaded (edited)", preset: curve } },
+    held: { main: [{ app: "g", preset: "For a game", before: { presetName: "Under a game", preset: curve } }] },
+    outputs: [{ id: "a", name: "A", presets: { media: "On speakers", chat: "Game PUBG" } }],
+    appPresets: { g: "For a game", d: "For a call" }, assignments: { d: "chat" },
+    mic: { presetName: "Voice", eq: curve, library: named("Voice", "Other") },
+  };
+  const file = (more: object) => importSettings(JSON.stringify({ app: "EarMixer", settings: { ...settings, ...more } }));
+  const { favourites, ...rest } = file({});
+  const meant = (word: string) => BUILTIN.map((n) => n.name).filter((n) => n.startsWith(word));
+  is(favourites, { main: [...meant("Game "), "Flat", "Loaded", "For a game", "Under a game"], media: [...meant("Media "), "Flat", "On speakers"], chat: [...meant("Chat "), "Flat", "For a call"], mic: [...MIC_BUILTIN.map((n) => n.name), "Flat", "Voice"] }, "the stars to begin with");
+  is([rest.library, rest.outputs, rest.appPresets, rest.channels.main.presetName], [settings.library, settings.outputs, settings.appPresets, "Loaded (edited)"], "nothing else changes");
+  is(file({ favourites: { main: [], chat: ["Unused"] } }).favourites, { ...favourites, main: [], chat: ["Unused"] }, "chosen stars stay as they are, none included");
+  is(["Game Footsteps", "Game Footsteps (edited)", "Media Late night", "Game night", "Flat"].map((n) => nameIn("main", n, [])), ["Footsteps", "Footsteps (edited)", "Media Late night", "Game night", "Flat"], "only a built-in preset of this channel loses the channel's name");
+  is([nameIn("chat", "Game Footsteps", []), nameIn("main", "Game Footsteps", named("Footsteps"))], ["Game Footsteps", "Game Footsteps"], "elsewhere, and beside one's own of that name, it stays whole");
+}
+console.log("favourites ok");
 
 // Issue #169: which built-in presets were deleted. It survives a restart and a settings file, older settings have none, and the names stay taken.
 {

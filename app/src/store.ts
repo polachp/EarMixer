@@ -1,6 +1,6 @@
 import type { Compressor, LearnedRule, MicPitch, Preset } from "./api";
 import type { AgentUse } from "./agent.ts";
-import { BUILTIN, MERGED, OLD_FOOTSTEPS, RENAMED } from "./builtin.ts";
+import { BUILTIN, MERGED, MIC_BUILTIN, OLD_FOOTSTEPS, RENAMED } from "./builtin.ts";
 import { homeOf, isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
 import type { DeviceIcon } from "./deviceicons.ts";
@@ -181,6 +181,8 @@ export interface Saved {
   library: NamedPreset[];
   /** The names of the channels' built-in presets that were deleted. Names, so one that a later version adds shows up. They stay reserved (`reservedName`). */
   deleted: string[];
+  /** The presets with a star, by channel key and "mic": the buttons above the graph. Read with the presets there are: a deleted built-in one keeps its star for when it is restored. */
+  favourites: Record<string, string[]>;
   /** Which channel an app belongs on, by app name. Apps on the main channel aren't listed: that is where everything plays anyway. */
   assignments: Record<string, string>;
   /** A preset per app name, loaded into the app's channel while the app is open. */
@@ -232,7 +234,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], deleted: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", agentChosen: "claude-code", agentUsed: { at: 0, client: "" }, mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [], deleted: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], deleted: [], favourites: {}, assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", agentChosen: "claude-code", agentUsed: { at: 0, client: "" }, mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [], deleted: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -280,6 +282,34 @@ export const reservedName = (name: string, builtin = BUILTIN) => / \(edited\)$/.
 /** The preset with this name. A name that a built-in one had in an earlier version finds the one it is now. */
 export const findNamed = (presets: NamedPreset[], name: string): NamedPreset | null =>
   presets.find((n) => n.name === name) ?? presets.find((n) => n.name === (RENAMED.get(name) ?? MERGED.get(name))) ?? null;
+
+/** The first word of the built-in presets meant for each channel. */
+const MEANT_FOR: Record<string, string> = { main: "Game", media: "Media", chat: "Chat" };
+/** Whether a built-in preset is meant for this channel. The mic has a list of its own, so all of it is. */
+export const isMeantFor = (key: string, name: string) => key === "mic" || name.startsWith(`${MEANT_FOR[key]} `);
+/** A preset's name as its own channel shows it: a built-in one without the channel's name, unless a preset of the user's is called that. */
+export function nameIn(key: string, name: string, library: NamedPreset[]): string {
+  if (key === "mic" || !isMeantFor(key, name) || !BUILTIN.some((n) => n.name === baseName(name))) return name;
+  const short = name.slice(MEANT_FOR[key].length + 1);
+  return library.some((n) => n.name === baseName(short)) ? name : short;
+}
+
+/** Settings from before issue #197 get the stars to begin with: the channel's built-in presets, Flat, and a preset of one's own that is loaded there or that a rule loads there. */
+export function startFavourites(saved: Saved): Saved {
+  const own = (library: NamedPreset[], used: (string | undefined)[]) => library.map((n) => n.name).filter((name) => used.some((u) => u && baseName(u) === name));
+  const channel = (key: string) => [
+    ...BUILTIN.map((n) => n.name).filter((name) => isMeantFor(key, name)),
+    "Flat",
+    ...own(saved.library, [
+      saved.channels[key]?.presetName,
+      ...(saved.held[key] ?? []).map((h) => h.before.presetName),
+      ...[...saved.outputs, ...saved.removed].map((o) => o.presets?.[key]),
+      ...Object.entries(saved.appPresets).filter(([app]) => (saved.assignments[app] ?? "main") === key).map(([, name]) => name),
+    ]),
+  ];
+  const mic = [...MIC_BUILTIN.map((n) => n.name), "Flat", ...own(saved.mic.library, [saved.mic.presetName])];
+  return { ...saved, favourites: { main: channel("main"), media: channel("media"), chat: channel("chat"), mic, ...saved.favourites } };
+}
 
 /** `name`, or "name 2", "name 3" when it is taken. */
 export function freeName(library: NamedPreset[], name: string, builtin = BUILTIN): string {
@@ -590,8 +620,8 @@ export function dropRetired<T extends Record<string, any>>(raw: T): T {
 const same = (a: any, b: any): boolean =>
   a === b || (!!a && !!b && typeof a === "object" && typeof b === "object" && Object.keys({ ...a, ...b }).every((key) => same(a[key], b[key])));
 
-type PresetLinks = Pick<Saved, "channels" | "held" | "outputs" | "removed" | "appPresets">;
-/** Everything that names a channel preset, with the names as `nameNow` has them: what is loaded, what waits, what open apps go back to, and the rules. */
+type PresetLinks = Pick<Saved, "channels" | "held" | "outputs" | "removed" | "appPresets"> & Partial<Pick<Saved, "favourites">>;
+/** Everything that names a channel preset, with the names as `nameNow` has them: what is loaded, what waits, what open apps go back to, the rules and the stars (not the mic's: its presets are others). */
 export function followNames(links: PresetLinks, nameNow: (name: string) => string, sound = <S extends Sound>(s: S): S => ({ ...s, presetName: nameNow(s.presetName) })): PresetLinks {
   const rename = (rules: Record<string, string>) => Object.fromEntries(Object.entries(rules).map(([key, name]) => [key, nameNow(name)]));
   const outputs = (list: SavedOutput[]) => list.map((o) => (o.presets ? { ...o, presets: rename(o.presets) } : o));
@@ -601,6 +631,7 @@ export function followNames(links: PresetLinks, nameNow: (name: string) => strin
     outputs: outputs(links.outputs),
     removed: outputs(links.removed),
     appPresets: rename(links.appPresets),
+    ...(links.favourites && { favourites: Object.fromEntries(Object.entries(links.favourites).map(([key, names]) => [key, key === "mic" ? names : names.map(nameNow)])) }),
   };
 }
 /** For `followNames`: one preset renamed, "(edited)" kept. */
@@ -680,7 +711,7 @@ export function mergeBuiltins<T extends PresetLinks & Pick<Saved, "library" | "d
   };
   const lost = [...MERGED.keys()].filter((name) => nameNow(name) === name && heir(name));
   const kept = (outputs: SavedOutput[]) => lost.reduce(dropRules, outputs);
-  const links = followNames({ channels: {}, held: saved.held, outputs: kept(saved.outputs), removed: kept(saved.removed), appPresets: Object.fromEntries(Object.entries(saved.appPresets).filter(([, name]) => !lost.includes(name))) }, nameNow, sound);
+  const links = followNames({ channels: {}, held: saved.held, outputs: kept(saved.outputs), removed: kept(saved.removed), appPresets: Object.fromEntries(Object.entries(saved.appPresets).filter(([, name]) => !lost.includes(name))), favourites: saved.favourites }, nameNow, sound);
   return { ...saved, ...links, channels: Object.fromEntries(Object.entries(saved.channels).map(([key, c]) => [key, channel(c)])), deleted };
 }
 
@@ -719,7 +750,7 @@ function current(stored: Record<string, any>): Saved {
   const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
   // Before issue #82 there was only the 20 % level, and a list of names.
   if (Array.isArray(raw.lowTold)) raw.lowTold = Object.fromEntries(raw.lowTold.map((name) => [name, 20]));
-  return correctionsHome(mergeBuiltins(meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] }))));
+  return startFavourites(correctionsHome(mergeBuiltins(meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] })))));
 }
 
 /** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, which agent it is set up for and who used it last, whether it may look for new versions online, and where unreadable settings were put. */
@@ -761,6 +792,7 @@ export function importSettings(text: string): Saved {
     all([...Object.values(next.channels), ...next.library, ...Object.values(next.held).flat().map((h) => h.before), ...Object.values(next.channels).flatMap((c) => c.drafts ?? [])].flatMap((s) => [s.compressor, (s as Sound).compressorWas]), DEFAULT_COMPRESSOR) &&
     all(next.batteryAlerts, [0]) &&
     all(next.lowTold, 0) &&
+    all(next.favourites, [""]) &&
     all(next.assignments, "") &&
     all(next.appPresets, "");
   if (!fine) throw new Error("damaged settings");
@@ -824,7 +856,7 @@ export function localSettings(key = "freeseries"): SettingsStore {
         // Unreadable settings start fresh rather than block the app, but the first save must not be the end of them.
         const unreadable = setAside(key);
         readOnly = !unreadable.copied;
-        return { ...EMPTY, unreadable };
+        return startFavourites({ ...EMPTY, unreadable });
       }
     },
     save: (saved) => {

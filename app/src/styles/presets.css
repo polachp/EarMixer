@@ -1,4 +1,4 @@
-/* The unsaved changes to a preset, left of its picker. */
+/* The unsaved changes to the preset that is loaded. */
 .unsaved {
   flex: none;
   display: flex;
@@ -37,7 +37,7 @@
   color: var(--amber);
 }
 
-/* A short toolbar leaves the room to the preset's name. The tooltips say the rest, and "unsaved" is still read out. */
+/* A short toolbar leaves the room to the title. The tooltips say the rest, and "unsaved" is still read out. */
 @media (max-width: 1240px) {
   .toolbar-scope {
     display: none;
@@ -55,7 +55,37 @@
   }
 }
 
-/* The preset picker in the channel toolbar. */
+/* The favourite presets, above the graph. */
+.preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+
+.preset-bar .button {
+  height: 30px;
+  padding: 0 12px;
+}
+
+.preset-pick {
+  gap: 0;
+  max-width: 260px;
+}
+
+.preset-pick > span:not(.visually-hidden) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-pick[aria-pressed="true"],
+.preset-pick[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
 
 .picker-anchor {
   position: relative;
@@ -84,25 +114,9 @@
   justify-content: flex-end;
 }
 
-/* From the trigger's right edge: a short name leaves no room to the right of its left one. */
-.toolbar .popover {
-  right: 0;
-  left: auto;
-}
-
-/* On the window, not in the strip: a strip is narrower than the menu and cuts off what hangs out of it. */
-.picker-anchor.is-strip .popover {
+/* On the window: the strip and the page it hangs from cut off what reaches out of them. */
+.popover.preset-popover {
   position: fixed;
-}
-
-.preset-trigger {
-  max-width: min(340px, 100%);
-  padding: 0 10px 0 12px;
-}
-
-.preset-trigger-label {
-  font-size: 12px;
-  color: var(--faint);
 }
 
 .preset-trigger-name {
@@ -135,11 +149,6 @@
   margin: 4px 0 -2px;
 }
 
-.popover h3 .link {
-  margin-left: auto;
-}
-
-
 /* One left edge: a row's highlight reaches past it, its text stays on it. */
 .preset-list {
   list-style: none;
@@ -165,8 +174,8 @@
   text-align: left;
 }
 
-.preset-item .preset-row {
-  padding-right: 66px; /* the two icons of a built-in one; the details above each other line up */
+.preset-item:has(.preset-actions) .preset-row {
+  padding-right: 66px; /* the star and the menu */
 }
 
 .preset-item:hover .preset-row,
@@ -206,18 +215,11 @@
   font-weight: 600;
 }
 
-/* On the row that is loaded, under the mouse or has the focus. Only see-through elsewhere, so that Tab gets there. */
 .preset-actions {
   position: absolute;
   inset: 0 3px 0 auto;
   display: flex;
   align-items: center;
-  opacity: 0;
-}
-
-.preset-item:is(:hover, :focus-within) .preset-actions,
-.is-current + .preset-actions {
-  opacity: 1;
 }
 
 .preset-actions .icon-button:hover:not(:disabled) {
@@ -230,16 +232,26 @@
   stroke-linejoin: round;
 }
 
-/* The third icon needs the room of the detail, which is still read out. */
-.preset-item.is-own:is(:hover, :focus-within) .preset-row,
-.is-own .preset-row.is-current {
-  padding-right: 95px;
+.preset-star[aria-pressed="true"] svg {
+  fill: var(--ink);
+  stroke: var(--ink);
 }
 
-.preset-item.is-own:is(:hover, :focus-within) .row-detail,
-.is-own .is-current .row-detail {
+.preset-more svg {
+  stroke-width: 2.5;
+}
+
+/* What a row's menu button opens, under it. */
+.row-menu {
   position: absolute;
-  clip-path: inset(50%);
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  min-width: 120px;
+}
+
+.row-menu button {
+  padding: 0 10px;
 }
 
 .preset-name {
@@ -291,6 +303,13 @@
   width: 8px;
   font-size: 16px;
   color: var(--dim);
+}
+
+.preset-tidy {
+  display: flex;
+  gap: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-2);
 }
 
 .popover-actions {

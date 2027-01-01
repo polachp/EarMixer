@@ -27,11 +27,11 @@
   padding-inline: 28px;
 }
 
-/* A channel's page. The first row is the graph with the 82 px of its Live bar and legend: it takes the height the rest
+/* A channel's page. The second row, under the favourite presets, is the graph with the 82 px of its Live bar and legend: it takes the height the rest
    leaves it, never under 200 px (below that the page scrolls) and never over 360 px (720 : 360 is 2 : 1). */
 .main > .eq {
   display: grid;
-  grid-template: minmax(282px, 442px) / minmax(0, 720px);
+  grid-template: auto minmax(282px, 442px) / minmax(0, 720px);
   grid-auto-rows: auto;
   align-content: start;
   overflow-y: auto;
