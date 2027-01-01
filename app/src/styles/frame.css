@@ -1,0 +1,376 @@
+/* Frame */
+
+.window {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  /* Without an explicit row the implicit one is `auto`: it grows with a long page instead of
+     letting the page scroll, and the window clips whatever is below the fold. */
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+.sidebar {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 18px;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 56px; /* the toolbar's */
+  margin-bottom: 8px;
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.brand img {
+  width: 28px;
+  height: 28px;
+}
+
+.brand span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand small {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgb(255 176 32 / 0.15);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.nav-primary {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.nav-secondary {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 10px;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  margin: 0 10px;
+  padding: 0 12px;
+  border-radius: var(--r-control);
+  text-align: left;
+  color: var(--dim);
+  transition: color 0.15s, background 0.15s;
+}
+
+.nav:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.nav[aria-current] {
+  color: var(--ink);
+  background: var(--raise);
+}
+
+.nav-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 -3px; /* centred over the 10px colour squares of the channels */
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav-label {
+  flex: none;
+}
+
+.nav small {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.nav-rule {
+  height: 1px;
+  margin: 10px 22px;
+  background: var(--line);
+}
+
+/* A status block: the state and device name (a button that opens the page), then a row of device icons. */
+.status-block {
+  position: relative;
+  margin: 0 10px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.status {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+}
+
+.status b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.status .status-device {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status small {
+  font-size: 11px;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.status-alert small {
+  color: var(--amber);
+}
+
+/* A headset's battery (BatteryChip). White, not green: green is the device in use. */
+.battery {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.battery svg {
+  flex: none;
+  width: 20px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.battery rect,
+.battery-bolt {
+  fill: currentColor;
+  stroke: none;
+}
+
+.battery.is-low {
+  color: var(--amber);
+}
+
+.battery.is-off {
+  color: var(--dim);
+}
+
+.status .cap {
+  display: flex;
+  gap: 6px;
+  margin-right: -8px; /* "Playing on" and "Charging" fit side by side */
+  white-space: nowrap;
+}
+
+/* Beside a longer heading the word wraps onto a second line that is cut off, and the mark stays. */
+.status .cap .battery {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 4px;
+  height: 16px;
+  line-height: 16px;
+  margin-left: auto;
+  overflow: hidden;
+}
+
+.status .cap .battery svg {
+  height: 16px;
+}
+
+.status-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.status-dot.is-running {
+  background: var(--green);
+}
+
+.status-dot.is-offline {
+  background: var(--red);
+}
+
+.nav .status-dot {
+  margin-left: auto;
+}
+
+.status-dot.is-update,
+.status-dot.is-bypassed {
+  background: var(--amber);
+}
+
+.status-dot.is-reconnecting {
+  background: var(--amber);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.main {
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The notice about unreadable settings, above whichever page is open. */
+.main:has(> .notice) {
+  grid-template-rows: 56px auto minmax(0, 1fr);
+}
+
+.main > .notice {
+  margin: 16px 28px 0;
+}
+
+/* Pages never widen the window: what doesn't fit scrolls inside its own box. */
+.main > * {
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbar-title {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar-eq {
+  flex: none;
+  gap: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Undo and Redo: icon buttons, 32px square. */
+.undo-redo {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+.undo-redo .button {
+  width: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.undo-redo svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toolbar-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.window-controls {
+  display: flex;
+  align-self: stretch;
+  /* In a wide window the toolbar's controls end where the centred 720 px column does: half the toolbar (its 28 px padding
+     isn't in 100%) less half the column, the 16 px gap and these three buttons (138 px). */
+  margin-left: max(0px, calc(50% + 14px - 360px - 16px - 138px));
+}
+
+.window-controls button {
+  width: 46px;
+  display: grid;
+  place-items: center;
+}
+
+.window-controls svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1;
+}
+
+.window-controls button:hover {
+  background: var(--raise);
+}
+
+.window-controls button.is-close:hover {
+  background: #c42b1c;
+}
+
+.window-controls button:hover svg {
+  stroke: #fff;
+}

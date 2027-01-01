@@ -22,7 +22,21 @@ import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, U
 import { DEMOS, demoSamples } from "./demos";
 import { levelMatch, skippedText } from "./eqmath";
 import { checkedToday, isNewer } from "./updates";
-import { BatteryChip, BlindTest, DemoRow, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PluginsTitle, PresetPicker, Settings, Setup, StatusBlock, UndoRedo, Unsaved, channelColor } from "./views";
+import { BlindTest } from "./pages/BlindTest";
+import { Devices } from "./pages/Devices";
+import { EarTest } from "./pages/EarTest";
+import { Log } from "./pages/Log";
+import { Mic } from "./pages/Mic";
+import { Mixer } from "./pages/Mixer";
+import { Plugins, PluginsTitle } from "./pages/Plugins";
+import { Settings } from "./pages/Settings";
+import { Setup } from "./pages/Setup";
+import { BatteryChip } from "./parts/DeviceIcon";
+import { Equalizer } from "./parts/Equalizer";
+import { PresetPicker, UndoRedo, Unsaved } from "./parts/PresetPicker";
+import { StatusBlock } from "./parts/StatusBlock";
+import { channelColor } from "./parts/common";
+import { DemoRow } from "./parts/effects";
 
 /** Game and Media on the headset display: "GAME + MEDIA" is 96 px in its bold 13 px, beside "CHAT" (35 px) on 124 px it would overlap (measured in Chromium, 2026-12-24). */
 const DISPLAY_LEFT = "Rest";

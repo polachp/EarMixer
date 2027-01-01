@@ -1,0 +1,579 @@
+/* Channel page: the curve, then its bands as a table. */
+
+.eq {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px 28px 18px;
+}
+
+.eq-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+
+.eq-stage > .graph,
+.eq-stage > .graph-empty {
+  grid-area: 2 / 1;
+}
+
+/* Above the graph: the live spectrum's controls. Below it: what each line is, a click hides it. */
+.graph-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.graph-live label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.graph-live .segmented button {
+  height: 24px;
+}
+
+.graph-live .button {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.graph-live .button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  padding: 3px 6px;
+  border-top: 1px solid var(--line);
+}
+
+.graph-legend button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.graph-legend button:hover {
+  background: var(--raise);
+  color: var(--ink);
+}
+
+.graph-legend button[aria-pressed="false"] {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+
+.graph-legend svg {
+  width: 22px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.graph-legend .legend-area {
+  fill: currentColor;
+  stroke: none;
+  opacity: 0.5;
+}
+
+.graph-legend [aria-pressed="false"] svg {
+  opacity: 0.4;
+}
+
+/* The graph and its footer are one card; the table opens inside it. */
+.eq-card {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.graph {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.eq-foot {
+  position: relative;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Like the compressor's Advanced; the summary's row is as tall as the Undo beside it. */
+.fold.eq-advanced {
+  padding: 0;
+  border-top: 0;
+  scroll-margin-bottom: 12px; /* opened, it comes into view with the card's edge, not half a pixel short of it */
+}
+
+.eq-advanced summary {
+  line-height: 48px;
+  padding: 0 150px 0 14px; /* clear of the "i" and Undo */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eq-preamp {
+  margin-left: 12px;
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.eq-foot-actions {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.eq-info li {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.eq-info b {
+  font-weight: 500;
+}
+
+.eq-info span {
+  color: var(--dim);
+}
+
+.graph.is-morphing {
+  pointer-events: none;
+}
+
+/* A flat curve: one line in the corner, so the graph stays the thing to click. */
+.graph-empty {
+  position: relative; /* above the graph, which is positioned and shares the cell */
+  place-self: start end;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 10px 12px;
+  padding: 4px 10px;
+  border-radius: var(--r-control);
+  background: var(--surface);
+  pointer-events: none;
+}
+
+.graph-empty .link {
+  pointer-events: auto;
+}
+
+.graph svg,
+.analyser {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.analyser {
+  pointer-events: none;
+}
+
+.graph.is-bypassed .analyser {
+  opacity: 0.5;
+}
+
+.grid {
+  stroke: rgb(237 237 238 / 0.035);
+  shape-rendering: crispEdges;
+}
+
+.grid-major {
+  stroke: rgb(237 237 238 / 0.08);
+}
+
+.grid-zero {
+  stroke: rgb(237 237 238 / 0.22);
+}
+
+.tick {
+  fill: var(--faint);
+  font-size: 11px;
+}
+
+.curve-base {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.curve-body {
+  fill: color-mix(in srgb, var(--accent-channel, var(--ink)) 4.5%, transparent);
+  pointer-events: none;
+}
+
+.curve {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-opacity: 0.8;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* The live sound comes first, the curve steps back. */
+.graph.is-live .curve {
+  stroke-width: 1.25;
+  stroke-opacity: 0.6;
+}
+
+.band-fill {
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.handle {
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+}
+
+.handle:active {
+  cursor: grabbing;
+}
+
+.handle-hit {
+  fill: transparent;
+}
+
+.handle-ring {
+  rx: 6px;
+  fill: currentColor;
+  fill-opacity: 0.18;
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.handle:focus-visible .handle-ring,
+.handle.is-selected .handle-ring {
+  opacity: 1;
+}
+
+.handle-dot {
+  rx: 3px;
+  fill: var(--surface);
+  stroke: var(--dim);
+  stroke-width: 1.25;
+}
+
+.handle:hover .handle-dot {
+  stroke: currentColor;
+}
+
+.handle.is-selected .handle-dot {
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.graph.is-bypassed .curve {
+  stroke: var(--faint);
+  stroke-dasharray: 4 4;
+}
+
+.graph.is-bypassed .band-fill {
+  opacity: 0.05;
+}
+
+.graph.is-bypassed .curve-body,
+.graph.is-bypassed .handle {
+  opacity: 0.3;
+}
+
+/* The values of the band in hand, right where the eyes already are. */
+.readout {
+  position: absolute;
+  translate: -50% calc(-100% - 20px);
+  display: flex;
+  gap: 12px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-control);
+  background: var(--raise);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.readout.is-below {
+  translate: -50% 20px;
+}
+
+.readout b {
+  font-weight: 600;
+  color: var(--accent-channel, var(--ink));
+}
+
+.readout span + span {
+  color: var(--dim);
+}
+
+/* A point's right-click menu. Fixed on the body; EqGraph places it inside the window. */
+.graph-menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  min-width: 150px;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-panel);
+  background: #1a1b1e;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.55);
+  font-size: 13px;
+}
+
+.graph-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px 0 28px;
+  border-radius: var(--r-control);
+  color: var(--dim);
+  text-align: left;
+}
+
+.graph-menu button:hover,
+.graph-menu button:focus-visible {
+  background: var(--raise);
+  color: var(--ink);
+  outline: none;
+}
+
+.graph-menu [aria-checked="true"] {
+  color: var(--ink);
+}
+
+.graph-menu [aria-checked="true"]::before {
+  content: "\2713";
+  margin-left: -18px;
+  width: 10px;
+}
+
+.graph-menu hr {
+  margin: 4px 2px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.eq-notice {
+  min-height: 44px;
+  padding: 8px 0;
+}
+
+.eq-level {
+  max-width: none;
+  line-height: 28px;
+}
+
+.bands {
+  display: flex;
+  min-width: 0; /* a flex item: without it ten bands widen the whole page instead of scrolling */
+  border-top: 1px solid var(--line);
+}
+
+.eq-advanced > .bands {
+  margin-top: 0;
+}
+
+/* Five bands, the most a starter preset has, fit beside the whole-curve controls even in the smallest window. */
+.bands-scroll {
+  position: relative; /* the columns' offsets are measured from here */
+  flex: 1;
+  min-width: 0;
+  padding: 2px 10px;
+  border-radius: var(--r-panel) 0 0 var(--r-panel);
+  overflow-x: auto;
+}
+
+.bands-side {
+  flex: none;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  width: 146px;
+  padding: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.bands-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.bands-scroll:not([hidden]) + .bands-side .bands-actions {
+  flex-direction: column;
+}
+
+.bands-actions .button {
+  padding: 0 12px;
+}
+
+.bands-preamp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.bands-preamp .cell {
+  width: 76px;
+  padding: 0 6px;
+}
+
+/* A flat curve has no columns: the whole-curve controls take the row. */
+.bands-scroll[hidden] + .bands-side {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  border-left: 0;
+}
+
+.bands table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bands th,
+.bands td {
+  height: 38px;
+  padding: 0 3px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+}
+
+.bands tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* The row names stay put while the bands scroll past them. */
+.bands th[scope="row"] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 42px;
+  padding-left: 0;
+  background: var(--surface);
+  box-shadow: -10px 0 0 var(--surface); /* the padding beside it, where the bands would show again */
+}
+
+.bands .bands-spacer {
+  width: 100%;
+  padding: 0;
+}
+
+.band-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.band-head .icon-button {
+  opacity: 0;
+}
+
+.bands th:hover .icon-button,
+.bands th.is-selected .icon-button,
+.band-head .icon-button:focus-visible {
+  opacity: 1;
+}
+
+.band-pick {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: var(--r-control);
+  text-align: left;
+  font-weight: 600;
+  color: var(--dim);
+}
+
+.band-pick:hover {
+  color: var(--ink);
+}
+
+.band-pick[aria-pressed="true"] {
+  color: var(--accent-channel, var(--ink));
+}
+
+.bands .is-selected .cell {
+  border-color: color-mix(in srgb, var(--accent-channel, var(--ink)) 45%, transparent);
+  color: var(--accent-channel, var(--ink));
+}
+
+/* After the column's colour, which would otherwise hide where the keyboard is. */
+.bands .cell:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+/* A value you can type into: a well, so it reads as a field and not as text. */
+.cell {
+  width: 100%;
+  min-width: 60px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background-color: var(--well);
+  cursor: text;
+}
+
+select.cell {
+  min-width: 80px;
+  max-width: none;
+  padding: 0 18px 0 6px;
+  background-color: var(--well);
+  background-position: right 3px center;
+  font-size: 12px;
+  cursor: default;
+}
+
+.cell:hover {
+  border-color: var(--line-3);
+}
+
+.cell:focus {
+  border-color: var(--ink);
+  outline: none;
+}
+
+.cell::-webkit-inner-spin-button {
+  display: none;
+}

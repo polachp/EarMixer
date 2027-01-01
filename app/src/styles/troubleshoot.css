@@ -1,0 +1,135 @@
+/* Troubleshoot: what was found, one card each. Amber edge: to fix. Without it: a question, or something that couldn't be read. */
+.mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--line-2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mark.is-ok {
+  background: var(--green);
+}
+
+.mark.is-ok svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--on-green);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark.is-bad {
+  background: var(--amber);
+  color: var(--ground);
+}
+
+.mark.is-now {
+  border: 3px solid var(--line-2);
+  border-top-color: var(--ink);
+  background: none;
+  animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.finding {
+  display: flex;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.finding.is-fix {
+  border-color: rgb(255 176 32 / 0.35);
+}
+
+.finding + .finding {
+  margin-top: 12px;
+}
+
+.finding + :is(.group, .actions) {
+  margin-top: 16px;
+}
+
+.finding > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.finding h3 {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.finding .notice {
+  margin-top: 12px;
+}
+
+.page h2:focus {
+  outline: none;
+}
+
+.check-voice {
+  width: 110px;
+}
+
+.symptoms > details + details {
+  border-top: 1px solid var(--line);
+}
+
+.symptoms summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.symptoms details[open] .chevron {
+  transform: rotate(180deg);
+}
+
+.symptoms details > ul {
+  max-width: 62ch;
+  padding: 0 0 14px 18px;
+  color: var(--dim);
+}
+
+.symptoms li + li {
+  margin-top: 6px;
+}
+
+/* One setting in a game: what, its value and where that comes from, then why. */
+.set {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: baseline;
+  padding: 12px 0;
+}
+
+.set-what,
+.set small {
+  color: var(--dim);
+}
+
+.set b {
+  font-weight: 600;
+}
+
+.set small {
+  grid-column: 2;
+  font-size: 12px;
+}

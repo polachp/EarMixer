@@ -2,7 +2,7 @@
 version: 1
 slug: "app-src-app-tsx"
 primary_target: "app/src/App.tsx"
-related_targets: ["app/src/views.tsx","app/src/styles.css","app/src/EqGraph.tsx"]
+related_targets: ["app/src/pages","app/src/parts","app/src/styles","app/src/EqGraph.tsx"]
 ---
 
 Scope: the whole EarShotMixer app window (all pages). Mode: Operate.

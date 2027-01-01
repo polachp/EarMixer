@@ -1,0 +1,131 @@
+/* Sleeve, softened: a dark ground, one hue per channel, the curve as the hero. Controls look like
+   controls: panels with a soft radius, filled buttons, fields with a well, rounded switches.
+   Type: 12 (labels), 13 (body), 15 (titles), 22 (live figures only); tabular figures everywhere. */
+:root {
+  --ground: #111214;
+  --rail: #0d0e10;
+  --surface: #17181b; /* panels: groups, the graph, mixer strips */
+  --raise: #1f2125; /* buttons, hover */
+  --well: #0c0d0f; /* inside fields */
+  --line: #26282c;
+  --line-2: #33363b;
+  --line-3: #4a4d53;
+  --ink: #ededee;
+  --dim: #a4a6ab;
+  --faint: #85878d;
+  --game: #ff6a3d;
+  --media: #3dd6ff;
+  --chat: #c3ff3d;
+  --mic: #b48cff; /* also in CHANNEL_COLORS (parts/common.tsx), which the components read */
+  --amber: #ffb020;
+  --red: #ff5a4f;
+  --green: #4ade80;
+  --on-green: #0b2614; /* text and marks on a green fill */
+  --r-control: 6px;
+  --r-panel: 10px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+::selection {
+  background: rgb(237 237 238 / 0.28);
+  color: #fff;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-3) transparent;
+}
+
+input {
+  caret-color: var(--ink);
+  accent-color: var(--ink);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(237 237 238 / 0.7);
+  outline-offset: 2px;
+}
+
+*[data-tauri-drag-region] {
+  app-region: drag;
+}
+
+/* `app-region: drag` covers everything inside the region too, and Windows then eats clicks on
+   those controls as window drags and double-click-to-maximise. Controls always opt out. */
+button,
+input,
+select,
+label,
+a,
+[role="radiogroup"],
+[role="tablist"],
+[role="dialog"],
+.info-tip {
+  app-region: no-drag;
+}
+
+/* A small label: column heads, side notes, states. */
+.cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dim);
+}
+
+.swatch {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--channel, var(--ink));
+}
+
+/* A channel that isn't set up yet: its colour as an outline only. */
+.swatch-empty {
+  background: none;
+  outline: 1.5px solid var(--channel);
+  outline-offset: -1.5px;
+}
+
+.cap.is-live {
+  color: var(--ink);
+}

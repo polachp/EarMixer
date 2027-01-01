@@ -1,0 +1,229 @@
+.strip-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.strip-foot output {
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 28px; /* Mute's height */
+  white-space: nowrap;
+}
+
+/* The value's width never counts: a second line, or Mute pushed aside, would move the strip under a fader being dragged. */
+.strip-level {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.strip-balance {
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.mute {
+  flex: none;
+  height: 28px;
+  padding: 0 6px; /* leaves "−80.0 dB" its room in the narrowest strip */
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-control);
+  background: var(--raise);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dim);
+}
+
+.mute:hover {
+  border-color: var(--line-3);
+  color: var(--ink);
+}
+
+.mute[aria-pressed="true"] {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--ground);
+}
+
+.strip-col.is-muted .strip-eq,
+.strip-col.is-muted .strip-apps,
+.strip-col.is-muted .strip-in,
+.strip-col.is-muted .strip-fader {
+  opacity: 0.4;
+}
+
+.console.is-bypassed .eq-thumb {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.console.is-bypassed .preset-trigger-name,
+.console.is-bypassed .strip-correction {
+  color: var(--faint);
+}
+
+.strip-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  border-style: dashed;
+  border-color: var(--line-2);
+  background: none;
+}
+
+/* Full width, so the longer "Waiting for Windows…" fits and nothing moves. */
+.strip-add .button {
+  width: 100%;
+  padding: 0 8px;
+}
+
+.strip-add .hint {
+  line-height: 1.5;
+}
+
+/* One step lighter than a channel: everything goes through it. */
+.strip-out {
+  --channel: var(--ink);
+  position: relative;
+  flex: 0 0 200px;
+  border-color: var(--line-3);
+  background: var(--raise);
+}
+
+/* The arrow from the channels, in the middle of the gap. */
+.strip-out::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  left: -26px;
+  width: 12px;
+  height: 12px;
+  border: solid var(--dim);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+.strip-out .strip-foot {
+  border-color: var(--line-2);
+}
+
+.strip-out .mute:not([aria-pressed="true"]) {
+  border-color: var(--line-3);
+  background: var(--line-2);
+}
+
+.strip-in {
+  list-style: none;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden auto;
+}
+
+.strip-in li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+}
+
+.strip-in li + li {
+  border-top: 1px solid var(--line-2);
+}
+
+.strip-in small {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.strip-in .is-off {
+  color: var(--dim);
+}
+
+/* The balance, one row: its name, then the two sides around a slider. Each side says how much quieter it is. */
+.crossfade {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.crossfade b {
+  width: 72px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* A fixed width, so the slider stays put while the words change. */
+.balance-side {
+  flex: none;
+  display: grid;
+  width: 104px;
+}
+
+.balance-side:last-child {
+  text-align: right;
+}
+
+.balance-side small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dim);
+}
+
+.balance-side .is-down {
+  color: var(--ink);
+}
+
+.balance-track {
+  position: relative;
+  flex: 1;
+  height: 24px;
+}
+
+.balance-track input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
+/* Beats the global track's input[type="range"]:not(.fader): the rail and the fill underneath are the track here. */
+.balance-track input[type="range"]:not(.fader)::-webkit-slider-runnable-track {
+  background: transparent;
+}
+
+/* The thumb's centre travels 8 px in from each end: the rail and the fill keep to that. */
+.balance-rail,
+.balance-fill {
+  position: absolute;
+  top: 10px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.balance-rail {
+  left: 8px;
+  right: 8px;
+  background: var(--line-2);
+}
+
+/* Longer than the thumb, so the middle shows above and below it. */
+.balance-mid {
+  position: absolute;
+  left: calc(50% - 1px);
+  top: -1px;
+  width: 2px;
+  height: 26px;
+  background: var(--ink);
+}

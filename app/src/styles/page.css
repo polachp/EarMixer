@@ -1,0 +1,185 @@
+/* Pages */
+
+.page {
+  overflow-y: auto;
+  padding: 24px 28px 40px;
+}
+
+.page > * {
+  max-width: 720px;
+}
+
+.page-wide > * {
+  max-width: 1040px;
+}
+
+.page h2 {
+  margin: 28px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.page h2:first-child {
+  margin-top: 0;
+}
+
+.page .hint {
+  margin-bottom: 12px;
+}
+
+/* A group of settings: one panel, rows divided inside it. */
+.group {
+  list-style: none;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.group > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 50px;
+  padding: 8px 0;
+}
+
+.row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-short {
+  min-height: 36px;
+  padding: 4px 0;
+}
+
+/* A setting's name and line may wrap; they are never cut. (Device names in a list still are.) */
+label.row > .row-title,
+li.row > .row-title:has(> :is(small, .copy-lines)) {
+  white-space: normal;
+}
+
+.row-title small {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* "Connect an AI agent": the hint after copying lies over the state line, whose height the row keeps. */
+.copy-lines {
+  display: grid;
+}
+
+.copy-lines > small {
+  grid-area: 1 / 1;
+}
+
+.copy-lines.is-copied > small:not([role="status"]) {
+  visibility: hidden;
+}
+
+/* "Copied" is shorter: the button stays, so the text beside it doesn't wrap anew. */
+.copy-button {
+  flex: none;
+  min-width: 128px;
+}
+
+/* The same width for every name, so the choice moves nothing. */
+.agent-choice {
+  flex: none;
+  width: 180px;
+}
+
+/* The item in use: a tick where the row starts. */
+.check {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-right: -4px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  visibility: hidden;
+}
+
+.row.is-current .check {
+  visibility: visible;
+}
+
+.row.is-current .row-title {
+  font-weight: 600;
+}
+
+.row-state {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.row-detail {
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.row-choice.is-disabled {
+  opacity: 0.35;
+}
+
+.row input[type="range"] {
+  width: 200px;
+}
+
+.row output {
+  min-width: 5.5em; /* "−300 cents" and "−13 dBFS": every value column the same width, so the sliders above each other line up */
+  text-align: right;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.actions-tight + .notice {
+  margin-top: 16px;
+}
+
+.actions-tight {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.actions-tight .hint {
+  margin: 0;
+}
+
+.actions-top {
+  margin: 0 0 14px;
+  justify-content: space-between;
+}
+
+.actions-top .hint {
+  margin: 0;
+}
+
+.actions-end {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.group-below,
+.hint-below,
+.page > .group + :is(.hint, .notice) {
+  margin-top: 12px;
+}

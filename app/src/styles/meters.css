@@ -1,0 +1,20 @@
+/* Mic: one column like Settings. The level meter takes a slider's place in its row, so they line up. */
+.level-meter {
+  flex: none;
+  display: grid;
+  gap: 2px;
+  width: 200px;
+}
+
+.notice-below {
+  margin-top: 10px;
+}
+
+.notice-above {
+  margin-bottom: 10px;
+}
+
+.meter-wide {
+  --channel: var(--mic);
+  height: 4px;
+}

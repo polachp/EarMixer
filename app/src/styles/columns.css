@@ -1,0 +1,44 @@
+/* A window wider than the column adds space on both sides, it doesn't stretch the content. The right side is 12 px short,
+   room for a scrollbar, so the column neither moves nor shrinks when one appears. */
+.main > .eq,
+.main > .page,
+.main > .console {
+  --column: 720px;
+  --side: calc((100% - var(--column)) / 2);
+  padding-left: max(var(--gutter, 28px), var(--side));
+  padding-right: max(var(--gutter, 28px), var(--side) - 12px);
+}
+
+.main > .page-wide {
+  --column: 1040px;
+}
+
+/* Three channels at their widest and the output: 3 x 250 + 200 and the gaps. */
+.main > .console {
+  --column: 1010px;
+}
+
+.console > * {
+  max-width: 1010px;
+}
+
+/* Centres its own panel. */
+.main > .blind {
+  padding-inline: 28px;
+}
+
+/* A channel's page. The first row is the graph with the 82 px of its Live bar and legend: it takes the height the rest
+   leaves it, never under 200 px (below that the page scrolls) and never over 360 px (720 : 360 is 2 : 1). */
+.main > .eq {
+  display: grid;
+  grid-template: minmax(282px, 442px) / minmax(0, 720px);
+  grid-auto-rows: auto;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.main > .eq > .eq-card {
+  grid-row: span 2;
+  display: grid;
+  grid-template-rows: subgrid;
+}

@@ -1,0 +1,31 @@
+/* Log */
+
+.log {
+  padding: 8px 16px;
+  user-select: text;
+}
+
+.group.log > li + li {
+  border-top: 0;
+}
+
+.log-line {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.log-line time {
+  color: var(--faint);
+}
+
+.log-line.is-warn span {
+  color: #ffd38a;
+}
+
+.log-line.is-error span {
+  color: #ff9a92;
+}

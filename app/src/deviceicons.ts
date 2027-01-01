@@ -1,5 +1,5 @@
 // An icon per output and microphone, picked in Devices and Mic and shown in the sidebar, where one
-// click switches to that device. Line art on a 16 x 16 grid, drawn with the stroke (styles.css).
+// click switches to that device. Line art on a 16 x 16 grid, drawn with the stroke (styles/device-icons.css).
 
 export type DeviceIcon = "headset" | "headphones" | "earbuds" | "speaker" | "speakers" | "soundbar" | "monitor" | "laptop" | "deskmic" | "studiomic" | "webcam" | "interface";
 

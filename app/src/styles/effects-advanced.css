@@ -1,0 +1,25 @@
+/* "Advanced" in Loudness equalization: Sensitivity, Ratio, Reaction and Recovery, closed until opened. Four side by side, 2 x 2 in a narrow window. */
+.effect-sliders-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 980px) {
+  .effect-sliders-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.effect-advanced {
+  margin: 0 14px;
+  padding: 8px 0 10px;
+  border-top-color: var(--line);
+  scroll-margin-bottom: 12px; /* as .eq-advanced */
+}
+
+.effect-advanced .effect-sliders {
+  padding: 0;
+  border-top: none;
+}
+
+.actions-lead {
+  margin: 0 0 12px;
+}

@@ -1238,3 +1238,12 @@ Checked on the mock backend, silent: `check.ps1` and the journeys (new: `fader-h
 - **All journeys** run on GitHub after a merge to main (`journeys.yml`), apart from the installer's build.
 
 Measured once on a PC under load from another program: the hook for a changed line in `views.tsx` 30 s, the 19 journeys of the Mixer page 76 s. On GitHub, in a trial run from a branch: 151 passed in 639 s. **Not checked:** the hook with real Rust builds (the choice of steps was tested with a stand-in for cargo), the upload of screenshots after a failed run.
+
+## The UI code and the styles split by page (issue #192, 2027-01-01)
+
+`views.tsx` and `styles.css` are gone. Code moved, nothing else changed: `app/src/pages/` has one file per page, `app/src/parts/` what several pages use, `app/src/styles/` the styles.
+
+- **The order of the styles** decides which rule wins, so each file is a piece of the old one and `main.tsx` imports them in the old order. A page whose rules stood in several places therefore has several files (the Mixer: `mixer`, `mixer-output`, `mixer-past-apps`; the Mic: `mic`, `voice-setup`, `mic-test`), and the rules for small windows stay together in `small-windows.css`.
+- **A channel's page** is `parts/Equalizer.tsx`, because the Mic page has the same editor.
+
+Checked: the built CSS is the same byte for byte, and every line of `views.tsx` is in the new files once. **Not checked:** the installed app and its WebView2.
