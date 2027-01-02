@@ -7,27 +7,20 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Sender};
 use std::time::Duration;
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+/// A file from before issue #202 also has the Output's own volume and is not used: until the page has put that into the
+/// Windows volume, it would play too loud.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Last {
     /// `None`: audio was stopped, or has never run.
     pub plan: Option<Plan>,
     pub bypass: bool,
     pub loud: bool,
-    /// The Output's volume, linear, 0 when it is muted. A file without it is not used: it would play a muted PC at full volume.
-    pub volume: f32,
-}
-
-impl Default for Last {
-    fn default() -> Self {
-        Last { plan: None, bypass: false, loud: false, volume: 1.0 }
-    }
 }
 
 impl Last {
-    /// The volume before the plan: nothing may open while it is still at full.
     pub fn play(self, engine: &Engine) {
         if self.plan.is_some() {
-            engine.dsp.set_volume(self.volume);
             engine.dsp.set_bypass(self.bypass);
             engine.dsp.set_loud(self.loud);
             engine.set_plan(self.plan);
@@ -73,9 +66,8 @@ impl Keeper {
             let mut last = written.clone();
             while let Ok(change) = rx.recv() {
                 change(&mut last);
-                // Stop and mute are written at once: a quit right after them must not leave a file that plays at the next start.
-                let silenced = |l: &Last| (l.plan.is_none() && written.plan.is_some()) || (l.volume == 0.0 && written.volume != 0.0);
-                while !silenced(&last) {
+                // Stop is written at once: a quit right after it must not leave a file that plays at the next start.
+                while last.plan.is_some() || written.plan.is_none() {
                     let Ok(change) = rx.recv_timeout(pause) else { break };
                     change(&mut last);
                 }
@@ -136,41 +128,37 @@ mod tests {
         assert_eq!(store.load(), Last { plan: plan(0.99), loud: true, ..Last::default() });
 
         let slow = Keeper::start(store.clone(), Duration::from_secs(3600));
-        slow.note(|l| l.plan = plan(0.5));
-        slow.note(|l| l.volume = 0.0);
-        written(&store, 3);
-        assert_eq!((store.load().plan, store.load().volume), (plan(0.5), 0.0), "mute, with what came before it");
-        slow.note(|l| l.volume = 0.8);
+        slow.note(|l| l.bypass = true);
         slow.note(|l| l.plan = None);
-        written(&store, 4);
-        assert_eq!(store.load().plan, None);
+        written(&store, 3);
+        assert_eq!((store.load().plan, store.load().bypass), (None, true), "stop, with what came before it");
     }
 
     /// Notes what the engine is set to at the moment the output opens.
     #[derive(Clone, Default)]
-    struct Opening(Arc<Mutex<Vec<(f32, bool, bool)>>>);
+    struct Opening(Arc<Mutex<Vec<(bool, bool)>>>);
     impl AudioBackend for Opening {
         type Session = ();
         fn outputs(&self) -> Result<Vec<DeviceInfo>, String> {
             Ok(vec![DeviceInfo { id: "headset".into(), name: "headset".into(), channels: 2, sample_rate: 48000, spatial: false }])
         }
         fn open(&self, _: &Mix, dsp: Arc<Dsp>, _: Box<dyn Fn() + Send + Sync>) -> Result<(), String> {
-            self.0.lock().unwrap().push((dsp.volume(), dsp.bypassed(), dsp.loud()));
+            self.0.lock().unwrap().push((dsp.bypassed(), dsp.loud()));
             Ok(())
         }
     }
 
     #[test]
-    fn a_muted_output_is_muted_before_anything_opens() {
+    fn the_switches_are_set_before_anything_opens() {
         let opening = Opening::default();
         let engine = Engine::start(opening.clone(), AlwaysOn);
-        Last { plan: plan(1.0), bypass: true, loud: true, volume: 0.0 }.play(&engine);
+        Last { plan: plan(1.0), bypass: true, loud: true }.play(&engine);
         let start = std::time::Instant::now();
         while engine.status() != (Status::Running { output: "headset".into() }) {
             assert!(start.elapsed() < Duration::from_secs(5), "never played");
             std::thread::yield_now();
         }
-        assert_eq!(*opening.0.lock().unwrap(), [(0.0, true, true)]);
+        assert_eq!(*opening.0.lock().unwrap(), [(true, true)]);
     }
 
     #[test]
@@ -178,15 +166,15 @@ mod tests {
         let file = std::env::temp_dir().join(format!("earmixer-resume-{}.json", std::process::id()));
         let store = FileStore(file.clone());
         assert_eq!(store.load(), Last::default(), "no file yet");
-        let last = Last { plan: plan(0.25), bypass: true, loud: true, volume: 0.36 };
+        let last = Last { plan: plan(0.25), bypass: true, loud: true };
         store.save(&last);
         store.save(&last); // over the old one
         assert_eq!(store.load(), last);
         std::fs::write(&file, "{\"plan\":{\"chan").unwrap();
         assert_eq!(store.load(), Last::default());
-        let without = serde_json::json!({ "plan": plan(1.0), "bypass": false, "loud": false });
-        std::fs::write(&file, without.to_string()).unwrap();
-        assert_eq!(store.load().plan, None, "no volume: nobody knows how loud it would be");
+        let before = serde_json::json!({ "plan": plan(1.0), "bypass": false, "loud": false, "volume": 0.25 });
+        std::fs::write(&file, before.to_string()).unwrap();
+        assert_eq!(store.load().plan, None, "the Output's old volume isn't in the Windows volume yet: it would play louder");
         std::fs::remove_file(&file).unwrap();
     }
 }

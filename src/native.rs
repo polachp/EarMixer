@@ -209,7 +209,7 @@ struct Capture {
     /// The channel device's own volume and mute in Windows. Loopback hands us the sound before
     /// Windows applies them, so muting "EarMixer Main" or turning it down did nothing until we did.
     windows_volume: Option<WindowsVolume>,
-    /// The gain last applied, ours and Windows' together, to ramp from on a change instead of clicking.
+    /// The gain last applied, ours and Windows' together (Main's is the whole mix's: `Dsp::volume`), to ramp from on a change instead of clicking.
     heard: f32,
 }
 
@@ -223,12 +223,36 @@ unsafe fn windows_gain(v: &IAudioEndpointVolume) -> Option<f32> {
 
 /// Windows calls this, on a thread of its own, when someone moves the slider or mutes.
 #[implement(IAudioEndpointVolumeCallback)]
-struct VolumeChanged(Arc<AtomicBool>);
+struct VolumeChanged(Box<dyn Fn() + Send + Sync>);
 
 impl IAudioEndpointVolumeCallback_Impl for VolumeChanged_Impl {
     fn OnNotify(&self, _: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> windows::core::Result<()> {
-        self.0.store(true, Relaxed);
+        (self.0)();
         Ok(())
+    }
+}
+
+/// Listens to one device's volume and mute until it is dropped.
+pub struct VolumeWatch {
+    endpoint: IAudioEndpointVolume,
+    callback: IAudioEndpointVolumeCallback,
+}
+
+// Both are free-threaded: made, and let go, on threads of the multithreaded apartment (`enumerator`).
+unsafe impl Send for VolumeWatch {}
+
+impl VolumeWatch {
+    /// `changed` runs on a thread of Windows' own, which must not be kept waiting.
+    pub(crate) fn start(endpoint: IAudioEndpointVolume, changed: impl Fn() + Send + Sync + 'static) -> windows::core::Result<VolumeWatch> {
+        let callback: IAudioEndpointVolumeCallback = VolumeChanged(Box::new(changed)).into();
+        unsafe { endpoint.RegisterControlChangeNotify(&callback)? };
+        Ok(VolumeWatch { endpoint, callback })
+    }
+}
+
+impl Drop for VolumeWatch {
+    fn drop(&mut self) {
+        let _ = unsafe { self.endpoint.UnregisterControlChangeNotify(&self.callback) };
     }
 }
 
@@ -255,37 +279,25 @@ impl Followed {
 struct WindowsVolume {
     endpoint: IAudioEndpointVolume,
     /// `None`: Windows doesn't tell us, and it is polled.
-    callback: Option<IAudioEndpointVolumeCallback>,
+    _watch: Option<VolumeWatch>,
     followed: Followed,
 }
 
 impl WindowsVolume {
     unsafe fn follow(endpoint: IAudioEndpointVolume) -> WindowsVolume {
         let changed = Arc::new(AtomicBool::new(false));
-        let callback: IAudioEndpointVolumeCallback = VolumeChanged(changed.clone()).into();
+        let heard = changed.clone();
         // First the callback, then the first look: a change in between is seen.
-        let callback = match endpoint.RegisterControlChangeNotify(&callback) {
-            Ok(()) => Some(callback),
-            Err(e) => {
-                log::warn!("Windows doesn't say when a volume changes, looking every {VOLUME_POLL_MS} ms: {e}");
-                None
-            }
-        };
+        let watch = VolumeWatch::start(endpoint.clone(), move || heard.store(true, Relaxed))
+            .map_err(|e| log::warn!("Windows doesn't say when a volume changes, looking every {VOLUME_POLL_MS} ms: {e}"))
+            .ok();
         let gain = windows_gain(&endpoint).unwrap_or(1.0);
-        let every_ms = if callback.is_some() { VOLUME_CHECK_MS } else { VOLUME_POLL_MS };
-        WindowsVolume { endpoint, callback, followed: Followed { changed, every_ms, read_ms: 0, gain } }
+        let every_ms = if watch.is_some() { VOLUME_CHECK_MS } else { VOLUME_POLL_MS };
+        WindowsVolume { endpoint, _watch: watch, followed: Followed { changed, every_ms, read_ms: 0, gain } }
     }
 
     unsafe fn gain(&mut self, now_ms: u64) -> f32 {
         self.followed.gain(now_ms, || windows_gain(&self.endpoint))
-    }
-}
-
-impl Drop for WindowsVolume {
-    fn drop(&mut self) {
-        if let Some(callback) = &self.callback {
-            let _ = unsafe { self.endpoint.UnregisterControlChangeNotify(callback) };
-        }
     }
 }
 
@@ -392,7 +404,7 @@ unsafe fn start(mix: &Mix, dsp: &Arc<Dsp>) -> Result<Running, String> {
         let windows_volume = from.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).map_err(|e| log::warn!("channel {}: Windows' volume for it is not followed: {e}", source.channel)).ok();
         let windows_volume = windows_volume.map(|v| WindowsVolume::follow(v));
         captures.push(Capture {
-            heard: windows_volume.as_ref().map_or(1.0, |v| v.followed.gain) * channel.volume(),
+            heard: windows_volume.as_ref().filter(|_| source.channel != MAIN).map_or(1.0, |v| v.followed.gain) * channel.volume(),
             windows_volume,
             awake,
             channel: source.channel.clone(),
@@ -428,7 +440,7 @@ unsafe fn start(mix: &Mix, dsp: &Arc<Dsp>) -> Result<Running, String> {
 }
 
 /// Drains everything the device has for this channel, `lane` of `playback`, into its queue.
-/// `windows` is what Windows' own volumes make of it, the channel device's and Main's.
+/// `windows` is what Windows' own volume of its device makes of it; 1 for Main, whose volume is the whole mix's.
 unsafe fn drain(c: &mut Capture, playback: &mut Playback, lane: usize, dsp: &Dsp, out_ch: usize, now_ms: u64, wake_gap_ms: f64, windows: f32, rate: f32) -> windows::core::Result<()> {
     loop {
         if c.reader.GetNextPacketSize()? == 0 {
@@ -493,6 +505,7 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
     let (mut last_wake, mut late) = (Instant::now(), (0u32, 0f64)); // late wakes this second: how many, the worst
     let (mut working, mut work) = (false, 0f64); // since the last wake; the longest any wake kept us busy this second, in ms
     let (mut seconds_without, mut wakes) = (0u32, 0u32); // the output's event: seconds since the last one, and how many came
+    dsp.set_volume(s.captures.iter().find(|c| c.channel == MAIN).and_then(|c| c.windows_volume.as_ref()).map_or(1.0, |v| v.followed.gain));
     let mut heard = dsp.volume();
     let result = loop {
         if std::mem::take(&mut working) {
@@ -527,14 +540,14 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
             top_up(a);
         }
         // Main is the Windows default, so it is what the volume keys, the taskbar slider and mute move, and
-        // they are expected to move everything you hear.
+        // they are expected to move everything you hear: it is the volume of the whole mix, applied after the limiter.
         // ponytail: Main is assumed to be the Windows default (EarMixer makes it so); follow the actual default if users move it.
-        let master = s.captures.iter_mut().find(|c| c.channel == MAIN).and_then(|c| c.windows_volume.as_mut()).map_or(1.0, |v| v.gain(now_ms));
-        dsp.set_windows_volume(master);
+        let volume = s.captures.iter_mut().find(|c| c.channel == MAIN).and_then(|c| c.windows_volume.as_mut()).map_or(1.0, |v| v.gain(now_ms));
+        dsp.set_volume(volume);
         let playback = &mut s.playback;
         if let Some(e) = s.captures.iter_mut().enumerate().find_map(|(lane, c)| {
             let own = if c.channel == MAIN { 1.0 } else { c.windows_volume.as_mut().map_or(1.0, |v| v.gain(now_ms)) };
-            drain(c, playback, lane, dsp, s.out_ch, now_ms, gap_ms, own * master, s.rate as f32).err().map(|e| format!("{} capture: {e}", c.channel))
+            drain(c, playback, lane, dsp, s.out_ch, now_ms, gap_ms, own, s.rate as f32).err().map(|e| format!("{} capture: {e}", c.channel))
         }) {
             break Err(e);
         }
@@ -576,7 +589,7 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
             break Err(format!("output: {e}"));
         }
     };
-    dsp.set_windows_volume(1.0);
+    dsp.set_volume(1.0);
     let _ = s.render.Stop();
     for c in &s.captures {
         let _ = c.client.Stop();
@@ -595,7 +608,8 @@ mod tests {
     #[test]
     fn a_volume_is_read_once_a_second_and_right_after_a_change() {
         let changed = Arc::new(AtomicBool::new(false));
-        let callback: IAudioEndpointVolumeCallback = VolumeChanged(changed.clone()).into(); // asked for by hand: no device is opened
+        let heard = changed.clone();
+        let callback: IAudioEndpointVolumeCallback = VolumeChanged(Box::new(move || heard.store(true, Relaxed))).into(); // asked for by hand: no device is opened
         let mut followed = Followed { changed, every_ms: VOLUME_CHECK_MS, read_ms: 0, gain: 1.0 };
         let mut reads = 0;
         for now_ms in (0..10_000).step_by(10) {

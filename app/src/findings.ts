@@ -19,7 +19,7 @@ export const AREAS: { area: Area; title: string; looks: string }[] = [
 export type Fix =
   | { do: "open"; view: "setup" | "devices" | "mixer" | "mic" }
   | { do: "channel" | "unmuteChannel"; key: string }
-  | { do: "start" | "makeDefault" | "calls" | "unmuteOutput" | "balance" | "eqOn" | "micOn" | "soundSettings" }
+  | { do: "start" | "makeDefault" | "calls" | "balance" | "eqOn" | "micOn" | "soundSettings" }
   | { do: "sendApp" | "unmuteApp"; pids: number[] }
   | { do: "unmuteDevice" | "raiseDevice" | "deviceSettings"; id: string };
 
@@ -68,7 +68,6 @@ export interface Facts {
   /** Undefined: not asked yet. */
   defaultId: string | null | undefined;
   disabled: { id: string; name: string }[] | null | undefined;
-  outputFader: { muted: boolean; volume: number };
   bypass: boolean;
   mic: { on: boolean; cable: boolean; name: string | null; off: boolean; error: string | null; /** Muted on the headset itself. */ muted: boolean };
   asked?: Asked;
@@ -122,15 +121,13 @@ export function findings(f: Facts): Finding[] {
     for (const id of [...(f.output && !f.outputOff && f.devices.some((d) => d.id === f.output) ? [f.output] : []), ...ours]) {
       const v = asked.volumes[id];
       const name = nameOf(id);
-      const lost = id === f.output ? "EarMixer plays into it, but Windows lets nothing out." : "What apps play into it is silent.";
+      const lost = id === f.output ? "EarMixer plays into it, but Windows lets nothing out." : id === f.virtual ? "It is the volume of the Output in the Mixer: nothing EarMixer plays can be heard." : "What apps play into it is silent.";
       if (!v) add("hear", "unknown", `volume:${id}`, `Couldn't check the volume of ${name}`, "Windows didn't say whether it is muted. Look at it in Sound settings.", { label: "Open its Windows settings", fix: { do: "deviceSettings", id } });
       else if (v.muted) add("hear", "fix", `volume:${id}`, `${name} is muted in Windows`, lost, { label: "Unmute it", fix: { do: "unmuteDevice", id } });
       else if (v.level <= 0) add("hear", "fix", `volume:${id}`, `${name} is at 0 in Windows`, lost, { label: `Turn it up to ${RAISED_TO * 100} %`, fix: { do: "raiseDevice", id } });
     }
   }
   const openMixer = { label: "Open the Mixer", fix: { do: "open", view: "mixer" } } as const;
-  if (f.outputFader.muted) add("hear", "fix", "output-muted", "The Output is muted in the Mixer", "Nothing EarMixer plays can be heard.", { label: "Unmute it", fix: { do: "unmuteOutput" } });
-  else if (f.outputFader.volume <= 0) add("hear", "fix", "output-muted", "The Output is turned all the way down", "Nothing EarMixer plays can be heard.", openMixer);
   const balanced = f.channels.filter((c) => !c.muted && c.volume > 0 && c.pull >= 1).map((c) => c.label);
   if (balanced.length) add("hear", "fix", "balance", `The Balance silences ${and(balanced)}`, "It stands all the way at the other side.", { label: "Put it back in the middle", fix: { do: "balance" } });
   for (const c of f.channels) {

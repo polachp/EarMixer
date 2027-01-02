@@ -18,7 +18,7 @@ import type { Asked, Facts, Fix } from "./findings";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, baseName, changeOutputs, channelSound, chatNoise, countChanges, dropRules, findNamed, followNames, editedName, followApps, followOutput, openNow, freeName, isOldCopy, isUnsaved, keepPlace, nameIn, leaveHeld, leavePreset, loadOver, micSound, onThisPc, plannedNoiseRemoval, pushUndo, relabel, renamed, reservedName, restoreRules, savedSound, settled, spaced, withChatNoise, withCompressor, withMicSound, withSound } from "./store";
-import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, UndoStep } from "./store";
+import type { Fader, NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, Sound, UndoStep } from "./store";
 import { DEMOS, demoSamples } from "./demos";
 import { levelMatch, skippedText } from "./eqmath";
 import { checkedToday, isNewer } from "./updates";
@@ -132,10 +132,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   // Which output's correction the Devices page should open with, when another page sends people there.
   const [openCorrection, setOpenCorrection] = useState<string>();
   const [refused, setRefused] = useState<string[]>([]);
+  /** The Output's volume: the one Windows has for the Game device. Null: it didn't say. */
+  const [outputVolume, setOutputVolume] = useState<Fader | null>(null);
+  /** The Output's own volume from before issue #202. Nothing is sent to play until it is in the Windows volume, or it would be louder. */
   const [outputFader, setOutputFader] = useState(saved.outputFader);
-  const unmuteOutput = outputFader.muted ? () => setOutputFader({ ...outputFader, muted: false }) : undefined;
-  const outputGain = outputFader.muted ? 0 : outputFader.volume ** 2; // squared as the channels' (gainOf)
-  useEffect(() => void engine.setVolume(outputGain).catch(() => {}), [engine, outputGain]);
   const [bypass, setBypass] = useState(saved.bypass);
   const [loud, setLoud] = useState(saved.loud);
   const [graph, setGraph] = useState(saved.graph);
@@ -393,6 +393,42 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
 
   // The virtual device is found by name; `source` only matters when that fails and the user picked one.
   const virtual = findVirtualDevice(devices)?.id ?? source;
+  const volumeSteps = useRef(0);
+  useEffect(() => {
+    if (!virtual) return setOutputVolume(null);
+    let live = true;
+    const read = () => {
+      const step = volumeSteps.current; // an answer from before the newest step of a drag would pull the slider back
+      const show = (v: Fader | null) => live && step === volumeSteps.current && setOutputVolume(unchanged(v));
+      p.sound.volume(virtual).then((v) => show({ volume: v.level, muted: v.muted }), () => show(null));
+    };
+    const stop = p.sound.followVolume(virtual, read);
+    read();
+    const poll = setInterval(() => document.hidden || read(), 3000); // in case Windows doesn't say, as after its audio service restarts
+    return () => {
+      live = false;
+      clearInterval(poll);
+      void stop.then((unfollow) => unfollow());
+    };
+  }, [p.sound, virtual]);
+  const changeOutput = (next: Fader) => {
+    if (!virtual || !outputVolume) return;
+    volumeSteps.current++;
+    setOutputVolume(next);
+    void (next.muted !== outputVolume.muted ? p.sound.setMuted(virtual, next.muted) : p.sound.setLevel(virtual, next.volume)).catch(() => {}); // refused: the next look shows it
+  };
+  const unmuteOutput = outputVolume?.muted ? () => changeOutput({ ...outputVolume, muted: false }) : undefined;
+  const outputSilent = !!outputVolume && (outputVolume.muted || outputVolume.volume <= 0);
+  const lowering = useRef(false); // once, also in StrictMode
+  const [lowerTries, setLowerTries] = useState(0);
+  useEffect(() => {
+    if (!outputFader || !virtual || lowering.current) return;
+    lowering.current = true;
+    p.sound.lower(virtual, outputFader.volume ** 2, outputFader.muted).then(
+      () => setOutputFader(undefined),
+      () => setTimeout(() => ((lowering.current = false), setLowerTries((n) => n + 1)), 3000),
+    );
+  }, [p.sound, virtual, outputFader, lowerTries]);
 
   // Every channel owns its sound; an output only carries the correction for the device itself.
   // A plan whose devices are unchanged retunes the running session, so editing a curve is just a new plan.
@@ -461,8 +497,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(look);
   }, [listing, relist]);
   // At a start the shell plays what played last before this page is up. That goes on until the devices are known.
-  const shape = running && listed && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${JSON.stringify(planned.map((o) => [o.id, o.correction?.preset]))}` : null;
-  const nothing = !shape && (!running || listed);
+  const shape = !outputFader && running && listed && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${JSON.stringify(planned.map((o) => [o.id, o.correction?.preset]))}` : null;
+  const nothing = !shape && (!running || (listed && !(outputFader && virtual)));
   useEffect(() => {
     const now = latest.current;
     if (shape) plan.soon({ channels: now.plannedChannels, outputs: now.planned.map((o) => ({ id: o.id, preset: o.correction?.preset ?? FLAT })) });
@@ -586,7 +622,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     // On a channel it goes the way of the game's sound, so that way has to be there.
     blocked: key === "mic" ? (listening ? null : "Add your headphones in Devices first") : activeId === undefined ? "Start audio in Devices first" : null,
     info: key === "mic" ? "Only you hear it, your microphone goes on as it is." : "Plays through this page's effects.",
-    caption: demoError ?? (outputGain === 0 ? "The output is muted" : key !== "mic" && demoOn === key ? "In place of the live sound" : undefined),
+    caption: demoError ?? (outputSilent ? "The output is muted" : key !== "mic" && demoOn === key ? "In place of the live sound" : undefined),
     onPick: (file) => (setDemoError(null), setDemoPicks({ ...demoPicks, [key]: file })),
     onPlay: (on) => {
       setDemoError(null);
@@ -907,7 +943,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
 
   /** What the app knows about the sound by itself. Whether any of it is wrong is decided in findings.ts. */
   const facts: Facts = {
-    devices, mics, virtual, outputs: outputs.map((o) => o.id), output: listening ?? null, status, refused: refusedOutputs, outputOff, defaultId, disabled, outputFader, bypass: eqOff,
+    devices, mics, virtual, outputs: outputs.map((o) => o.id), output: listening ?? null, status, refused: refusedOutputs, outputOff, defaultId, disabled, bypass: eqOff,
     channels: channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, muted: mixer[c.key]?.muted ?? false, volume: mixer[c.key]?.volume ?? 1, pull: balancePull(channelKeys, balance, c.key) })),
     nameOf: (id) => {
       const mic = mics.find((d) => d.id === id);
@@ -957,14 +993,13 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       case "start": return setRunning(true);
       case "makeDefault": return p.setup.makeDefault();
       case "calls": return p.sound.callsToUs();
-      case "unmuteOutput": return unmuteOutput?.();
       case "balance": return setBalance(0);
       case "eqOn": return setBypass(false);
       case "micOn": return setMicSettings((m) => ({ ...m, on: true }));
       case "soundSettings": return p.setup.openSoundSettings();
       case "sendApp": return Promise.all(fix.pids.map((pid) => p.apps.assign(pid, null)));
       case "unmuteApp": return Promise.all(fix.pids.map((pid) => p.apps.unmute(pid)));
-      case "unmuteDevice": return p.sound.unmute(fix.id);
+      case "unmuteDevice": return p.sound.setMuted(fix.id, false);
       case "raiseDevice": return p.sound.setLevel(fix.id, RAISED_TO);
       case "deviceSettings": return p.sound.openDevice(fix.id);
     }
@@ -1010,7 +1045,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       loud,
       saves: saved.unreadable?.copied !== false, // as loaded: dismissing the notice makes no room
       channels: channels.map((c) => ({ key: c.key, label: c.label, sampleRate: c.device.sampleRate, ...(mixer[c.key] ?? DEFAULT_CHANNEL), noiseRemoval: plannedNoiseRemoval(c.key, mixer[c.key]) })),
-      output: editing ? { name: fullNameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null, ...outputFader } : null,
+      output: editing ? { name: fullNameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null, fader: outputVolume } : null,
       device: findVirtualDevice(devices) ? { name: findVirtualDevice(devices)!.name, spatial: findVirtualDevice(devices)!.spatial ?? null } : null,
       headset:
         features && headset?.online
@@ -1397,8 +1432,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               playing={comparison.playing}
               revealed={comparison.revealed}
               playingAudio={audioOn}
-              silent={outputGain === 0 ? "Output" : gainOf(editingChannel.key) === 0 ? editingChannel.label : null}
-              onUnmute={outputGain === 0 ? unmuteOutput : sound.muted ? () => setMixer({ ...mixer, [editingChannel.key]: { ...sound, muted: false } }) : undefined}
+              silent={outputSilent ? "Output" : gainOf(editingChannel.key) === 0 ? editingChannel.label : null}
+              onUnmute={outputSilent ? unmuteOutput : sound.muted ? () => setMixer({ ...mixer, [editingChannel.key]: { ...sound, muted: false } }) : undefined}
               accent={channelColor(editingChannel.key)}
               onPlay={(playing) => setComparison({ ...comparison, playing })}
               onReveal={() => setComparison({ ...comparison, revealed: true })}
@@ -1460,8 +1495,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             micMuted={!!editing && mutedOn(fullNameOf(activeId ?? editing.id))}
             channels={channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, device: c.device.name.replace(/ \(.*\)$/, ""), ...(mixer[c.key] ?? DEFAULT_CHANNEL) }))} // the name to look for in an app's device list
             balance={balance}
-            outputFader={outputFader}
-            onOutputFader={setOutputFader}
+            outputVolume={outputVolume}
+            onOutputVolume={changeOutput}
             bypass={bypass}
             onEqOn={() => setBypass(false)}
             setup={p.setup}
@@ -1694,7 +1729,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             key={editing.id} // another output took over: its test starts from scratch
             device={nameOf(editing.id)}
             playing={activeId === editing.id}
-            silent={outputGain === 0}
+            silent={outputSilent}
             correction={bypass ? null : (editing.correction?.name ?? null)}
             last={editing.earTest ?? null}
             onTone={(tone) => void engine.setProbe(tone).catch(() => {})}

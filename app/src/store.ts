@@ -172,8 +172,8 @@ export interface Saved {
   channels: Record<string, SavedChannel>;
   /** Game and Media against Chat, -1 to 1: towards +1 Game and Media get quieter, towards -1 Chat (devices.ts). */
   balance: number;
-  /** The volume of everything EarMixer plays, on every output. */
-  outputFader: Fader;
+  /** The Output's own volume, from before issue #202, until it has gone into the Windows volume. Missing when there was nothing to turn down. */
+  outputFader?: Fader;
   bypass: boolean;
   /** Play presets at full level, without their headroom cut; the limiter keeps the peaks in. */
   loud: boolean;
@@ -234,7 +234,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], deleted: [], favourites: {}, assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", agentChosen: "claude-code", agentUsed: { at: 0, client: "" }, mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [], deleted: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, graph: { live: true, seconds: 3, hidden: [] }, library: [], deleted: [], favourites: {}, assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", agentChosen: "claude-code", agentUsed: { at: 0, client: "" }, mic: { list: [], chosen: null, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, presetName: "Flat", eq: FLAT, library: [], deleted: [] }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -750,6 +750,7 @@ function current(stored: Record<string, any>): Saved {
   const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
   // Before issue #82 there was only the 20 % level, and a list of names.
   if (Array.isArray(raw.lowTold)) raw.lowTold = Object.fromEntries(raw.lowTold.map((name) => [name, 20]));
+  if (raw.outputFader?.volume === 1 && raw.outputFader.muted === false) delete raw.outputFader;
   return startFavourites(correctionsHome(mergeBuiltins(meetBuiltins(loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: raw.library ?? [] })))));
 }
 
@@ -783,6 +784,7 @@ export function importSettings(text: string): Saved {
   const devices = [...next.outputs, ...next.removed];
   const fine =
     isLike(next, { ...EMPTY, outputs: [device], removed: [device], library: [named], deleted: [""], screen: {}, mic: { ...EMPTY.mic, list: [device], eq: preset, library: [named], deleted: [""] } }) &&
+    all([next.outputFader], { volume: 1, muted: false }) &&
     all(devices.map((d) => d.correction), named) &&
     all(devices.map((d) => d.presets), {}) &&
     all(devices.map((d) => d.earTest), { date: "", points: [{}] }) &&

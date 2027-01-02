@@ -1287,3 +1287,15 @@ Windows Explorer and ShellExperienceHost had been put on the Media channel. They
 - An old assignment of Explorer stays in the settings and does nothing.
 
 Checked: which processes are left alone and which pins go, in a Rust test. **Not checked:** the removal on real Windows and that the keys then move the Game device, whether a running Explorer notices at once, and which of ShellHost, sihost, Settings and SndVol really are affected (they are on the list because they have a volume slider or, for sihost, load the audio session library).
+
+## One volume: the Output is the Windows volume (issue #202, 2027-01-02)
+
+The Output in the Mixer and the Windows volume multiplied, and neither showed the other. The Output's own volume is gone: its slider (0 to 100) and Mute are those Windows has for the Game device.
+
+- **Engine:** the Windows gain of the Game device is applied once to the whole mix, after the limiter, in the place of the old one and with its ramp. Before, it was applied to each channel in front of the limiter. So the limiter, the channels' meters and `listen` no longer depend on how far the volume keys are turned down, and the ear test follows them. Media's and Chat's own device volumes stay on their channels.
+- **The page** reads the volume when Windows says that it changed, and every 3 s in case it didn't say. There is no double-click to full on the Output any more: that would now be the Windows volume at 100.
+- **Moving over:** a volume or mute of the Output in older settings, or in an imported file from before, turns the Windows volume down by that gain, once. Until that is done nothing is sent to play, and the shell doesn't resume from a `last.json` of an older version, so the first start after the update waits for the window. Importing an old file twice turns it down twice.
+- Troubleshoot names a muted or zero Game device once, as the Windows volume. Agents read `volume_percent` in place of `volume_db`. The quick controls, the widget and the shortcuts never had an output volume.
+- While the engine is stopped, the mic's demo sound plays at the output's Windows volume alone, as before, now without the old Output volume on top.
+
+Checked: the arithmetic of the move, old settings and files in the unit tests, and the journeys on the mock backend. **Not checked:** anything on real Windows: the volume keys and the slider moving each other, the move itself, the ramp by ear.

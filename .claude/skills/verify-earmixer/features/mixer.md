@@ -6,7 +6,8 @@ Channels with their own volume and EQ, and apps sorted onto them.
 
 - `mixer-add` adds the Media or the Chat channel, in either order.
 - `mixer-balance` moves the balance (Game and Media against Chat), shows how much quieter each side and each channel is, and a double-click brings it back.
-- `output-volume` turns the Output card's fader down (the channels stay), reloads, mutes it, sees that said on the ear test and the channel's page, unmutes it there, and a double-click puts it back. The gain the engine would get is in `window.outputVolume`.
+- `output-volume` (issue #202): the Output's slider and Mute are the Windows volume of the Game device, and a change in Windows shows at once; a muted Output is said on the ear test and the channel's page, and unmuted there. `window.windowsVolume({ level, muted })` is the volume keys, without an argument it says where they stand.
+- `output-volume-moves`: the Output's own volume in older settings goes into the Windows volume once and is gone.
 - `output-master` (issue #78): the Output beside the channels lists each with the level it arrives at, follows the balance and Mute, and leaves out a channel that isn't set up; the Balance's names have their channels' colours.
 - `mixer-room` (issues #56, #133): the Balance stands under the channels, as wide as they are, also without an output; six apps show in Game at the default size and more in a taller window; from 860x600 to 1920x1080 nothing is cut, the channels' faders line up and the page is filled to the bottom; with a headset battery, the longest words on the Balance, the EQ-off notice, and without Chat.
 - `save-drag` (issue #123): how often a fader drag is saved and sent to the engine, and that its last step always is.

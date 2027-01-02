@@ -28,9 +28,8 @@ export interface AgentHost {
       spatial: boolean | null;
       presets: Record<string, string>;
       earTest: { date: string; correction: string | null; points: { hz: number; deviationDb: number; limited: boolean }[] } | null;
-      /** The fader over everything EarMixer plays: its position, 0 to 1. */
-      volume: number;
-      muted: boolean;
+      /** The Windows volume of the EarMixer device, 0 to 1: that of everything EarMixer plays. Null: Windows didn't say. */
+      fader: { volume: number; muted: boolean } | null;
     } | null;
     /** The EarMixer device apps play into. `spatial`: Windows spatial sound is on for it; null: unknown. */
     device: { name: string; spatial: boolean | null } | null;
@@ -169,7 +168,7 @@ export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: `Channels with their sound (bands, preamp, loudest point of the curve), compressor, Chat's noise removal and volume; the output device, the volume over everything EarMixer plays (volume_db; the Windows volume comes on top and is not shown), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarMixer device; the connected headset and what EarMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets; a demo sound while the person plays one. ${CURVE_ONLY}`,
+    description: `Channels with their sound (bands, preamp, loudest point of the curve), compressor, Chat's noise removal and volume; the output device, the volume over everything EarMixer plays (volume_percent, 0 to 100 or muted: it is the Windows volume, the one the volume keys move), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarMixer device; the connected headset and what EarMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets; a demo sound while the person plays one. ${CURVE_ONLY}`,
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -440,7 +439,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
           ...(c.key === "chat" && chatNoiseRemoval(c)),
           volume_db: volumeDb(c),
         })),
-        output: state.output ? { device: state.output.name, volume_db: volumeDb(state.output), headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
+        output: state.output ? { device: state.output.name, volume_percent: state.output.fader && (state.output.fader.muted ? "muted" : Math.round(state.output.fader.volume * 100)), headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
         earmixer_device: state.device ? { device: state.device.name, spatial_sound: spatial(state.device.spatial) } : null,
         headset: state.headset
           ? { model: state.headset.model, battery: state.headset.battery, set_by_earmixer: state.headset.settings, own_eq: "unknown: EarMixer can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
