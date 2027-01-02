@@ -903,6 +903,9 @@ impl Failing {
     }
 }
 
+/// How often Windows' own volume controls are checked for an output of their own.
+const VOLUME_CONTROLS_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Keeps the Windows default where the engine is: ours while it plays, the real output when it
 /// doesn't, or when it has been reconnecting for longer than a hiccup. Apps pinned to a channel are
 /// handed back with it (the UI puts them back once audio runs). And says what is wrong, in the
@@ -927,8 +930,18 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
         let mut unfinished: Option<std::time::Instant> = None; // the default isn't where it belongs yet, last tried then
         let (mut output, mut better, mut mic) = (Failing::default(), Failing::default(), Failing::default());
         let mut tooltip = String::new();
+        let mut freed: Option<std::time::Instant> = None; // Windows' volume controls were last looked at then
         loop {
             let now = std::time::Instant::now();
+            // Again and again, because at a logon we run before Windows has started all of them.
+            if installed && !LEAVING.load(std::sync::atomic::Ordering::Relaxed) && freed.is_none_or(|at| now.duration_since(at) >= VOLUME_CONTROLS_EVERY) {
+                match freeseries::routing::free_volume_controls(|| ids(virtual_devices())) {
+                    Ok(names) if !names.is_empty() => log::info!("the volume keys move everything again: back on the Windows default: {}", names.join(", ")),
+                    Err(e) if freed.is_none() => log::warn!("couldn't check the outputs of Windows' volume controls (said once): {e}"),
+                    _ => {}
+                }
+                freed = Some(now);
+            }
             let status = app.state::<App>().engine.status();
             let (output_problem, tell_output) = output.update(match &status { Status::Reconnecting { error } => Some(format!("No sound: {error}")), _ => None }, now);
             // Playing, but not where it should. A short "Reconnecting" in between is a new try and not the end of it.

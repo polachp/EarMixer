@@ -1277,3 +1277,13 @@ The owner chose variant C of three: the favourites as buttons above the graph of
 With the seven Game favourites the bar takes two lines at 1040x700, and the channel's page then scrolls by about 50 px to the end of the compressor.
 
 Checked: the starting favourites, old settings, export and import in `npm run check`, and the journeys on the mock backend. **Not checked:** the installed app and its WebView2, real settings, a screen reader.
+
+## The volume keys move everything again (issue #200, 2027-01-02)
+
+Windows Explorer and ShellExperienceHost had been put on the Media channel. They handle the volume keys, the flyout and the taskbar slider, and the device they see as the default is their own output, so the keys moved Media only.
+
+- **Never in a channel:** `handles_volume` in `src/routing.rs` names them: Explorer, ShellExperienceHost, ShellHost (the flyout in newer Windows 11), sihost, Settings and SndVol. `apps` and `recording` leave them out, so the Mixer, the placing of apps, Troubleshoot and agents don't see them, and `assign` refuses to pin one.
+- **Existing pins:** the installed app looks at its start and every 30 s, because at a logon it runs before all of them do. It goes by process, since most have no audio session. Only a pin to one of EarMixer's devices is removed.
+- An old assignment of Explorer stays in the settings and does nothing.
+
+Checked: which processes are left alone and which pins go, in a Rust test. **Not checked:** the removal on real Windows and that the keys then move the Game device, whether a running Explorer notices at once, and which of ShellHost, sihost, Settings and SndVol really are affected (they are on the list because they have a volume slider or, for sihost, load the audio session library).

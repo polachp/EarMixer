@@ -69,6 +69,36 @@ pub fn release(routing: &dyn AppRouting, devices: &[String]) -> Result<Vec<Strin
     Ok(released)
 }
 
+/// The parts of Windows with the volume keys, the flyout, the taskbar slider and the volume settings. With an output of
+/// its own, each of them takes that one for the default device and turns it instead of everything you hear (issue #200).
+fn handles_volume(exe: &str) -> bool {
+    let name = exe.rsplit('\\').next().unwrap_or(exe);
+    ["explorer.exe", "ShellExperienceHost.exe", "ShellHost.exe", "sihost.exe", "SystemSettings.exe", "SndVol.exe"].iter().any(|n| name.eq_ignore_ascii_case(n))
+}
+
+/// Any EarMixer (installed, dev build, the freeseries CLI) plays the finished mix: moving it would break the chain.
+fn is_us(exe: &str) -> bool {
+    let name = exe.rsplit('\\').next().unwrap_or(exe).to_lowercase();
+    ["earmixer", "earshotmixer", "freeseries"].iter().any(|n| name.starts_with(n))
+}
+
+/// The volume controls among `processes` (pid, executable) that are pinned to one of `ours`, which is asked for only if any is pinned at all.
+fn pins_to_remove(processes: Vec<(u32, String)>, pinned: impl Fn(u32) -> Option<String>, ours: impl FnOnce() -> Vec<String>) -> Vec<(u32, String)> {
+    let pins: Vec<_> = processes.into_iter().filter(|(_, exe)| handles_volume(exe)).filter_map(|(pid, exe)| Some((pid, exe, pinned(pid)?))).collect();
+    let ours = if pins.is_empty() { Vec::new() } else { ours() };
+    pins.into_iter().filter(|(.., device)| ours.contains(device)).map(|(pid, exe, _)| (pid, exe)).collect()
+}
+
+/// Lets Windows' own volume controls follow the default again where they are pinned to one of `ours`, and names them.
+/// By process and not by audio session: most of them have none.
+pub fn free_volume_controls(ours: impl FnOnce() -> Vec<String>) -> Result<Vec<String>, String> {
+    let policy = Policy::open()?;
+    let found = pins_to_remove(processes().map_err(|e| e.to_string())?, |pid| pinned_device(&policy, pid).ok().flatten(), ours);
+    // All of them are tried before an error counts.
+    let tried: Vec<_> = found.into_iter().map(|(pid, exe)| WindowsRouting.assign(pid, None).map(|()| exe)).collect();
+    tried.into_iter().collect()
+}
+
 /// Everything `read` finds on `count` endpoints. One that fails (a device just being unplugged) costs what is on it, not
 /// the rest. An error only if none could be read.
 fn on_each<T, E>(count: u32, mut read: impl FnMut(u32, &mut Vec<T>) -> Result<(), E>) -> Result<Vec<T>, E> {
@@ -199,12 +229,8 @@ fn apps_of(sessions: &[Session], pinned: impl Fn(u32) -> Option<String>) -> Vec<
     pids.sort_unstable();
     pids.dedup();
     for pid in pids {
-        let Some(path) = executable_of(pid) else { continue };
+        let Some(path) = executable_of(pid).filter(|path| !is_us(path) && !handles_volume(path)) else { continue };
         let name = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        // Any EarMixer (installed, dev build, the freeseries CLI) plays the finished mix: moving it would break the chain.
-        if ["earmixer", "earshotmixer", "freeseries"].iter().any(|n| name.to_lowercase().starts_with(n)) {
-            continue;
-        }
         let name = description_of(&path).unwrap_or(name);
         let on = |wanted: fn(&Session) -> bool| {
             let mut on: Vec<String> = sessions.iter().filter(|s| s.pid == pid && wanted(s)).map(|s| s.device.clone()).collect();
@@ -216,6 +242,24 @@ fn apps_of(sessions: &[Session], pinned: impl Fn(u32) -> Option<String>) -> Vec<
     }
     apps.sort_by_key(|a| a.name.to_lowercase());
     apps
+}
+
+/// Every process: its id and the file name of its executable.
+fn processes() -> windows::core::Result<Vec<(u32, String)>> {
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)?;
+        let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = Vec::new();
+        let mut next = Process32FirstW(snapshot, &mut entry);
+        while next.is_ok() {
+            let name = entry.szExeFile.split(|c| *c == 0).next().unwrap_or_default();
+            found.push((entry.th32ProcessID, String::from_utf16_lossy(name)));
+            next = Process32NextW(snapshot, &mut entry);
+        }
+        let _ = CloseHandle(snapshot);
+        Ok(found)
+    }
 }
 
 fn executable_of(pid: u32) -> Option<String> {
@@ -260,6 +304,9 @@ impl AppRouting for WindowsRouting {
     }
 
     fn assign(&self, pid: u32, device: Option<&str>) -> Result<(), String> {
+        if device.is_some() && executable_of(pid).is_some_and(|path| handles_volume(&path)) {
+            return Err("that is a part of Windows that handles the volume: with an output of its own, the volume keys would move only that one".into());
+        }
         let policy = Policy::open()?;
         // An empty HSTRING (a null handle) clears the pin.
         let target = device.map(|id| HSTRING::from(format!("{MMDEVAPI}{}{RENDER_INTERFACE}", id.strip_prefix(DEVICE_ID_PREFIX).unwrap_or(id))));
@@ -412,6 +459,26 @@ mod tests {
         assert_eq!(super::release(&fake, &["media".into(), "main".into()]).unwrap(), ["Discord"]);
         let pins: Vec<_> = fake.apps().unwrap().into_iter().map(|a| a.device).collect();
         assert_eq!(pins, [None, None, None, Some("speakers".to_string())], "the user's own pin to a real device is none of our business");
+    }
+
+    #[test]
+    fn volume_controls_are_left_alone_and_lose_only_pins_to_our_devices() {
+        for exe in [r"C:\WINDOWS\Explorer.EXE", r"C:\Windows\SystemApps\ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost.exe", r"C:\WINDOWS\system32\shellhost.exe", "SndVol.exe"] {
+            assert!(super::handles_volume(exe), "{exe}");
+        }
+        for exe in [r"C:\Games\explorer.exe\game.exe", "iexplorer.exe", "chrome.exe"] {
+            assert!(!super::handles_volume(exe), "{exe}");
+        }
+        let processes = || [(1, "explorer.exe"), (2, "ShellExperienceHost.exe"), (3, "chrome.exe"), (4, "SndVol.exe"), (5, "ShellHost.exe")].map(|(pid, exe)| (pid, exe.to_string())).to_vec();
+        let pinned = |pid| [(1, "media"), (2, "main"), (3, "media"), (4, "speakers")].into_iter().find(|(p, _)| *p == pid).map(|(_, device)| device.to_string());
+        let removed = super::pins_to_remove(processes(), pinned, || vec!["main".into(), "media".into()]);
+        assert_eq!(removed.iter().map(|(pid, _)| *pid).collect::<Vec<_>>(), [1, 2], "an app keeps its channel, and a pin to a real device is the user's own");
+        assert!(super::pins_to_remove(processes(), |_| None, || panic!("nothing is pinned: no need to list devices")).is_empty());
+    }
+
+    #[test]
+    fn the_process_list_has_us_in_it() {
+        assert!(super::processes().unwrap().iter().any(|(pid, exe)| *pid == std::process::id() && exe.ends_with(".exe")));
     }
 
     /// The app asks for every icon at once, from worker threads.
