@@ -124,9 +124,9 @@ export function Mixer(p: {
   micMuted: boolean;
   /** Game and Media against Chat, -1 to 1 (devices.ts). */
   balance: number;
-  /** The volume of everything EarMixer plays. */
-  outputFader: Fader;
-  onOutputFader(next: Fader): void;
+  /** The volume of everything EarMixer plays, which is the Windows volume. Null: Windows didn't say. */
+  outputVolume: Fader | null;
+  onOutputVolume(next: Fader): void;
   /** The EQ is off everywhere. */
   bypass: boolean;
   onEqOn(): void;
@@ -204,45 +204,50 @@ export function Mixer(p: {
       stop();
     };
   }, [p.levels, playing]);
-  /** The lower part of a strip: the level, a line under it and Mute, then the slider and the meter over one scale. */
-  const fader = (key: string, label: string, f: Fader, onChange: (next: Fader) => void, line: string) => (
-    <>
-      <div className="strip-foot">
-        <div className="strip-level">
-          <output>{f.muted ? "Muted" : faderDb(f.volume)}</output>
-          <small className="strip-balance">{line}</small>
+  /** The lower part of a strip: the level, a line under it and Mute, then the slider and the meter over one scale (the numbers under the Output are its slider's). */
+  const fader = (key: string, label: string, f: Fader, onChange: (next: Fader) => void, line: string) => {
+    // The Output stands where the slider in Windows does, 0 to 100. No double-click to full there: that would be loud.
+    const inWindows = key === "out";
+    const text = inWindows ? `${Math.round(f.volume * 100)} %` : faderDb(f.volume);
+    return (
+      <>
+        <div className="strip-foot">
+          <div className="strip-level">
+            <output>{f.muted ? "Muted" : text}</output>
+            <small className="strip-balance">{line}</small>
+          </div>
+          <button className="mute" aria-pressed={f.muted} onClick={() => onChange({ volume: f.volume, muted: !f.muted })} aria-label={`Mute ${label}`}>
+            Mute
+          </button>
         </div>
-        <button className="mute" aria-pressed={f.muted} onClick={() => onChange({ volume: f.volume, muted: !f.muted })} aria-label={`Mute ${label}`}>
-          Mute
-        </button>
-      </div>
-      <div className="strip-fader">
-        <input
-          type="range"
-          className="fader"
-          min={METER_FLOOR_DB}
-          max={0}
-          step={VOLUME_STEP_DB}
-          value={sliderDb(f.volume)}
-          onChange={(e) => onChange({ volume: sliderVolume(e.target.valueAsNumber), muted: f.muted })}
-          onDoubleClick={() => onChange({ volume: 1, muted: f.muted })}
-          aria-label={`${label} volume`}
-          aria-valuetext={f.volume > 0 ? faderDb(f.volume) : "Off"}
-          title={resetTip(faderDb(1))}
-        />
-        <span className="meter" aria-hidden="true">
-          <span className="meter-bar" ref={(el) => void (el ? meters.current.set(key, el) : meters.current.delete(key))} />
-        </span>
-        <span className="meter-scale" aria-hidden="true">
-          {[-48, -36, -24, -12, 0].map((db) => (
-            <span key={db} style={{ left: `${(1 - db / METER_FLOOR_DB) * 100}%` }}>
-              {db === 0 ? "0" : `−${-db}`}
-            </span>
-          ))}
-        </span>
-      </div>
-    </>
-  );
+        <div className="strip-fader">
+          <input
+            type="range"
+            className="fader"
+            min={inWindows ? 0 : METER_FLOOR_DB}
+            max={inWindows ? 100 : 0}
+            step={inWindows ? 1 : VOLUME_STEP_DB}
+            value={inWindows ? Math.round(f.volume * 100) : sliderDb(f.volume)}
+            onChange={(e) => onChange({ volume: inWindows ? e.target.valueAsNumber / 100 : sliderVolume(e.target.valueAsNumber), muted: f.muted })}
+            onDoubleClick={inWindows ? undefined : () => onChange({ volume: 1, muted: f.muted })}
+            aria-label={`${label} volume`}
+            aria-valuetext={f.volume > 0 ? text : "Off"}
+            title={inWindows ? "The Windows volume, the one the volume keys move" : resetTip(faderDb(1))}
+          />
+          <span className="meter" aria-hidden="true">
+            <span className="meter-bar" ref={(el) => void (el ? meters.current.set(key, el) : meters.current.delete(key))} />
+          </span>
+          <span className="meter-scale" aria-hidden="true">
+            {(inWindows ? [0, 25, 50, 75, 100] : [-48, -36, -24, -12, 0]).map((mark) => (
+              <span key={mark} style={{ left: `${inWindows ? mark : (1 - mark / METER_FLOOR_DB) * 100}%` }}>
+                {mark < 0 ? `−${-mark}` : mark}
+              </span>
+            ))}
+          </span>
+        </div>
+      </>
+    );
+  };
 
   if (p.channels.length === 0) {
     return (
@@ -416,7 +421,7 @@ export function Mixer(p: {
         </div>
 
         {p.output && (
-          <section className={`strip-col strip-out${p.outputFader.muted ? " is-muted" : ""}`} aria-label="Output">
+          <section className={`strip-col strip-out${p.outputVolume?.muted ? " is-muted" : ""}`} aria-label="Output">
             <h2 className="strip-plate">
               <button onClick={p.onDevices} title="Open Devices">
                 <span>{p.output.off ? "Headset off" : p.output.playing ? "Output" : "Stopped"}</span>
@@ -444,7 +449,7 @@ export function Mixer(p: {
                 </li>
               ))}
             </ul>
-            {fader("out", "Output", p.outputFader, p.onOutputFader, "All channels")}
+            {p.outputVolume && fader("out", "Output", p.outputVolume, p.onOutputVolume, "All channels")}
           </section>
         )}
       </div>

@@ -169,7 +169,7 @@ fn play_demo(app: State<App>, mic: State<Mic>, demo: State<MicDemo>, request: ta
     app.engine.dsp.stop_demos(Some(channel));
     if channel == "mic" {
         let dsp = app.engine.dsp.clone();
-        *playing = Some(freeseries::mic::play_demo(samples, header("output")?, mic.0.demo.clone(), move || dsp.whole_volume())?);
+        *playing = Some(freeseries::mic::play_demo(samples, header("output")?, mic.0.demo.clone(), move || dsp.volume())?);
     } else {
         app.engine.dsp.channel(channel).demo.play(samples);
     }
@@ -243,13 +243,32 @@ fn device_volume(device: String) -> Result<endpoints::Volume, String> {
 }
 
 #[tauri::command(async)]
-fn unmute_device(device: String) -> Result<(), String> {
-    endpoints::unmute(&device)
+fn mute_device(device: String, muted: bool) -> Result<(), String> {
+    endpoints::set_muted(&device, muted)
 }
 
 #[tauri::command(async)]
 fn set_device_level(device: String, level: f32) -> Result<(), String> {
     endpoints::set_level(&device, level)
+}
+
+/// Turns a device down by a linear gain, once: the Output's volume from before it was the Windows volume.
+#[tauri::command(async)]
+fn lower_device(device: String, gain: f32, mute: bool) -> Result<(), String> {
+    endpoints::lower(&device, gain, mute)
+}
+
+#[derive(Default)]
+struct VolumeFollowed(std::sync::Mutex<Option<freeseries::native::VolumeWatch>>);
+
+/// From here on "device-volume" is sent whenever this device's volume or mute changes in Windows. One device at a time.
+#[tauri::command(async)]
+fn follow_volume(app: tauri::AppHandle, followed: State<VolumeFollowed>, device: String) -> Result<(), String> {
+    let watch = endpoints::watch_volume(&device, move || {
+        let _ = app.emit("device-volume", ());
+    })?;
+    *followed.0.lock().unwrap() = Some(watch);
+    Ok(())
 }
 
 /// The page of one device in Windows' Settings.
@@ -684,13 +703,6 @@ fn set_mic_volume(mic: State<Mic>, db: f32) {
 fn set_loud(app: State<App>, keeper: State<resume::Keeper>, loud: bool) {
     app.engine.dsp.set_loud(loud);
     keeper.note(move |last| last.loud = loud);
-}
-
-/// The volume of the whole mix, linear, 0 (muted) to 1. Windows' own volume is left alone.
-#[tauri::command]
-fn set_output_volume(app: State<App>, keeper: State<resume::Keeper>, volume: f32) {
-    app.engine.dsp.set_volume(volume);
-    keeper.note(move |last| last.volume = volume);
 }
 
 #[tauri::command]
@@ -1145,6 +1157,7 @@ pub fn run() {
         .manage(Check::default())
         .manage(Mic::default())
         .manage(MicDemo::default())
+        .manage(VolumeFollowed::default())
         .manage(Hotkeys::default())
         .invoke_handler(tauri::generate_handler![
             list_outputs,
@@ -1170,7 +1183,9 @@ pub fn run() {
             calls_to_us,
             disabled_outputs,
             device_volume,
-            unmute_device,
+            mute_device,
+            lower_device,
+            follow_volume,
             set_device_level,
             open_device_settings,
             open_advice,
@@ -1214,7 +1229,6 @@ pub fn run() {
             set_mic_strength,
             set_mic_volume,
             set_loud,
-            set_output_volume,
             set_mic_eq,
             set_mic_pitch,
             set_mic_compressor,

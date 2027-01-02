@@ -39,8 +39,6 @@ export interface EngineApi {
   setBypass(bypass: boolean): Promise<void>;
   /** Presets play without their headroom cut; a limiter keeps the peaks in. */
   setLoud(loud: boolean): Promise<void>;
-  /** The volume of everything EarMixer plays, linear, 0 to 1. Windows' own volume is left alone. */
-  setVolume(volume: number): Promise<void>;
   /** Turns the analyser tap on or off. It only costs anything while it's on. */
   setAnalysing(on: boolean): Promise<void>;
   /** dBFS per log-spaced band from 20 Hz to 20 kHz of what is playing, or null while the analyser is off. */
@@ -272,7 +270,7 @@ export interface AppsApi {
   unmute(pid: number): Promise<void>;
 }
 
-/** What Windows does with the sound outside EarMixer. Troubleshoot reads it, and changes one thing when its button is clicked. */
+/** What Windows does with the sound outside EarMixer. Troubleshoot reads it, and changes one thing when its button is clicked. The Output in the Mixer is the volume and mute of the Game device. */
 export interface SoundApi {
   /** Playback devices switched off in Windows; `listOutputs` leaves them out. */
   disabled(): Promise<{ id: string; name: string }[]>;
@@ -280,8 +278,13 @@ export interface SoundApi {
   callsOutput(): Promise<string | null>;
   callsToUs(): Promise<void>;
   volume(device: string): Promise<{ muted: boolean; level: number }>;
-  unmute(device: string): Promise<void>;
+  setMuted(device: string, muted: boolean): Promise<void>;
+  /** Where the slider in Windows stands, 0 to 1. */
   setLevel(device: string, level: number): Promise<void>;
+  /** Turns it down by a linear gain from where it stands, and mutes it if asked. */
+  lower(device: string, gain: number, mute: boolean): Promise<void>;
+  /** `onChange` whenever that device's volume or mute changes, whoever changed it. One device at a time. */
+  followVolume(device: string, onChange: () => void): Promise<() => void>;
   /** That device's page in Windows' Settings. */
   openDevice(device: string): Promise<void>;
   /** The page a game's setting is advised on (`gameadvice.ts`), in the browser. */
@@ -290,13 +293,27 @@ export interface SoundApi {
 
 export async function tauriSound(): Promise<SoundApi> {
   const { invoke } = await import("@tauri-apps/api/core");
+  const { listen } = await import("@tauri-apps/api/event");
+  // One after the other, or two steps of a drag could change places.
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T,>(command: string, args: Record<string, unknown>): Promise<T> => {
+    const done = last.then(() => invoke<T>(command, args));
+    last = done.catch(() => {});
+    return done;
+  };
   return {
     disabled: () => invoke("disabled_outputs"),
     callsOutput: () => invoke("calls_output"),
     callsToUs: () => invoke("calls_to_us"),
-    volume: (device) => invoke("device_volume", { device }),
-    unmute: (device) => invoke("unmute_device", { device }),
-    setLevel: (device, level) => invoke("set_device_level", { device, level }),
+    volume: (device) => inTurn("device_volume", { device }),
+    setMuted: (device, muted) => inTurn("mute_device", { device, muted }),
+    setLevel: (device, level) => inTurn("set_device_level", { device, level }),
+    lower: (device, gain, mute) => inTurn("lower_device", { device, gain, mute }),
+    followVolume: async (device, onChange) => {
+      const stop = await listen("device-volume", onChange);
+      await invoke("follow_volume", { device }).catch(() => {}); // it is also read now and then
+      return stop;
+    },
     openDevice: (device) => invoke("open_device_settings", { device }),
     openAdvice: (source) => invoke("open_advice", { source }),
   };
@@ -403,7 +420,6 @@ export async function tauriEngine(): Promise<EngineApi> {
     setPlan: (plan) => invoke("set_plan", { plan }),
     setBypass: (bypass) => invoke("set_bypass", { bypass }),
     setLoud: (loud) => invoke("set_loud", { loud }),
-    setVolume: (volume) => invoke("set_output_volume", { volume }),
     setAnalysing: (on) => invoke("set_analysing", { on }),
     spectrum: (bands) => invoke("spectrum", { bands }),
     channelSpectrum: (channel, afterEq, bands) => invoke("channel_spectrum", { channel, afterEq, bands }),
@@ -564,16 +580,26 @@ const asked = (what: string) => void ((window as any).asked = [...((window as an
 /** `?trouble`: the first output muted, calls elsewhere, Spotify sent past us, chrome muted, Discord on another mic. `?unread`: Windows answers none of it. `?switchedoff`: our device is disabled. */
 export const mockSound = (): SoundApi => {
   const trouble = location.search.includes("trouble");
-  const muted = new Set(trouble ? ["wasapi:hdmi"] : []);
+  const volumes: Record<string, { muted: boolean; level: number }> = { "wasapi:fx": { muted: false, level: 1 }, "wasapi:hdmi": { muted: trouble, level: 0.8 } };
+  const of = (device: string) => (volumes[device] ??= { muted: false, level: 0.8 });
+  const followers = new Set<() => void>();
+  const change = (device: string, to: Partial<{ muted: boolean; level: number }>) => {
+    Object.assign(of(device), to);
+    followers.forEach((heard) => heard());
+  };
+  // For the journeys: `windowsVolume({ level: 0.3 })` is the volume keys, `windowsVolume()` says where they stand.
+  (window as any).windowsVolume = (to?: Partial<{ muted: boolean; level: number }>) => (to && change("wasapi:fx", to), of("wasapi:fx"));
   let calls = trouble ? "wasapi:rtk" : "wasapi:fx";
   const answer = <T,>(value: T): Promise<T> => (location.search.includes("unread") ? Promise.reject("Access is denied.") : Promise.resolve(value));
   return {
     disabled: () => answer(location.search.includes("switchedoff") ? [{ id: "wasapi:fx", name: "EarMixer (FxSound Audio Enhancer)" }] : []),
     callsOutput: () => (location.search.includes("unread") ? Promise.resolve(null) : Promise.resolve(calls)),
     callsToUs: async () => (asked("calls"), void (calls = "wasapi:fx")),
-    volume: (device) => answer({ muted: muted.has(device), level: 0.8 }),
-    unmute: async (device) => (asked(`unmute ${device}`), void muted.delete(device)),
-    setLevel: async (device, level) => asked(`level ${device} ${level}`),
+    volume: (device) => answer({ ...of(device) }),
+    setMuted: async (device, muted) => (asked(`${muted ? "mute" : "unmute"} ${device}`), change(device, { muted })),
+    setLevel: async (device, level) => (asked(`level ${device} ${level}`), change(device, { level })),
+    lower: async (device, gain, mute) => (asked(`lower ${device} ${gain}`), change(device, { level: of(device).level * Math.sqrt(gain), ...(mute && { muted: true }) })),
+    followVolume: async (_, onChange) => (followers.add(onChange), () => void followers.delete(onChange)),
     openDevice: async (device) => asked(`open ${device}`),
     openAdvice: async (source) => asked(`advice ${source}`),
   };
@@ -634,7 +660,6 @@ export function mockEngine(): EngineApi {
     },
     setBypass: async (bypass) => void (state = { ...state, bypass }),
     setLoud: async () => {},
-    setVolume: async (volume) => void ((window as any).outputVolume = volume), // for the journeys
     setAnalysing: async (on) => void ((window as any).analysing = on), // for the journeys
     // Something that moves like a game, a voice and the two together.
     // `window.mockMix = { unlimited: 1.8, … }` sets any of them.
@@ -644,7 +669,8 @@ export function mockEngine(): EngineApi {
       const main = 0.35 + 0.25 * Math.abs(Math.sin(t * 5.3)) * Math.abs(Math.sin(t * 0.9));
       const media = Math.sin(t * 0.6) > 0 ? 0.12 + 0.2 * Math.abs(Math.sin(t * 9)) : 0.002;
       const mixed = main + media;
-      return { main, media, chat: 0, "main:before-eq": main, "media:before-eq": media, "chat:before-eq": 0, mixed, unlimited: mixed, out: Math.min(1, mixed) * ((window as any).outputVolume ?? 1), ...(window as any).mockMix };
+      const { muted, level } = (window as any).windowsVolume();
+      return { main, media, chat: 0, "main:before-eq": main, "media:before-eq": media, "chat:before-eq": 0, mixed, unlimited: mixed, out: Math.min(1, mixed) * (muted ? 0 : level ** 2), ...(window as any).mockMix };
     },
     spectrum: async (bands) => (state.status.state === "running" ? music(bands) : null),
     channelReduction: async () => (state.status.state === "running" ? 6 * Math.abs(Math.sin(performance.now() / 700)) : 0),

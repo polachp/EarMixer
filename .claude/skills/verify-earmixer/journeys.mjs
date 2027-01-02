@@ -47,16 +47,16 @@ const fader = (strip) => [`call (() => {
   const before = look(), seen = window.seen = { values: [], moved: "" };
   el.addEventListener("input", () => { seen.values.push(el.valueAsNumber); requestAnimationFrame(() => look() === before || (seen.moved ||= document.querySelector('${strip} output').textContent)); });
 })()`.replace(/\n\s*/g, " "), `drag ${strip} .fader >> .window-controls button:last-child >> .brand >> .window-controls button:last-child`, "wait 50", `call (() => {
-  const { values, moved } = window.seen, low = values.indexOf(-60), rises = (list) => list.every((v, i) => !i || v >= list[i - 1]), top = values.indexOf(0);
+  const { values, moved } = window.seen, el = document.querySelector('${strip} .fader'), low = values.indexOf(+el.min), rises = (list) => list.every((v, i) => !i || v >= list[i - 1]), top = values.indexOf(+el.max);
   if (moved) throw new Error("${strip.replace(/"/g, "'")} at " + innerWidth + ": the strip moves at " + moved);
-  if (top < 0 || low < top || values.at(-1) !== 0 || !rises(values.slice(top, low + 1).reverse()) || !rises(values.slice(low))) throw new Error("the volume jumps: " + values.join());
+  if (top < 0 || low < top || values.at(-1) !== +el.max || !rises(values.slice(top, low + 1).reverse()) || !rises(values.slice(low))) throw new Error("the volume jumps: " + values.join());
 })()`.replace(/\n\s*/g, " ")];
 // Pulls a strip's cap to marks of its scale: the volume is that mark's, the meter spans the same scale, and no two marks touch.
-const scaleFits = (strip) => [...["0", "−24", "−48"].flatMap((mark) => [`drag ${strip} .fader >> ${strip} .meter-scale span::${mark}`, `call (() => {
-  const { valueAsNumber: at } = document.querySelector('${strip} .fader'); if (Math.abs(at - ${mark.replace("−", "-")}) > 0.5) throw new Error(innerWidth + ": at the mark ${mark} the volume is " + at);
+const scaleFits = (strip, marks = ["0", "−24", "−48"]) => [...marks.flatMap((mark) => [`drag ${strip} .fader >> ${strip} .meter-scale span::${mark}`, `call (() => {
+  const { valueAsNumber: at, min, max } = document.querySelector('${strip} .fader'); if (Math.abs(at - ${mark.replace("−", "-")}) > (max - min) / 100) throw new Error(innerWidth + ": at the mark ${mark} the volume is " + at);
 })()`.replace(/\n\s*/g, " ")]), `call (() => {
-  const box = (e) => e.getBoundingClientRect(), m = box(document.querySelector('${strip} .meter')), marks = [...document.querySelectorAll('${strip} .meter-scale span')].filter((e) => e.offsetWidth);
-  for (const e of marks) { const r = box(e), want = m.right + (parseInt(e.textContent.replace("−", "-")) / 60) * m.width; if (Math.abs((r.left + r.right) / 2 - want) > 0.6) throw new Error(innerWidth + ": the mark " + e.textContent + " is off the meter"); }
+  const box = (e) => e.getBoundingClientRect(), { min, max } = document.querySelector('${strip} .fader'), m = box(document.querySelector('${strip} .meter')), marks = [...document.querySelectorAll('${strip} .meter-scale span')].filter((e) => e.offsetWidth);
+  for (const e of marks) { const r = box(e), want = m.right + ((parseInt(e.textContent.replace("−", "-")) - max) / (max - min)) * m.width; if (Math.abs((r.left + r.right) / 2 - want) > 0.6) throw new Error(innerWidth + ": the mark " + e.textContent + " is off the meter"); }
   const gap = Math.min(...marks.slice(1).map((e, i) => box(e).left - box(marks[i]).right)); if (gap < 4) throw new Error(innerWidth + ": marks " + gap + " px apart");
 })()`.replace(/\n\s*/g, " ")];
 // Keeps where the faders are, and throws if they are anywhere else later.
@@ -577,15 +577,22 @@ export const journeys = {
   "output-back": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click .preset-row[data-name=\"Game Footsteps\"]", "click button.preset-trigger", unfold, "click .device-rule input", "key Escape",
     "click button.nav::Devices", "see .preset-labels::Game Footsteps", "click button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels",
     "click .group-below button.link::Add", "see .preset-labels::Game Footsteps", "shot output-back"],
-  // Issue #74: a volume over everything on the Output card. It leaves the channels alone, survives a reload, and a muted Output is said where the silence would puzzle.
-  "output-volume": [...playing, "click button.nav::Mixer", "see section[aria-label=Output] output::0.0 dB", "call document.querySelector('input[aria-label=\"Output volume\"]').focus()", ...Array(8).fill("key ArrowDown"),
-    "value input[aria-label=\"Output volume\"] >> -4", "see input[aria-label=\"Output volume\"][aria-valuetext=\"−4.0 dB\"]", "see section[aria-label=Output] output::−4.0 dB", "see section[aria-label=\"Everything channel\"] output::0.0 dB",
-    "call document.body.dataset.gain = [window.outputVolume.toFixed(2), window.plan.channels[0].volume].join()", "see body[data-gain=\"0.63,1\"]", "shot output-volume",
-    "go /", "click button.nav::Mixer", "value input[aria-label=\"Output volume\"] >> -4", "click button[aria-label=\"Mute Output\"]", "see section[aria-label=Output].is-muted output::Muted",
-    "call document.body.dataset.gain = window.outputVolume", "see body[data-gain=\"0\"]", "shot output-muted",
+  // Issue #202 (the Output is issue #74's): its volume and Mute are the Windows volume of the Game device, in both directions and at once. The channels stay, nothing of it is saved,
+  // a double-click doesn't jump to full, and a muted Output is said where the silence would puzzle.
+  "output-volume": [...playing, "click button.nav::Mixer", "see section[aria-label=Output] output::100 %", "call document.querySelector('input[aria-label=\"Output volume\"]').focus()", ...Array(8).fill("key ArrowDown"),
+    "see input[aria-label=\"Output volume\"][aria-valuetext=\"92 %\"]", "see section[aria-label=Output] output::92 %", "see section[aria-label=\"Everything channel\"] output::0.0 dB",
+    "call document.body.dataset.at = [windowsVolume().level, window.plan.channels[0].volume].join()", "see body[data-at=\"0.92,1\"]",
+    "call void windowsVolume({ level: 0.404 })", "see section[aria-label=Output] output::40 %", "value input[aria-label=\"Output volume\"] >> 40", "dblclick input[aria-label=\"Output volume\"]", "gone section[aria-label=Output] output::100 %", "call void windowsVolume({ level: 0.4 })", "see section[aria-label=Output] output::40 %", "shot output-volume",
+    "call void windowsVolume({ muted: true })", "see section[aria-label=Output].is-muted output::Muted", "click button[aria-label=\"Mute Output\"]", "see section[aria-label=Output]:not(.is-muted) output::40 %",
+    "click button[aria-label=\"Mute Output\"]", "call document.body.dataset.muted = windowsVolume().muted", "see body[data-muted=true]", "shot output-muted",
+    "call (() => { if ('outputFader' in JSON.parse(localStorage.freeseries)) throw new Error('a second volume is saved'); })()",
     "click button.nav::Devices", "click .row:has(.row-title) button.link::Start", "see .notice::The Output is muted", "see button:disabled::Start the test", "shot output-muted-ear",
     "click button.nav::Everything", "see .eq-notice::Output is muted", "shot output-muted-channel", "click .eq-notice button::Unmute it", "gone .eq-notice .notice",
-    "click button.nav::Mixer", "see section[aria-label=Output] output::−4.0 dB", "dblclick input[aria-label=\"Output volume\"]", "see section[aria-label=Output] output::0.0 dB"],
+    "click button.nav::Mixer", "see section[aria-label=Output] output::40 %"],
+  // Issue #202: the Output's own volume from before goes into the Windows volume once, before anything is sent to play, and is gone.
+  "output-volume-moves": [...playing, "call (() => { const s = JSON.parse(localStorage.freeseries); s.outputFader = { volume: 0.5, muted: true }; localStorage.freeseries = JSON.stringify(s); })()", "go /", "click button.nav::Mixer", "see section[aria-label=Output] output::Muted", "see button.status::Playing on",
+    "call document.body.dataset.asked = [window.asked.join('|'), windowsVolume().level].join()", "see body[data-asked=\"lower wasapi:fx 0.25,0.5\"]", "wait 400", "call (() => { if ('outputFader' in JSON.parse(localStorage.freeseries)) throw new Error('it would be moved again'); })()",
+    "go /", "click button.nav::Mixer", "see section[aria-label=Output] output::100 %"],
   muted: [...playing, "click button[aria-label=\"Mute Everything\"]", "see button.nav::Muted", "click button.nav::Everything", "see .eq-notice::is muted", "shot muted", "click .eq-notice button::Unmute it", "gone .eq-notice .notice"],
   // The mic is live whether or not anything plays: "Stopped" alone read as "nobody hears me".
   "mic-alone": ["go /", "click button.nav::Mic", "click button.link::Add", "see section[aria-label=\"Mic test\"] button:disabled", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see button.status::Playback stopped", "shot mic-alone",
@@ -612,7 +619,7 @@ export const journeys = {
     "see .voice-setup::Talk normally again", "see section[aria-label=\"Mic volume\"] output::12 dB louder", "key Escape", "gone .voice-setup",
     "see section[aria-label=\"Mic volume\"] output::Normal", "gone section[aria-label=\"Loudness equalization (compressor)\"] output", "see button::Tune to my voice"],
   // Issue #119: the shell has started the audio before the page is there. The page must not stop it while it is still finding
-  // out which devices there are. The Output's volume goes out before the plan. A page that starts stopped still says so.
+  // out which devices there are. A page that starts stopped still says so.
   "start-plays-on": [...playing, "wait 400", "go /", "see button.status::Playing on", "call (() => { if (!window.plans?.length || window.plans.includes(null)) throw new Error(`the plans sent: ${JSON.stringify(window.plans)?.slice(0, 200)}`); })()",
     "click button.nav::Devices", "click .row-device:nth-child(1) button[aria-label^=Remove]", "click .row-device:nth-child(1) button[aria-label^=Remove]", "see button.status::Playback stopped", "call (() => { if (window.plans.at(-1) !== null) throw new Error('the stop was not sent'); })()",
     "wait 400", "go /", "see button.status::Playback stopped", "wait 300", "call (() => { if (window.plans?.at(-1) !== null) throw new Error('nothing told the engine that it is stopped'); })()"],
@@ -668,11 +675,11 @@ export const journeys = {
   // Issue #186: the headset goes off in the middle of a drag, and comes back.
   "fader-headset": ["go /?g535&media&chat&battery=72", ...playing.slice(1), "click button.nav::Mixer",
     ...["1040x700", "860x600"].flatMap((size) => [`size ${size}`, "wait 200", "click button.nav::Mixer", "see .strip-out .battery::72 %", `call window.outputAt = ${outputAt}`,
-      "call document.querySelector('.strip-out .fader').addEventListener('input', () => window.headset({ online: false }), { once: true })", "drag .strip-out .fader >> .brand", "see .strip-out output::−∞ dB", "gone .strip-out .battery", outputStays("the headset goes off"),
-      "see .strip-out small::Realtek Digital", noG535, outputStays("the speakers play"), `shot fader-headset-off-${size}`, "call window.headset({ online: true })", "see .strip-out .battery::72 %", "see .strip-out small::G535", outputStays("the headset is back"), "dblclick .strip-out .fader", "see .strip-out output::0.0 dB"])],
+      "call document.querySelector('.strip-out .fader').addEventListener('input', () => window.headset({ online: false }), { once: true })", "drag .strip-out .fader >> .brand", "value .strip-out .fader >> 0", "gone .strip-out .battery", outputStays("the headset goes off"),
+      "see .strip-out small::Realtek Digital", noG535, outputStays("the speakers play"), `shot fader-headset-off-${size}`, "call window.headset({ online: true })", "see .strip-out .battery::72 %", "see .strip-out small::G535", outputStays("the headset is back"), "call void windowsVolume({ level: 1 })", "see .strip-out output::100 %"])],
   // Issue #179: slider, meter and marks share one scale in dB. A saved -80 dB stays as it is until it is moved; the keys step by 0.5 and 6 dB.
   "fader-scale": ["go /?media&chat", ...playing.slice(1), "click button.nav::Mixer",
-    ...["1040x700", "860x600", "1920x1200", "981x700@1.5", "860x600@1.5"].flatMap((size) => [`size ${size}`, "wait 200", ...["Game channel", "Output"].flatMap((name) => scaleFits(`section[aria-label="${name}"]`)), "shot scale-" + size.replace("@", "-at-")]),
+    ...["1040x700", "860x600", "1920x1200", "981x700@1.5", "860x600@1.5"].flatMap((size) => [`size ${size}`, "wait 200", ...scaleFits(`section[aria-label="Game channel"]`), ...scaleFits(`section[aria-label="Output"]`, ["100", "50", "0"]), "shot scale-" + size.replace("@", "-at-")]),
     "wait 400", "call (() => { const s = JSON.parse(localStorage.freeseries); s.channels.main.volume = 0.01; localStorage.freeseries = JSON.stringify(s); })()", "go /?media&chat", "click button.nav::Mixer",
     "see section[aria-label=\"Game channel\"] output::−80.0 dB", "value input[aria-label=\"Game volume\"] >> -59.5", "size 1040x700", "click button[aria-label=\"Mute Game\"]", "click button[aria-label=\"Mute Game\"]", "wait 400",
     "call (() => { const { volume } = JSON.parse(localStorage.freeseries).channels.main; if (volume !== 0.01) throw new Error(`-80 dB became ${volume}`); })()", "shot scale-quiet",
@@ -1099,7 +1106,7 @@ export const journeys = {
     "click .finding[aria-label*=\"Calls play\"] button::Send calls", "see h2::Checking", "see h2::to fix", "gone .finding::Calls play",
     "click .finding[aria-label*=\"spatial twice\"] button::Open its Windows settings", "call document.body.dataset.asked = window.asked.join('|')", "see body[data-asked=\"unmute wasapi:hdmi|unmute app 201|calls|open wasapi:hdmi\"]", "shot trouble-fixed"],
   "troubleshoot-mixer": ["go /?once", ...playing.slice(1), "click button[aria-label=\"Mute Output\"]", "click button[aria-label=\"Mute Everything\"]", "click button.nav::Troubleshoot", "click button::Check everything",
-    "see h2::2 things to fix", "see .finding.is-ask::The microphone is off", "click .finding[aria-label*=\"The Output is muted\"] button", "see h2::Checking", "see h2::1 thing to fix", "click .finding[aria-label*=\"Everything is muted\"] button", "see h2::Checking", "see h2::Nothing to fix", "gone .finding.is-fix"],
+    "see h2::2 things to fix", "see .finding.is-ask::The microphone is off", "click .finding[aria-label*=\"EarMixer is muted in Windows\"] button", "see h2::Checking", "see h2::1 thing to fix", "click .finding[aria-label*=\"Everything is muted\"] button", "see h2::Checking", "see h2::Nothing to fix", "gone .finding.is-fix"],
   "troubleshoot-clear": ["go /?once", ...micOn.slice(1), "gone .nav .is-update", "click button.nav::Troubleshoot", "click button::Check everything", "see h2::Nothing to fix", "gone .finding", "see .row::your voice comes through", "shot trouble-clear",
     "click summary::Footsteps are hard to place", "see details[open] li::7.1", "click summary::Others hear me badly", "see details[open] li::Noise removal", "call document.querySelector('.symptoms').previousElementSibling.scrollIntoView()", "shot trouble-symptoms",
     "see .set::Speaker Configuration", "see .set button::Riot, patch notes 8.0", "call document.querySelector('.page').scrollTop = 1e6", "shot trouble-game", "click .set button::Riot", "call document.body.dataset.asked = window.asked.join('|')", "see body[data-asked=\"advice valorant-8.0\"]",
@@ -1128,7 +1135,7 @@ export const pages = Object.fromEntries(Object.entries({
     builtin-custom game-presets app-preset import-late psense-retired selects unsaved unsaved-stay unsaved-loose unsaved-old-copies undo typing eq-off eq-graph-only eq-footer
     eq-loud-notice eq-over-other eq-ten graph-menu graph-menu-keys graph-live analyser output-back compressor advanced-channel reset-channel loudness-channel
     chat-noise chat-noise-migrate demo-channel demo-stopped wide-window`,
-  mixer: `mixer mixer-room mixer-preset favourites mixer-heading mixer-past chat chat-first balance-with balance-nochat balance-keys output-master output-volume muted
+  mixer: `mixer mixer-room mixer-preset favourites mixer-heading mixer-past chat chat-first balance-with balance-nochat balance-keys output-master output-volume output-volume-moves muted
     fader-still fader-scale fader-headset save-drag apps-fail unfocused wide-window`,
   mic: `mic mic-effects mic-rows mic-migrate mic-pinned mic-alone mic-nocable mic-column mic-test mic-test-nooutput mic-setup mic-setup-cancel mic-setup-undo
     mic-presets mic-presets-agent unsaved-mic builtin-mic mic-eq-graph-only mic-eq-footer mic-eq-ten graph-menu-mic graph-wheel-mic graph-live-mic

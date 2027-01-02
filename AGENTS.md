@@ -59,6 +59,7 @@ A page is a file in the skill's `features/`; a new journey needs a page. Open th
 ## Ways to hurt the live setup
 
 - Pressing Start in `npm run tauri:dev` plays real audio and takes the Windows default output.
+- The Output's slider and Mute there are the Windows volume of the EarMixer device, which the installed app plays at too.
 - `cargo run` and the programs in `examples/` open real audio devices.
 - `npm run upgrade` replaces the installed app.
 - `cargo test -- --ignored` writes to the real Task Scheduler.

@@ -325,10 +325,9 @@ pub struct Dsp {
     loud: AtomicBool,
     analysing: AtomicBool,
     tap: Mutex<Tap>,
-    /// Linear gain over the whole mix, 0 (muted) to 1.
+    /// The one volume over the whole mix: what Windows' own volume and mute of the Game device make of it, linear. The audio
+    /// backend sets it; 1 while nothing plays.
     volume: AtomicU32,
-    /// What Windows' own volume of the default device makes of the mix, linear: the volume keys. 1 while nothing plays.
-    windows: AtomicU32,
     /// What goes to the device, after the output EQ, the limiter and the volume.
     pub meter: PeakMeter,
     /// The sum of the channels, before the output EQ.
@@ -349,7 +348,6 @@ impl Default for Dsp {
             analysing: AtomicBool::default(),
             tap: Mutex::default(),
             volume: AtomicU32::new(1f32.to_bits()),
-            windows: AtomicU32::new(1f32.to_bits()),
             meter: PeakMeter::default(),
             mixed: PeakMeter::default(),
             unlimited: PeakMeter::default(),
@@ -366,16 +364,6 @@ impl Dsp {
 
     pub fn volume(&self) -> f32 {
         f32::from_bits(self.volume.load(Relaxed))
-    }
-
-    /// For the audio backend.
-    pub(crate) fn set_windows_volume(&self, gain: f32) {
-        self.windows.store(gain.to_bits(), Relaxed);
-    }
-
-    /// The volume of everything: ours and Windows' together. For what plays next to the mix.
-    pub fn whole_volume(&self) -> f32 {
-        self.volume() * f32::from_bits(self.windows.load(Relaxed))
     }
 
     /// For the output callback: the output's own EQ (headphone correction) over the mix, then the limiter.
